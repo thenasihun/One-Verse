@@ -17,3 +17,9 @@ For stories and status (9:16), use the teasers in `store/video/`.
 Rebuild with `node store/social/render.js` (Playwright). The text for each language is in `posters.html`;
 Urdu uses Noto Nastaliq, Arabic uses Reem Kufi and Noto Naskh, the ayah uses the KFGQPC Hafs font.
 The Urdu translation is Fateh Muhammad Jalandhry's and the English one is Saheeh International's.
+
+## Simple install poster
+
+`portrait/install-en.png`, `portrait/install-ur.png` and the same in `square/`: one headline ("Listen to the
+Quran" / "قرآن سنیں"), the player, and a large Google Play badge with "Free · No ads · Install now". Made for
+one-glance ads and WhatsApp forwards. Source `install.html`, rebuild with `node store/social/render-install.js`.
