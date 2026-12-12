@@ -189,7 +189,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
             );
           },
         ),
-        SectionTitle('Downloaded', action: dl.records.isEmpty ? null : '${dl.records.length}'),
+        SectionTitle('Downloaded', action: dl.records.isEmpty ? null : '${{for (final r in dl.records) r.surah}.length}'), // surahs, not surah-reciter pairs
         if (dl.supported && dl.records.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -284,7 +284,7 @@ class _QuranCard extends StatelessWidget {
     final active = plan != null && state != QuranState.done;
     final done = active ? dl.quranDone : dl.records.where((r) => r.reciterId == reciter.id).length;
     final complete = done >= 114;
-    final job = dl.quranCurrent == null ? null : dl.jobs[dl.quranCurrent];
+    final job = dl.quranCurrent == null ? null : dl.jobFor(dl.quranCurrent!, plan?.reciterId);
 
     final String status;
     if (complete) {

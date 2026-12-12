@@ -102,17 +102,25 @@ class QuranRepository extends ChangeNotifier {
         force: force,
       );
 
+  /// The first page says how many there are; the rest are fetched together,
+  /// so a long surah costs two round trips instead of six.
   Future<Object?> fetchWords(int n) async {
     const fields = 'text_qpc_hafs,text_indopak,text_uthmani,text_imlaei,text_uthmani_tajweed';
-    final verses = <dynamic>[];
-    var page = 1;
-    while (true) {
-      final d = await api.getJson('${Endpoints.quranCom}/verses/by_chapter/$n',
-          query: {'words': 'true', 'word_fields': fields, 'per_page': 50, 'page': page});
-      verses.addAll(d['verses'] as List);
-      final next = d['pagination']?['next_page'];
-      if (next == null) break;
-      page = next as int;
+    Future<dynamic> page(int p) => api.getJson('${Endpoints.quranCom}/verses/by_chapter/$n',
+        query: {'words': 'true', 'word_fields': fields, 'per_page': 50, 'page': p});
+    final first = await page(1);
+    final verses = <dynamic>[...first['verses'] as List];
+    final pagination = first['pagination'] as Map?;
+    var pages = (pagination?['total_pages'] as num?)?.toInt() ?? 1;
+    if (pages <= 1 && pagination?['next_page'] != null) {
+      // No page count given: work it out from the surah's length.
+      pages = surahs.isEmpty ? 1 : (surah(n).ayahs / 50).ceil();
+    }
+    if (pages > 1) {
+      final rest = await Future.wait([for (var p = 2; p <= pages; p++) page(p)]);
+      for (final d in rest) {
+        verses.addAll(d['verses'] as List);
+      }
     }
     return [for (final v in parseQuranComVerses(verses)) v.toJson()];
   }
@@ -186,7 +194,9 @@ class QuranRepository extends ChangeNotifier {
         (j) => [for (final e in j as List) TranslationEdition.fromJson(Map<String, dynamic>.from(e as Map))],
       );
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Translation list: $e');
+    }
   }
 
   TranslationEdition translationById(String id) => translationList.firstWhere((t) => t.id == id,
@@ -210,7 +220,8 @@ class QuranRepository extends ChangeNotifier {
   static String timingKey(String reciter, int n) => 'timing_${reciter}_$n';
 
   /// Full-surah audio with word timings, or null when this reciter has none
-  /// for surah [n].
+  /// for surah [n]. A server that times out or fails (5xx) is not "none": the
+  /// [NetworkException] is passed on so the player can say what happened.
   Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
     final t = r.timing;
     if (t == null) return null;
@@ -226,8 +237,8 @@ class QuranRepository extends ChangeNotifier {
       return await _cached(timingKey(r.id, n), () => fetchTiming(t, n), (j) => SurahTiming.fromJson(Map<String, dynamic>.from(j as Map)),
           force: force);
     } on NetworkException catch (e) {
-      if (e.offline) rethrow;
-      return null;
+      if (e.missing) return null;
+      rethrow;
     }
   }
 
@@ -318,7 +329,9 @@ class QuranRepository extends ChangeNotifier {
               ),
           });
       notifyListeners();
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Reciter profiles: $e');
+    }
   }
 
   static Map<String, dynamic> parseQuranHub(List editions) => {

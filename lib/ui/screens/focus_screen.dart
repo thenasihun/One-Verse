@@ -132,7 +132,15 @@ class _FocusScreenState extends State<FocusScreen> with SingleTickerProviderStat
                   return false;
                 },
                 child: ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(20, 6, 20, 40), children: [
-                  if (v == null)
+                  // Load and stream errors, as on Now Playing.
+                  if (pb.error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(pb.error!, textAlign: TextAlign.center, style: T.ui(13, color: c.gold)),
+                    ),
+                  if (v == null && pb.error != null)
+                    const SizedBox.shrink()
+                  else if (v == null)
                     const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
                   else
                     Column(key: verseKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -183,8 +191,8 @@ class _FocusScreenState extends State<FocusScreen> with SingleTickerProviderStat
                   height: 44,
                   child: ListView(scrollDirection: Axis.horizontal, children: [
                     _Chip(
-                      leading: ReciterAvatar(s.reciter, size: 30),
-                      label: s.reciter.name,
+                      leading: ReciterAvatar(pb.reciter, size: 30),
+                      label: pb.reciter.name,
                       onTap: () => showReciterSheet(context),
                     ),
                     _Chip(
@@ -206,7 +214,7 @@ class _FocusScreenState extends State<FocusScreen> with SingleTickerProviderStat
                       label: 'Ayahs',
                       onTap: () => pb.ayahWise
                           ? showJumpSheet(context, pb.surah, (a) => pb.playAyah(pb.surah, a))
-                          : toast(context, Playback.noAyahReason(s.reciter)),
+                          : toast(context, Playback.noAyahReason(pb.reciter)),
                     ),
                     _Chip(icon: Icons.menu_book_rounded, label: 'Tafseer', onTap: () => showTafsirSheet(context, pb.surah, pb.ayah)),
                     _Chip(

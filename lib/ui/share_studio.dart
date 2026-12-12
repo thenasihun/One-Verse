@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'ayah_picker.dart';
 import 'dart:io';
 import 'dart:math' as math;
@@ -57,7 +58,10 @@ class ShareCard extends StatelessWidget {
   final QuranScript script;
   final CardStyle style;
   final bool story;
-  const ShareCard({super.key, required this.info, required this.verses, this.translations, required this.edition, required this.script, required this.style, required this.story});
+
+  /// Who recites, for cards that go with the recitation (videos).
+  final String? reciter;
+  const ShareCard({super.key, required this.info, required this.verses, this.translations, required this.edition, required this.script, required this.style, required this.story, this.reciter});
 
   static const width = 360.0;
   double get height => story ? 640 : 360;
@@ -128,9 +132,15 @@ class ShareCard extends StatelessWidget {
               ),
             ),
             Row(children: [
-              Text(edition.englishName.isEmpty || translations == null ? '' : edition.englishName,
-                  style: T.ui(story ? 8.5 : 7.5, color: ink.withValues(alpha: 0.55))),
-              const Spacer(),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  if (reciter != null)
+                    Text('Recited by $reciter', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: T.ui(story ? 9.5 : 8, w: FontWeight.w700, color: ink.withValues(alpha: 0.8))),
+                  Text(edition.englishName.isEmpty || translations == null ? '' : edition.englishName,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(story ? 8.5 : 7.5, color: ink.withValues(alpha: 0.55))),
+                ]),
+              ),
               ClipOval(child: Image.asset('assets/images/logo.png', width: story ? 22 : 18, height: story ? 22 : 18, fit: BoxFit.cover)),
               const SizedBox(width: 6),
               Text('One Verse', style: T.display(story ? 13 : 11, w: FontWeight.w700, color: ink)),
@@ -161,6 +171,12 @@ class _ShareStudioState extends State<ShareStudio> {
   CardStyle style = CardStyle.surah;
   bool story = true, showTr = true;
   ListenMode hear = ListenMode.arabic; // what the audio and video say
+  // The reciter and translation of this share. They start from the app's
+  // and change only here: picking another one does not change the app's
+  // settings or the player.
+  late String _reciterId = context.read<Settings>().reciterId;
+  late String _translationId = context.read<Settings>().translationId;
+  Reciter get _reciter => reciterById(_reciterId);
   String? _trId; // the translation [tr] was loaded for
   List<VerseText> verses = const [];
   List<String>? tr;
@@ -176,14 +192,15 @@ class _ShareStudioState extends State<ShareStudio> {
 
   Future<void> _load() async {
     final repo = context.read<QuranRepository>();
-    final s = context.read<Settings>();
     try {
       final v = await repo.words(widget.surah);
       List<String>? t;
-      _trId = s.translationId;
+      _trId = _translationId;
       try {
-        t = await repo.translation(s.translationId, widget.surah);
-      } catch (_) {}
+        t = await repo.translation(_translationId, widget.surah);
+      } catch (e) {
+        debugPrint('Share translation: $e');
+      }
       if (mounted) {
         setState(() {
           verses = v;
@@ -208,25 +225,24 @@ class _ShareStudioState extends State<ShareStudio> {
   }
 
   String? get problem {
-    final s = context.read<Settings>();
     if (kIsWeb && (format == ShareFormat.video || format == ShareFormat.audio)) return 'Audio and video sharing work in the Android and iOS app.';
     if (format == ShareFormat.image && count > maxImage) return 'An image holds up to $maxImage ayahs. Choose fewer, or share audio.';
     if (format == ShareFormat.video && count > Exporter.maxVideoAyahs) return 'A video holds up to ${Exporter.maxVideoAyahs} ayahs. Choose fewer, or share audio.';
-    if (hear != ListenMode.arabic && (format == ShareFormat.audio || format == ShareFormat.video) && voiceFor(s.translationId)?.ayahEdition == null) {
+    if (hear != ListenMode.arabic && (format == ShareFormat.audio || format == ShareFormat.video) && voiceFor(_translationId)?.ayahEdition == null) {
       return 'Your translation has no audio. Pick an Urdu, English or other voiced translation to hear it.';
     }
     return null;
   }
 
   ExportRequest _request() {
-    final s = context.read<Settings>();
-    final voice = hear != ListenMode.arabic ? voiceFor(s.translationId) : null;
-    return ExportRequest(surah: widget.surah, from: from, to: to, reciter: s.reciter, voice: voice, arabic: hear != ListenMode.translation);
+    final voice = hear != ListenMode.arabic ? voiceFor(_translationId) : null;
+    return ExportRequest(surah: widget.surah, from: from, to: to, reciter: _reciter, voice: voice, arabic: hear != ListenMode.translation);
   }
 
   Future<String> _capture(String name) async {
     await WidgetsBinding.instance.endOfFrame;
-    final boundary = _card.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final boundary = _card.currentContext?.findRenderObject();
+    if (boundary is! RenderRepaintBoundary) throw const ExportException('The card is not ready yet. Try again in a moment.');
     final image = await boundary.toImage(pixelRatio: 3);
     final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
     final dir = Directory('${(await getTemporaryDirectory()).path}/oneverse_share/out');
@@ -236,7 +252,7 @@ class _ShareStudioState extends State<ShareStudio> {
     return f.path;
   }
 
-  String get _title => Exporter.fileTitle(info, ExportRequest(surah: widget.surah, from: from, to: to, reciter: context.read<Settings>().reciter));
+  String get _title => Exporter.fileTitle(info, ExportRequest(surah: widget.surah, from: from, to: to, reciter: _reciter));
 
   Future<String?> _make() async {
     switch (format) {
@@ -269,6 +285,11 @@ class _ShareStudioState extends State<ShareStudio> {
   }
 
   Future<void> _go({required bool save}) async {
+    if (verses.isEmpty) {
+      // The text did not load (offline, first open): try again.
+      unawaited(_load());
+      return toast(context, 'The surah text is still loading. Try again in a moment.');
+    }
     final p = problem;
     if (p != null) return toast(context, p);
     try {
@@ -308,18 +329,20 @@ class _ShareStudioState extends State<ShareStudio> {
     final c = context.ov;
     final s = context.watch<Settings>();
     final repo = context.read<QuranRepository>();
-    final edition = repo.translationById(s.translationId);
-    if (_trId != null && _trId != s.translationId) {
-      _trId = s.translationId;
+    final edition = repo.translationById(_translationId);
+    if (_trId != null && _trId != _translationId) {
+      final want = _trId = _translationId;
       () async {
         List<String>? t;
         try {
-          t = await repo.translation(s.translationId, widget.surah);
-        } catch (_) {}
-        if (mounted) setState(() => tr = t);
+          t = await repo.translation(want, widget.surah);
+        } catch (e) {
+          debugPrint('Share translation: $e');
+        }
+        if (mounted && _trId == want) setState(() => tr = t);
       }();
     }
-    final voice = voiceFor(s.translationId);
+    final voice = voiceFor(_translationId);
     final visual = format == ShareFormat.image || format == ShareFormat.video;
     final shownVerses = shown;
     final card = shownVerses.isEmpty
@@ -334,6 +357,7 @@ class _ShareStudioState extends State<ShareStudio> {
               script: s.script,
               style: style,
               story: story,
+              reciter: format == ShareFormat.video ? (hear == ListenMode.translation ? voice?.name : _reciter.name) : null,
             ),
           );
     return Scaffold(
@@ -436,7 +460,7 @@ class _ShareStudioState extends State<ShareStudio> {
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
                       hear == ListenMode.arabic
-                          ? 'Recited by ${s.reciter.name}'
+                          ? 'Recited by ${_reciter.name}'
                           : voice != null
                               ? '${hear == ListenMode.translation ? 'Only the meaning, ' : 'The meaning after each ayah, '}read by ${voice.name} (${voice.language})'
                               : 'This translation has no audio: pick an Urdu, English or other voiced translation',
@@ -444,7 +468,10 @@ class _ShareStudioState extends State<ShareStudio> {
                 ),
                 const SizedBox(height: 8),
               ],
-              PickerChip(label: 'Change translation', icon: Icons.translate_rounded, onTap: () => showTranslationSheet(context)),
+              PickerChip(
+                  label: 'Change translation',
+                  icon: Icons.translate_rounded,
+                  onTap: () => showTranslationSheet(context, selected: _translationId, onPick: (t) => setState(() => _translationId = t.id))),
               if (format == ShareFormat.audio || format == ShareFormat.video) ...[
                 const Label('Reciter'),
                 Material(
@@ -452,11 +479,11 @@ class _ShareStudioState extends State<ShareStudio> {
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: c.line)),
                   child: ListTile(
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    leading: ReciterAvatar(s.reciter, size: 40),
-                    title: Text(s.reciter.name, style: T.ui(14.5, w: FontWeight.w700, color: c.fg)),
-                    subtitle: Text(s.reciter.syncLabel, style: T.ui(12, color: c.fg3)),
+                    leading: ReciterAvatar(_reciter, size: 40),
+                    title: Text(_reciter.name, style: T.ui(14.5, w: FontWeight.w700, color: c.fg)),
+                    subtitle: Text(_reciter.syncLabel, style: T.ui(12, color: c.fg3)),
                     trailing: Text('Change', style: T.ui(12.5, w: FontWeight.w700, color: c.gold)),
-                    onTap: () => showReciterSheet(context),
+                    onTap: () => showReciterSheet(context, surah: widget.surah, selected: _reciterId, onPick: (r) => setState(() => _reciterId = r.id)),
                   ),
                 ),
               ],

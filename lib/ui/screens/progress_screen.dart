@@ -399,6 +399,7 @@ class _Calendar extends StatelessWidget {
       GridView.count(
         crossAxisCount: 7,
         shrinkWrap: true,
+        padding: EdgeInsets.zero, // not the status bar's height
         physics: const NeverScrollableScrollPhysics(),
         mainAxisSpacing: 5,
         crossAxisSpacing: 5,
