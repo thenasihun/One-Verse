@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
@@ -8,10 +9,26 @@ CacheStore createStore() => IoCacheStore();
 
 /// Stores each document as a JSON file; the file's modified time is the fetch
 /// time, so no separate index can drift out of sync.
+///
+/// The most recently used documents stay decoded in memory, up to
+/// [memoLimit]; a sync over the whole Quran no longer keeps every surah in
+/// every script in RAM.
 class IoCacheStore implements CacheStore {
   late Directory _root;
   bool _ready = false;
-  final Map<String, CacheEntry> _memo = {};
+  final LinkedHashMap<String, CacheEntry> _memo = LinkedHashMap();
+  static const memoLimit = 24;
+
+  void _remember(String key, CacheEntry e) {
+    _memo.remove(key);
+    _memo[key] = e;
+    while (_memo.length > memoLimit) {
+      _memo.remove(_memo.keys.first);
+    }
+  }
+
+  /// Documents decoded in memory now (for tests).
+  int get memoLength => _memo.length;
 
   IoCacheStore([Directory? root]) {
     if (root != null) {
@@ -38,12 +55,15 @@ class IoCacheStore implements CacheStore {
   @override
   Future<CacheEntry?> read(String key) async {
     final m = _memo[key];
-    if (m != null) return m;
+    if (m != null) {
+      _remember(key, m); // most recently used
+      return m;
+    }
     final f = _file(key);
     if (!await f.exists()) return null;
     try {
       final e = CacheEntry(CacheStore.decode(await f.readAsString()), await f.lastModified());
-      _memo[key] = e;
+      _remember(key, e);
       return e;
     } catch (_) {
       await f.delete().catchError((_) => f);
@@ -59,7 +79,20 @@ class IoCacheStore implements CacheStore {
     await tmp.rename(f.path);
     final t = fetchedAt ?? DateTime.now();
     if (fetchedAt != null) await f.setLastModified(fetchedAt);
-    _memo[key] = CacheEntry(data, t);
+    _remember(key, CacheEntry(data, t));
+  }
+
+  @override
+  Future<DateTime?> fetchedAt(String key) async {
+    final m = _memo[key];
+    if (m != null) return m.fetchedAt;
+    final f = _file(key);
+    try {
+      final st = await f.stat();
+      return st.type == FileSystemEntityType.notFound ? null : st.modified;
+    } on FileSystemException {
+      return null;
+    }
   }
 
   @override

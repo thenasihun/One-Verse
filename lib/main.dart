@@ -33,6 +33,7 @@ Future<void> main() async {
 
   final services = await AppServices.create();
   runApp(OneVerseApp(services: services));
+  services.afterFirstFrame();
 }
 
 /// Every long-lived object, created once at start-up.
@@ -55,7 +56,7 @@ class AppServices {
     await repo.init();
     final downloads = Downloads(repo)..onQuranProgress = Reminders.instance.showDownloadProgress;
     await downloads.init();
-    final sync = OfflineSync(repo, translationId: settings.translationId, reciterId: settings.reciterId);
+    final sync = OfflineSync(repo, translationId: settings.translationId, reciterId: settings.reciterId, enabled: () => settings.wifiPrefetch);
     await sync.init();
     final log = ListeningLog();
     await log.init();
@@ -102,15 +103,24 @@ class AppServices {
     }
 
     final playback = Playback(repo: repo, settings: settings, downloads: downloads, log: log, sync: sync, handler: h);
-    await playback.restore();
+    await playback.restore(); // reads the saved place only; the text loads later
 
     settings.addListener(() {
       sync.translationId = settings.translationId;
       sync.reciterId = settings.reciterId;
     });
-    if (settings.wifiPrefetch) unawaited(Future.delayed(const Duration(seconds: 4), sync.run));
     unawaited(Reminders.instance.init());
     return AppServices._(settings, repo, downloads, sync, log, playback);
+  }
+
+  /// Work that can wait until the app is on screen.
+  void afterFirstFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(sync.refreshStats());
+      unawaited(downloads.trimStreamCache());
+      // run() checks the "Download on Wi-Fi" setting and the 6-hour gap.
+      unawaited(Future.delayed(const Duration(seconds: 4), sync.run));
+    });
   }
 }
 
