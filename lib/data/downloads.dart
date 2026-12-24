@@ -545,7 +545,14 @@ class Downloads extends ChangeNotifier {
     return out;
   }
 
-  static int _kbps(String url) => int.tryParse(RegExp(r'/audio/(\d+)/').firstMatch(url)?.group(1) ?? '') ?? 128;
+  /// The bit rate in an address (everyayah's `/audio/64/`), else known per
+  /// host: mp3quran's Hausa set is 192 kbps; everything else 128.
+  static int _kbps(String url) {
+    final n = int.tryParse(RegExp(r'/audio/(\d+)/').firstMatch(url)?.group(1) ?? '');
+    if (n != null) return n;
+    if (url.contains('mp3quran.net/translation/ha/')) return 192;
+    return 128;
+  }
 
   // ---------------------------------------------------------------- complete Quran
 
