@@ -430,6 +430,8 @@ class SyncBadge extends StatelessWidget {
   }
 }
 
+/// A section heading, 20px in from both edges. With [onAction] the action is
+/// a gold link (such as "See all"); without it, a quiet note such as a count.
 class SectionTitle extends StatelessWidget {
   final String title;
   final String? action;
@@ -438,12 +440,30 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
+    // The link's own 12px padding brings its text to 20px from the edge,
+    // while its tap area stays 44px tall.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 26, 8, 10),
-      child: Row(children: [
-        Expanded(child: Text(title, style: T.display(20, w: FontWeight.w700, color: c.fg))),
-        if (action != null) TextButton(onPressed: onAction, child: Text(action!, style: T.ui(13, w: FontWeight.w600, color: c.fg2))),
-      ]),
+      padding: EdgeInsets.fromLTRB(20, 20, action != null && onAction != null ? 8 : 20, 6),
+      child: SizedBox(
+        height: 44,
+        child: Row(children: [
+          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(17, w: FontWeight.w700, color: c.fg))),
+          if (action != null)
+            onAction == null
+                ? Text(action!, style: T.ui(13, w: FontWeight.w600, color: c.fg3))
+                : TextButton(
+                    onPressed: onAction,
+                    style: TextButton.styleFrom(
+                      foregroundColor: c.gold,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(48, 44),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    // "See all" alone does not say which list it opens.
+                    child: Text(action!, semanticsLabel: '${action!}: $title', style: T.ui(13.5, w: FontWeight.w700, color: c.gold)),
+                  ),
+        ]),
+      ),
     );
   }
 }

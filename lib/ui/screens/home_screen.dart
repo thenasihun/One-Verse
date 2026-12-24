@@ -78,14 +78,14 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       if (settings.favSurahs.isNotEmpty) ...[
-        SectionTitle('Your favourites', action: '${settings.favSurahs.length}', onAction: () {
+        SectionTitle('Your favourites', action: 'See all', onAction: () {
           surahsFilter.value = 'fav';
           goToTab(1);
         }),
         SizedBox(
           height: 112,
           child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             scrollDirection: Axis.horizontal,
             itemCount: settings.favSurahs.length,
             separatorBuilder: (_, _) => const SizedBox(width: 10),
@@ -110,11 +110,11 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       if (settings.bookmarks.isNotEmpty) ...[
-        SectionTitle('Bookmarks', action: 'See all ${settings.bookmarks.length}', onAction: () => BookmarksScreen.open(context)),
+        SectionTitle('Bookmarks', action: 'See all', onAction: () => BookmarksScreen.open(context)),
         SizedBox(
           height: 84,
           child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             scrollDirection: Axis.horizontal,
             itemCount: settings.bookmarks.length.clamp(0, 8),
             separatorBuilder: (_, _) => const SizedBox(width: 10),
@@ -122,15 +122,15 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
       ],
-      SectionTitle('Reciters', action: 'See all ${reciters.length}', onAction: () => showReciterSheet(context)),
+      SectionTitle('Reciters', action: 'See all', onAction: () => showReciterSheet(context)),
       // Favourite reciters first, then the best known.
       SizedBox(
-        height: 150,
+        height: 144,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
           itemCount: shown.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
           itemBuilder: (_, i) {
             final r = shown[i];
             final on = r.id == settings.reciterId;
@@ -142,25 +142,30 @@ class HomeScreen extends StatelessWidget {
                 toast(context, 'Now reciting: ${r.name}');
               },
               child: SizedBox(
-                width: 92,
+                width: 84,
                 child: Column(children: [
                   Container(
                     padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? c.gold : Colors.transparent, width: 2)),
-                    child: ReciterAvatar(r, size: 80),
+                    child: ReciterAvatar(r, size: 72),
                   ),
                   const SizedBox(height: 8),
-                  Text(r.name, maxLines: 2, textAlign: TextAlign.center, style: T.ui(12.5, w: FontWeight.w600, color: c.fg, height: 1.2)),
-                  Text(r.hasWordSync || r.timing != null ? r.syncLabel : r.style, style: T.ui(11, color: r.hasWordSync ? c.emerald : c.fg3)),
+                  Text(r.name,
+                      maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: T.ui(12.5, w: FontWeight.w600, color: c.fg, height: 1.2)),
+                  const SizedBox(height: 2),
+                  Text(r.syncLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: T.ui(11, w: FontWeight.w600, color: r.hasWordSync || r.hasAyahSync ? c.emerald : c.fg3)),
                 ]),
               ),
             );
           },
         ),
       ),
-      SectionTitle('Start here', action: 'All 114', onAction: () => goToTab(1)),
+      SectionTitle('Start here', action: 'See all', onAction: () => goToTab(1)),
       Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
         child: GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -501,7 +506,16 @@ class _TodayCard extends StatelessWidget {
               width: 58,
               height: 58,
               child: Stack(alignment: Alignment.center, children: [
-                SizedBox.expand(child: CircularProgressIndicator(value: frac, strokeWidth: 6, color: done ? c.emerald : c.gold, backgroundColor: c.line2)),
+                SizedBox.expand(
+                  child: CircularProgressIndicator(
+                    value: frac,
+                    strokeWidth: 6,
+                    // Round ends, except at zero, where a round cap would show a dot.
+                    strokeCap: frac > 0 ? StrokeCap.round : StrokeCap.butt,
+                    color: done ? c.emerald : c.gold,
+                    backgroundColor: c.line2,
+                  ),
+                ),
                 Column(mainAxisSize: MainAxisSize.min, children: [
                   Text('${minutes.floor()}', style: T.display(18, w: FontWeight.w700, color: c.fg).copyWith(height: 1)),
                   Text('min', style: T.ui(10, color: c.fg3)),
