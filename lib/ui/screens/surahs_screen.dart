@@ -9,6 +9,7 @@ import '../../state/settings.dart';
 import '../sheets.dart';
 import '../shell.dart';
 import '../widgets/common.dart';
+import '../playlists_screen.dart' show surahMatches;
 
 class SurahsScreen extends StatefulWidget {
   const SurahsScreen({super.key});
@@ -57,10 +58,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
       if (filter == 'off' && dl.recordFor(s.number) == null) return false;
       if (filter == 'fav' && !settings.isFavSurah(s.number)) return false;
       if (query.isEmpty) return true;
-      return '${s.number}' == query ||
-          surahKey(s.nameEn).contains(surahKey(query)) ||
-          s.meaning.toLowerCase().contains(query) ||
-          s.nameAr.contains(q.trim());
+      return surahMatches(s, q);
     }).toList();
 
     return CustomScrollView(slivers: [

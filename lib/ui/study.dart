@@ -323,6 +323,7 @@ class BookmarksScreen extends StatelessWidget {
                 final b = list[i];
                 final info = repo.surah(b.surah);
                 return Material(
+                  key: ValueKey('${b.surah}:${b.ayah}'),
                   color: c.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
                   child: InkWell(
@@ -360,25 +361,42 @@ class BookmarksScreen extends StatelessWidget {
   }
 }
 
-class _BookmarkPreview extends StatelessWidget {
+class _BookmarkPreview extends StatefulWidget {
   final Bookmark b;
   const _BookmarkPreview(this.b);
+  @override
+  State<_BookmarkPreview> createState() => _BookmarkPreviewState();
+}
+
+class _BookmarkPreviewState extends State<_BookmarkPreview> {
+  Future<(List<VerseText>, List<String>?)>? _f;
+  String? _key;
+
+  /// Looked up once per surah and translation, not on every settings change.
+  Future<(List<VerseText>, List<String>?)> _load(QuranRepository repo, String translationId) async {
+    final v = await repo.words(widget.b.surah);
+    List<String>? tr;
+    try {
+      tr = await repo.translation(translationId, widget.b.surah);
+    } catch (e) {
+      debugPrint('Bookmark translation: $e'); // shown without the translation
+    }
+    return (v, tr);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
     final repo = context.read<QuranRepository>();
     final s = context.read<Settings>();
+    final b = widget.b;
+    final key = '${b.surah}|${s.translationId}';
+    if (_f == null || _key != key) {
+      _key = key;
+      _f = _load(repo, s.translationId);
+    }
     return FutureBuilder<(List<VerseText>, List<String>?)>(
-      future: () async {
-        final v = await repo.words(b.surah);
-        List<String>? tr;
-        try {
-          tr = await repo.translation(s.translationId, b.surah);
-        } catch (e) {
-          debugPrint('Bookmark translation: $e'); // shown without the translation
-        }
-        return (v, tr);
-      }(),
+      future: _f,
       builder: (context, snap) {
         if (!snap.hasData || b.ayah > snap.data!.$1.length) return const SizedBox(height: 6);
         final v = snap.data!.$1[b.ayah - 1];
