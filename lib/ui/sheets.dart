@@ -824,7 +824,9 @@ void showQuranDownloadSheet(BuildContext context) {
     toast(context, 'Downloads are available in the Android and iOS app');
     return;
   }
-  showOvSheet(context, title: 'Download the complete Quran', builder: (_) => const _QuranDownloadSheet());
+  final r = context.read<Settings>().reciter;
+  showOvSheet(context,
+      title: r.surahs == null ? 'Download the complete Quran' : 'Download ${r.surahCount} surahs', builder: (_) => const _QuranDownloadSheet());
 }
 
 class _QuranDownloadSheet extends StatefulWidget {
@@ -940,14 +942,25 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
       FutureBuilder<int?>(
         future: _size,
         builder: (_, snap) => GoldButton(
-          snap.data == null ? 'Download complete Quran' : 'Download · ${fmtBytes(snap.data!)}',
+          snap.data != null
+              ? 'Download · ${fmtBytes(snap.data!)}'
+              : r.surahs == null
+                  ? 'Download complete Quran'
+                  : 'Download ${r.surahCount} surahs',
           icon: Icons.download_for_offline_rounded,
           expand: true,
           onTap: () async {
             await dl.startQuran(QuranPlan(r.id, [s.translationId], withVoice ? v.id : null, wifiOnly: wifiOnly));
             if (!context.mounted) return;
             Navigator.pop(context);
-            toast(context, wifiOnly && !net.unmetered ? 'Will download when you are on Wi-Fi' : 'Downloading the complete Quran');
+            // A reciter who recorded part of the Quran: say how much.
+            toast(
+                context,
+                wifiOnly && !net.unmetered
+                    ? 'Will download when you are on Wi-Fi'
+                    : r.surahs == null
+                        ? 'Downloading the complete Quran'
+                        : 'Downloading the ${r.surahCount} surahs ${r.name} recorded');
           },
         ),
       ),

@@ -15,6 +15,7 @@ import 'screens/downloads_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/progress_screen.dart';
 import 'screens/surahs_screen.dart';
+import 'listen/dock.dart' show Skip15;
 import 'listen/listen_screen.dart';
 import 'listen/player_view.dart' show RecordingAvatar;
 import 'widgets/common.dart';
@@ -292,8 +293,14 @@ class MiniPlayer extends StatelessWidget {
                         ),
                       ),
                     ),
-                  RoundIcon(pb.ayahWise ? Icons.skip_next_rounded : Icons.forward_rounded,
-                      tooltip: pb.ayahWise ? 'Next ayah' : 'Forward 15 seconds', size: 44, color: Colors.white, onTap: pb.next),
+                  // Without ayah timings it moves 15 seconds on.
+                  IconButton(
+                    onPressed: pb.next,
+                    tooltip: pb.ayahWise ? 'Next ayah' : 'Forward 15 seconds',
+                    iconSize: 24,
+                    style: IconButton.styleFrom(minimumSize: const Size(44, 44), foregroundColor: Colors.white),
+                    icon: pb.ayahWise ? const Icon(Icons.skip_next_rounded) : const Skip15(forward: true),
+                  ),
                 ]),
               ),
               Positioned(

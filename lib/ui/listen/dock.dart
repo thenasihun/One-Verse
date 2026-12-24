@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -26,21 +27,10 @@ class PlayerDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    final pb = context.watch<Playback>();
-    final sleeping = pb.sleepAt != null || pb.sleepEndOfSurah;
     final row = Row(children: [
       _DockItem(icon: Icons.person_outline_rounded, label: 'Reciter', onTap: () => showReciterSheet(context)),
       _DockItem(icon: Icons.translate_rounded, label: 'Translation', onTap: () => showTranslationQuickSheet(context)),
-      _DockItem(
-        icon: sleeping ? Icons.bedtime_rounded : Icons.bedtime_outlined,
-        label: pb.sleepAt != null
-            ? fmtDur(pb.sleepAt!.difference(DateTime.now()))
-            : pb.sleepEndOfSurah
-                ? 'End of surah'
-                : 'Sleep',
-        lit: sleeping,
-        onTap: () => showSleepSheet(context),
-      ),
+      const _SleepItem(),
       _DockItem(icon: Icons.playlist_play_rounded, label: 'Up next', onTap: () => showUpNextSheet(context)),
     ]);
     if (!glass) {
@@ -71,6 +61,48 @@ class PlayerDock extends StatelessWidget {
           child: row,
         ),
       ),
+    );
+  }
+}
+
+/// Sleep, or the time left on the timer, counting down each second.
+class _SleepItem extends StatefulWidget {
+  const _SleepItem();
+  @override
+  State<_SleepItem> createState() => _SleepItemState();
+}
+
+class _SleepItemState extends State<_SleepItem> {
+  Timer? _tick;
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pb = context.watch<Playback>();
+    final at = pb.sleepAt;
+    _tick?.cancel();
+    _tick = null;
+    String label = pb.sleepEndOfSurah ? 'End of surah' : 'Sleep';
+    if (at != null) {
+      final left = at.difference(DateTime.now());
+      label = fmtDur(left);
+      // The next redraw lands just after the shown second changes.
+      if (left > Duration.zero) {
+        _tick = Timer(Duration(milliseconds: left.inMilliseconds % 1000 + 15), () {
+          if (mounted) setState(() {});
+        });
+      }
+    }
+    return _DockItem(
+      icon: at != null || pb.sleepEndOfSurah ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+      label: label,
+      lit: at != null || pb.sleepEndOfSurah,
+      onTap: () => showSleepSheet(context),
     );
   }
 }
@@ -123,7 +155,8 @@ class TransportRow extends StatelessWidget {
     final pb = context.watch<Playback>();
     final s = context.watch<Settings>();
     final other = surah != null && (!pb.hasSession || pb.surah != surah);
-    final wise = other ? (s.reciter.hasAyahSync || s.listenMode == ListenMode.translation) : pb.ayahWise;
+    // Another surah plays with the chosen reciter, or its stand-in.
+    final wise = other ? pb.ayahWiseWith(Playback.standInFor(s.reciter, surah!) ?? s.reciter) : pb.ayahWise;
     final repeat = wise ? s.repeat : 0;
     Widget side(Widget icon, String tip, VoidCallback? onTap) => Semantics(
           button: true,
@@ -363,7 +396,7 @@ void showUpNextSheet(BuildContext context) {
                 ? 'When ${p.info.nameEn} ends, ${repo.surah(p.nextSurah!).nameEn} starts by itself'
                 : p.surah == 114
                     ? 'An-Nas is the last surah'
-                    : '${p.reciter.name} recorded no surah after ${p.info.nameEn}',
+                    : '${s.reciter.name} recorded no surah after ${p.info.nameEn}',
             style: T.ui(12, color: c.fg3)),
       ),
       OptionRow(

@@ -11,8 +11,8 @@ import '../sheets.dart';
 import '../study.dart';
 import '../widgets/common.dart';
 
-/// The menu for one ayah: Bookmark, Tafseer, Share and Memorise, in a card
-/// that points at the ayah. It opens under the ayah, or above it when there
+/// The menu for one ayah: Bookmark, Tafseer, Share and Memorise (and, with
+/// an estimated place, Play from here), in a card that points at the ayah. It opens under the ayah, or above it when there
 /// is no room below.
 void showAyahMenu(BuildContext context, {required int surah, required int ayah, required GlobalKey anchor}) {
   final box = anchor.currentContext?.findRenderObject() as RenderBox?;
@@ -56,7 +56,7 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
   late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 170))..forward();
   bool _closing = false;
 
-  static const _w = 300.0, _h = 76.0;
+  static const _w = 300.0, _h = 76.0, _playH = 46.0;
 
   @override
   void dispose() {
@@ -76,8 +76,13 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
   Widget build(BuildContext context) {
     final c = context.ov;
     final pad = MediaQuery.paddingOf(context);
-    final below = widget.anchor.bottom + 12 + _h < widget.area.bottom - pad.bottom - 150;
-    final top = below ? widget.anchor.bottom + 10 : math.max(pad.top + 8, widget.anchor.top - 10 - _h);
+    // Without ayah timings the place is estimated: it can still start about
+    // here in the surah that is loaded.
+    final pb = widget.host.read<Playback>();
+    final about = pb.estimated && pb.surah == widget.surah;
+    final h = _h + (about ? _playH : 0);
+    final below = widget.anchor.bottom + 12 + h < widget.area.bottom - pad.bottom - 150;
+    final top = below ? widget.anchor.bottom + 10 : math.max(pad.top + 8, widget.anchor.top - 10 - h);
     final left = (widget.anchor.center.dx - _w / 2).clamp(12.0, widget.area.width - _w - 12);
     final arrowX = (widget.anchor.center.dx - left).clamp(24.0, _w - 24);
     final s = context.watch<Settings>();
@@ -118,28 +123,45 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
                 elevation: 12,
                 shadowColor: Colors.black,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.gold.withValues(alpha: 0.35))),
-                child: SizedBox(
-                  height: _h,
-                  child: Row(children: [
-                    for (final (icon, label, act) in items)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          label: label,
-                          excludeSemantics: true,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => _close(act),
-                            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                              Icon(icon, size: 22, color: c.gold),
-                              const SizedBox(height: 7),
-                              Text(label, style: T.ui(11.5, w: FontWeight.w700, color: c.fg)),
-                            ]),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  if (about)
+                    InkWell(
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                      onTap: () => _close(() => pb.seekToAboutAyah(widget.ayah)),
+                      child: Container(
+                        height: _playH,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+                        child: Row(children: [
+                          Icon(Icons.play_arrow_rounded, size: 22, color: c.gold),
+                          const SizedBox(width: 8),
+                          Text('Play from here (about)', style: T.ui(13, w: FontWeight.w700, color: c.fg)),
+                        ]),
+                      ),
+                    ),
+                  SizedBox(
+                    height: _h,
+                    child: Row(children: [
+                      for (final (icon, label, act) in items)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            label: label,
+                            excludeSemantics: true,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => _close(act),
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                Icon(icon, size: 22, color: c.gold),
+                                const SizedBox(height: 7),
+                                Text(label, style: T.ui(11.5, w: FontWeight.w700, color: c.fg)),
+                              ]),
+                            ),
                           ),
                         ),
-                      ),
-                  ]),
-                ),
+                    ]),
+                  ),
+                ]),
               ),
               Positioned(
                 left: arrowX - 7,

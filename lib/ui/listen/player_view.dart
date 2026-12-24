@@ -68,7 +68,9 @@ class PlayerView extends StatefulWidget {
 
 class _PlayerViewState extends State<PlayerView> {
   final _scroll = ScrollController();
-  static const _big = 338.0, _small = 84.0;
+  // Without ayah timings there is no ayah number on the card: it is shorter.
+  static const _bigAyah = 338.0, _bigFull = 280.0, _small = 84.0;
+  double _big = _bigAyah;
 
   @override
   void dispose() {
@@ -92,6 +94,7 @@ class _PlayerViewState extends State<PlayerView> {
   Widget build(BuildContext context) {
     final pb = context.watch<Playback>();
     final c = context.ov;
+    _big = pb.ayahWise ? _bigAyah : _bigFull;
     return Stack(children: [
       LayoutBuilder(
         builder: (context, box) => NotificationListener<ScrollEndNotification>(
@@ -302,11 +305,73 @@ class _LangChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
       ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('Arabic + ', style: T.ui(12.5, w: FontWeight.w800, color: Colors.white)),
-        Text(native, style: TextStyle(fontFamily: AppFonts.urdu, fontSize: 12.5, height: 1.4, color: Colors.white)),
-      ]),
+      // One baseline for both scripts, placed where their ink centres
+      // (measured with the real fonts).
+      child: Baseline(
+        baseline: 19.5,
+        baselineType: TextBaseline.alphabetic,
+        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Text('Arabic +', style: T.ui(13, w: FontWeight.w800, color: Colors.white, height: 1)),
+          const SizedBox(width: 5),
+          Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 14, height: 1, color: Colors.white)),
+        ]),
+      ),
     );
+  }
+}
+
+/// "Meaning · Urdu · Shamshad Ali Khan" when a meaning voice follows each
+/// ayah.
+String? meaningLine(Playback pb) {
+  if (pb.mode != ListenMode.arabicTranslation) return null;
+  final v = pb.settings.translationVoice;
+  final lang = (v.language ?? '').split(' · ').first;
+  return ['Meaning', if (lang.isNotEmpty) lang, v.name].join(' · ');
+}
+
+/// Who is heard, with a small badge for how the recording follows the
+/// text, and the meaning voice under it when there is one. One line each.
+class ReciterLine extends StatelessWidget {
+  final String name, badge;
+  final String? meaning;
+  final VoidCallback onTap;
+  const ReciterLine({super.key, required this.name, required this.badge, this.meaning, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Flexible(
+          child: Semantics(
+            button: true,
+            label: '$name, change reciter',
+            excludeSemantics: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: onTap,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(15.5, w: FontWeight.w700, color: c.fg2))),
+                const SizedBox(width: 2),
+                Icon(Icons.expand_more_rounded, size: 18, color: c.fg2),
+              ]),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        DecoratedBox(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: c.line2)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Text(badge, maxLines: 1, style: T.ui(11, w: FontWeight.w700, color: c.fg2)),
+          ),
+        ),
+      ]),
+      if (meaning != null) ...[
+        const SizedBox(height: 4),
+        Text(meaning!, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13, color: c.fg3)),
+      ],
+    ]);
   }
 }
 
@@ -320,8 +385,9 @@ class _PlayerBody extends StatelessWidget {
     final repo = context.read<QuranRepository>();
     final info = pb.info;
     final r = pb.leadVoice;
+    final meaningOnly = pb.mode == ListenMode.translation;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       Row(children: [
         Expanded(
           child: Semantics(
@@ -341,27 +407,24 @@ class _PlayerBody extends StatelessWidget {
         ),
         FavButton.surah(pb.surah, size: 44),
       ]),
-      SizedBox(
-        height: 30,
-        child: pb.ayahWise
-            ? Row(children: [Text('Surah ${pb.surah}  ·  ${r.syncLabel}', style: T.ui(13.5, w: FontWeight.w600, color: c.fg2))])
-            : InkWell(
-                onTap: () => showReciterSheet(context),
-                child: Row(children: [
-                  Flexible(child: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14, w: FontWeight.w700, color: c.fg2))),
-                  Icon(Icons.expand_more_rounded, size: 18, color: c.fg2),
-                  const SizedBox(width: 8),
-                  Text(r.alsoReads != null ? 'with ${r.alsoReads} translation' : 'Surah ${pb.surah} · Full surah', style: T.ui(13, color: c.fg3)),
-                ]),
-              ),
+      const SizedBox(height: 4),
+      ReciterLine(
+        name: r.name,
+        badge: meaningOnly
+            ? 'Meaning only'
+            : pb.reciter.alsoReads != null
+                ? 'With ${pb.reciter.alsoReads}'
+                : pb.reciter.syncLabel,
+        meaning: meaningLine(pb),
+        onTap: () => showReciterSheet(context, voices: meaningOnly),
       ),
-      const SizedBox(height: 10),
+      const SizedBox(height: 12),
       pb.ayahWise ? const AyahSeek() : const SurahSeek(),
-      const SizedBox(height: 10),
+      const SizedBox(height: 8),
       const TransportRow(big: true),
       if (pb.error != null)
         Padding(padding: const EdgeInsets.only(top: 12), child: Text(pb.error!, textAlign: TextAlign.center, style: T.ui(13, color: c.gold))),
-      if (pb.looping) const Padding(padding: EdgeInsets.only(top: 12), child: LoopBanner()),
+      if (pb.looping && pb.ayahWise) const Padding(padding: EdgeInsets.only(top: 12), child: LoopBanner()),
       if (pb.runItem != null)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -387,7 +450,7 @@ class _PlayerBody extends StatelessWidget {
           ),
         ),
       const SizedBox(height: 18),
-      if (pb.ayahWise) const _NowAyah() else _ListeningOnly(reciter: r),
+      if (pb.ayahWise) const _NowAyah() else _ListeningOnly(reciter: r, estimated: pb.estimated),
     ]);
   }
 }
@@ -484,7 +547,8 @@ class AyahBadge extends StatelessWidget {
 
 class _ListeningOnly extends StatelessWidget {
   final Reciter reciter;
-  const _ListeningOnly({required this.reciter});
+  final bool estimated;
+  const _ListeningOnly({required this.reciter, this.estimated = false});
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
@@ -502,7 +566,9 @@ class _ListeningOnly extends StatelessWidget {
             Text('Listening only', style: T.ui(15, w: FontWeight.w800, color: c.fg)),
             const SizedBox(height: 4),
             Text(
-              '${both}This recording has no ayah timings, so no ayah is shown here. To read along, open Ayahs or Focus at the top: the audio keeps playing.',
+              estimated
+                  ? '${both}This recording has no ayah timings, so the place is estimated. To read along, open Ayahs or Focus at the top: they follow the estimate.'
+                  : '${both}This recording has no ayah timings, so no ayah is shown here. To read along, open Ayahs or Focus at the top: the audio keeps playing.',
               style: T.ui(13.5, color: c.fg2, height: 1.45),
             ),
           ]),

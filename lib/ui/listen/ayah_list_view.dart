@@ -49,9 +49,9 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
     super.initState();
     _ticker = createTicker((_) => _tick())..start();
     final pb = context.read<Playback>();
-    // Without ayah timings the place in the surah is a guess: the list opens
-    // at the top.
-    _jumpTo = widget.scrollToAyah ?? (pb.hasSession && pb.surah == widget.surah && pb.ayahWise ? pb.ayah : null);
+    // Without ayah timings the list opens at the estimated ayah, or at the
+    // top when there is no estimate.
+    _jumpTo = widget.scrollToAyah ?? (pb.hasSession && pb.surah == widget.surah && _follows(pb) ? pb.ayah : null);
   }
 
   @override
@@ -85,6 +85,9 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
   }
 
   GlobalKey _key(int a) => keys.putIfAbsent(a, GlobalKey.new);
+
+  /// The list follows the ayah being recited, or its estimate.
+  static bool _follows(Playback pb) => pb.ayahWise || pb.estimated;
 
   static const _headerPad = 8.0;
 
@@ -121,7 +124,7 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
       target = o.$1 - 40;
       smooth = false;
       _jumpTo = null;
-    } else if (follow && pb.playing && pb.surah == widget.surah && pb.ayahWise) {
+    } else if (follow && pb.playing && pb.surah == widget.surah && _follows(pb)) {
       final o = _offsetOf(pb.ayah);
       if (o == null) {
         controller.jumpTo(_estimate(pb.ayah).clamp(0, pos.maxScrollExtent));
@@ -142,7 +145,8 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
   bool _onScroll(ScrollNotification n) {
     final pb = context.read<Playback>();
     final user = (n is ScrollStartNotification && n.dragDetails != null) || (n is UserScrollNotification && n.direction != ScrollDirection.idle);
-    if (user && pb.surah == widget.surah && pb.playing && follow) {
+    // With no ayah timing at all the list does not follow: no "Back to ayah".
+    if (user && pb.surah == widget.surah && pb.playing && _follows(pb) && follow) {
       setState(() {
         follow = false;
         showPill = true;
@@ -158,10 +162,13 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
 
   void _goTo(int a) {
     final pb = context.read<Playback>();
+    // With an estimated place the audio stays put: the list stops following
+    // until "Back to about ayah".
+    final keep = pb.estimated && pb.surah == widget.surah && pb.playing;
     setState(() {
       _jumpTo = a;
-      follow = true;
-      showPill = false;
+      follow = !keep;
+      showPill = keep;
     });
     if (pb.surah == widget.surah && pb.hasSession && pb.ayahWise) pb.seekToAyah(a, autoplay: pb.playing);
   }
@@ -179,7 +186,7 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
       _future = _load(repo, settings);
     }
     final here = pb.hasSession && pb.surah == widget.surah;
-    if (here && pb.playing && pb.ayahWise && !follow && !showPill) showPill = true;
+    if (here && pb.playing && _follows(pb) && !follow && !showPill) showPill = true;
     // The next surah started by itself: follow it, like a book turning the page.
     if (here) _heardHere = true;
     if (_heardHere && follow && pb.surah == widget.surah + 1) {
@@ -233,9 +240,10 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        child: NoteBanner(
-                            '${pb.reciter.name}${pb.reciter.alsoReads != null ? ' with ${pb.reciter.alsoReads}' : ''} is playing. This recording has no ayah timings, '
-                            'so the list does not follow it and no ayah is lit.'),
+                        child: NoteBanner(pb.estimated
+                            ? '${pb.reciter.name} has no ayah timings: the list follows an estimate of where the recitation is.'
+                            : '${pb.reciter.name}${pb.reciter.alsoReads != null ? ' with ${pb.reciter.alsoReads}' : ''} is playing. This recording has no ayah timings, '
+                                'so the list does not follow it and no ayah is lit.'),
                       ),
                     ),
                   if (snap.hasError)
@@ -284,7 +292,7 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
             bottom: 14,
             child: Center(
               child: AnimatedSlide(
-                offset: showPill && !follow ? Offset.zero : const Offset(0, 3),
+                offset: showPill && !follow && _follows(pb) ? Offset.zero : const Offset(0, 3),
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
                 child: Material(
@@ -299,7 +307,7 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.arrow_downward_rounded, size: 17, color: c.bg),
                         const SizedBox(width: 8),
-                        Text('Back to ayah ${pb.ayah}', style: T.ui(13, w: FontWeight.w700, color: c.bg)),
+                        Text('Back to ${pb.estimated ? 'about ' : ''}ayah ${pb.ayah}', style: T.ui(13, w: FontWeight.w700, color: c.bg)),
                       ]),
                     ),
                   ),
@@ -377,7 +385,10 @@ class _VerseCardState extends State<_VerseCard> {
     final s = context.watch<Settings>();
     final pb = context.watch<Playback>();
     final a = widget.verse.ayah;
-    final active = pb.hasSession && pb.surah == widget.surah && pb.ayah == a && pb.ayahWise;
+    final here = pb.hasSession && pb.surah == widget.surah && pb.ayah == a;
+    final active = here && pb.ayahWise;
+    // About here: the estimated place, marked softly, no words lit.
+    final about = here && pb.estimated;
     final words = widget.verse.of(s.script);
     void menu() => showAyahMenu(context, surah: widget.surah, ayah: a, anchor: _anchor);
     Widget arabic(int h) => QuranText(words: words, script: s.script, fontSize: s.arabicSize, ayahNumber: a, highlight: h < 0 && !pb.playing ? -2 : h, active: active);
@@ -385,10 +396,10 @@ class _VerseCardState extends State<_VerseCard> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         key: _anchor,
-        color: active ? c.surface : c.surface.withValues(alpha: 0.55),
+        color: active || about ? c.surface : c.surface.withValues(alpha: 0.55),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: active ? c.gold.withValues(alpha: 0.55) : c.line),
+          side: BorderSide(color: active ? c.gold.withValues(alpha: 0.55) : about ? c.gold.withValues(alpha: 0.3) : c.line),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -406,6 +417,10 @@ class _VerseCardState extends State<_VerseCard> {
                 AyahBadge(a, lit: active),
                 const SizedBox(width: 8),
                 Text('${widget.surah}:$a', style: T.ui(12.5, w: FontWeight.w700, color: active ? c.gold : c.fg3)),
+                if (about) ...[
+                  const SizedBox(width: 8),
+                  Text('≈ now', style: T.ui(11.5, w: FontWeight.w700, color: c.gold.withValues(alpha: 0.8))),
+                ],
                 const Spacer(),
                 if (s.bookmarkOf(widget.surah, a) != null) Icon(Icons.bookmark_rounded, size: 18, color: c.gold),
                 RoundIcon(Icons.more_horiz_rounded, tooltip: 'Ayah $a actions', size: 36, color: c.fg2, onTap: menu),

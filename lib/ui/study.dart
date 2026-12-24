@@ -40,13 +40,17 @@ class _TafsirSheetState extends State<_TafsirSheet> {
   }
 
   void _load() {
+    final at = ayah, book = _book;
     _groupEnd = ayah;
     _entry = context.read<QuranRepository>().tafsir(_book, widget.surah, ayah).then((e) {
+      var end = at;
       for (final k in e.verses) {
         final p = k.split(':');
         final a = int.tryParse(p.last) ?? 0;
-        if (p.first == '${widget.surah}' && a > _groupEnd) _groupEnd = a;
+        if (p.first == '${widget.surah}' && a > end) end = a;
       }
+      // Rebuild, so Next knows where the group ends (off past the last ayah).
+      if (mounted && ayah == at && _book == book && end != _groupEnd) setState(() => _groupEnd = end);
       return e;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -99,7 +103,9 @@ class _TafsirSheetState extends State<_TafsirSheet> {
             ]),
           ),
           // A commentary that covers a group of ayahs moves on past the group.
-          RoundIcon(Icons.chevron_right_rounded, tooltip: 'Next ayah', onTap: _groupEnd < info.ayahs ? () => _go(_groupEnd + 1) : null),
+          RoundIcon(Icons.chevron_right_rounded,
+              tooltip: 'Next ayah',
+              onTap: _groupEnd < info.ayahs ? () => _go((_groupEnd + 1).clamp(1, info.ayahs)) : null),
         ]),
         const SizedBox(height: 6),
         Expanded(
@@ -177,11 +183,14 @@ void onBookmarkTap(BuildContext context, int surah, int ayah) {
     // view that was switched away): its button then opens the note from the
     // app's navigator.
     final nav = Navigator.of(context, rootNavigator: true);
+    final lift = toastClearance?.call() ?? 0; // above the player's controls
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text('Bookmarked $surah:$ayah'),
         duration: const Duration(milliseconds: 3200),
+        behavior: lift > 0 ? SnackBarBehavior.floating : null,
+        margin: lift > 0 ? EdgeInsets.fromLTRB(15, 5, 15, lift) : null,
         action: SnackBarAction(
           label: 'Add note',
           onPressed: () {
