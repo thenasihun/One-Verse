@@ -1,0 +1,628 @@
+// Layout smoke tests: every main screen on a small phone (360×640 logical px,
+// with a status bar and a gesture bar), in the dark theme, at text scale 1.0
+// and 1.3. Each case pumps the screen, scrolls every list in it from start to
+// end, and fails with every Flutter error it saw (RenderFlex overflow,
+// unbounded constraints, errors in build), each with the line that made the
+// widget.
+//
+// No network: the Quran text, the translations and the word timings are made
+// up here, the audio player is a fake, and the app's own fonts are loaded so
+// that text is measured as on a phone (the test font is much wider).
+//
+// Cases that fail because of a bug reported in the QA notes are skipped with
+// the reason; remove the entry from [_known] once the bug is fixed.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
+import 'package:oneverse/core/theme.dart';
+import 'package:oneverse/data/cache_store.dart';
+import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/data/catalog.dart';
+import 'package:oneverse/data/downloads.dart';
+import 'package:oneverse/data/models.dart';
+import 'package:oneverse/data/network.dart';
+import 'package:oneverse/data/offline_sync.dart';
+import 'package:oneverse/data/repository.dart';
+import 'package:oneverse/state/audio_handler.dart';
+import 'package:oneverse/state/listening_log.dart';
+import 'package:oneverse/state/playback.dart';
+import 'package:oneverse/state/playlists.dart';
+import 'package:oneverse/state/reminders.dart';
+import 'package:oneverse/state/settings.dart';
+import 'package:oneverse/ui/listen/listen_screen.dart';
+import 'package:oneverse/ui/playlists_screen.dart';
+import 'package:oneverse/ui/screens/about_screen.dart';
+import 'package:oneverse/ui/sheets.dart';
+import 'package:oneverse/ui/shell.dart';
+import 'package:oneverse/ui/study.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+// ---------------------------------------------------------------- known bugs
+
+/// Cases that fail because of a reported bug: every case whose name starts
+/// with the first text and ends with the second is skipped with the reason.
+/// Remove a line once its bug is fixed.
+const _known = <(String, String, String)>[
+  (
+    'Home',
+    '· 1.3x',
+    'QA #1: at text scale 1.3 the fixed-height rows on Home overflow: reciters 8 px (home_screen.dart:128 / 146), '
+        'Start here tiles 12 px and favourites 3 px (178, 86 / 279), playlists 4 px (98 / 466), bookmarks 13 px (115 / 420)',
+  ),
+  (
+    'Memorise sheet',
+    '',
+    'QA #2: six OvChips across the Memorise sheet are narrower than their labels: overflow of 2.4–4.4 px at 1.0 '
+        'and up to 12 px at 1.3 (common.dart:279, chips from study.dart:493 and :501)',
+  ),
+  (
+    'Shell · a disposed Shell',
+    '',
+    'QA #3: Shell adds a tab-index listener and never removes it; a later tab change calls setState on the '
+        'disposed Shell (shell.dart:84, dispose at :168)',
+  ),
+];
+
+String? _knownIssue(String name) {
+  for (final (start, end, reason) in _known) {
+    if (name.startsWith(start) && name.endsWith(end)) return reason;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- fake audio
+
+const _audioLength = Duration(minutes: 14);
+
+/// A player that loads anything at once (as [_audioLength]) and moves only
+/// when told to.
+class _FakePlayer extends AudioPlayerPlatform {
+  _FakePlayer(super.id);
+  final _events = StreamController<PlaybackEventMessage>.broadcast();
+  final _data = StreamController<PlayerDataMessage>.broadcast();
+  int index = 0;
+  Duration pos = Duration.zero;
+  ProcessingStateMessage state = ProcessingStateMessage.idle;
+
+  @override
+  Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
+  @override
+  Stream<PlayerDataMessage> get playerDataMessageStream => _data.stream;
+
+  void _emit() => _events.add(PlaybackEventMessage(
+        processingState: state,
+        updateTime: DateTime.now(),
+        updatePosition: pos,
+        bufferedPosition: pos,
+        duration: _audioLength,
+        icyMetadata: null,
+        currentIndex: index,
+        androidAudioSessionId: null,
+      ));
+
+  @override
+  Future<LoadResponse> load(LoadRequest r) async {
+    index = r.initialIndex ?? 0;
+    pos = r.initialPosition ?? Duration.zero;
+    state = ProcessingStateMessage.ready;
+    _emit();
+    return LoadResponse(duration: _audioLength);
+  }
+
+  @override
+  Future<PlayResponse> play(PlayRequest r) async {
+    _data.add(PlayerDataMessage(playing: true));
+    return PlayResponse();
+  }
+
+  @override
+  Future<PauseResponse> pause(PauseRequest r) async {
+    _data.add(PlayerDataMessage(playing: false));
+    return PauseResponse();
+  }
+
+  @override
+  Future<SeekResponse> seek(SeekRequest r) async {
+    index = r.index ?? index;
+    pos = r.position ?? Duration.zero;
+    _emit();
+    return SeekResponse();
+  }
+
+  @override
+  Future<SetVolumeResponse> setVolume(SetVolumeRequest r) async => SetVolumeResponse();
+  @override
+  Future<SetSpeedResponse> setSpeed(SetSpeedRequest r) async => SetSpeedResponse();
+  @override
+  Future<SetPitchResponse> setPitch(SetPitchRequest r) async => SetPitchResponse();
+  @override
+  Future<SetSkipSilenceResponse> setSkipSilence(SetSkipSilenceRequest r) async => SetSkipSilenceResponse();
+  @override
+  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest r) async => SetLoopModeResponse();
+  @override
+  Future<SetShuffleModeResponse> setShuffleMode(SetShuffleModeRequest r) async => SetShuffleModeResponse();
+  @override
+  Future<SetShuffleOrderResponse> setShuffleOrder(SetShuffleOrderRequest r) async => SetShuffleOrderResponse();
+  @override
+  Future<SetAndroidAudioAttributesResponse> setAndroidAudioAttributes(SetAndroidAudioAttributesRequest r) async =>
+      SetAndroidAudioAttributesResponse();
+  @override
+  Future<SetAutomaticallyWaitsToMinimizeStallingResponse> setAutomaticallyWaitsToMinimizeStalling(
+          SetAutomaticallyWaitsToMinimizeStallingRequest r) async =>
+      SetAutomaticallyWaitsToMinimizeStallingResponse();
+  @override
+  Future<SetCanUseNetworkResourcesForLiveStreamingWhilePausedResponse> setCanUseNetworkResourcesForLiveStreamingWhilePaused(
+          SetCanUseNetworkResourcesForLiveStreamingWhilePausedRequest r) async =>
+      SetCanUseNetworkResourcesForLiveStreamingWhilePausedResponse();
+  @override
+  Future<SetPreferredPeakBitRateResponse> setPreferredPeakBitRate(SetPreferredPeakBitRateRequest r) async =>
+      SetPreferredPeakBitRateResponse();
+  @override
+  Future<SetAllowsExternalPlaybackResponse> setAllowsExternalPlayback(SetAllowsExternalPlaybackRequest r) async =>
+      SetAllowsExternalPlaybackResponse();
+  @override
+  Future<ConcatenatingInsertAllResponse> concatenatingInsertAll(ConcatenatingInsertAllRequest r) async => ConcatenatingInsertAllResponse();
+  @override
+  Future<ConcatenatingRemoveRangeResponse> concatenatingRemoveRange(ConcatenatingRemoveRangeRequest r) async =>
+      ConcatenatingRemoveRangeResponse();
+  @override
+  Future<ConcatenatingMoveResponse> concatenatingMove(ConcatenatingMoveRequest r) async => ConcatenatingMoveResponse();
+  @override
+  Future<DisposeResponse> dispose(DisposeRequest r) async => DisposeResponse();
+}
+
+class _FakeAudio extends JustAudioPlatform {
+  @override
+  Future<AudioPlayerPlatform> init(InitRequest r) async => _FakePlayer(r.id);
+  @override
+  Future<DisposePlayerResponse> disposePlayer(DisposePlayerRequest r) async => DisposePlayerResponse();
+  @override
+  Future<DisposeAllPlayersResponse> disposeAllPlayers(DisposeAllPlayersRequest r) async => DisposeAllPlayersResponse();
+}
+
+// ---------------------------------------------------------------- fake Quran data
+
+/// Words of Al-Mulk 1–2, reused for every ayah.
+const _arabic = [
+  'تَبَٰرَكَ', 'ٱلَّذِي', 'بِيَدِهِ', 'ٱلۡمُلۡكُ', 'وَهُوَ', 'عَلَىٰ', 'كُلِّ', 'شَيۡءٖ', 'قَدِيرٌ', 'ٱلَّذِي', 'خَلَقَ', //
+  'ٱلۡمَوۡتَ', 'وَٱلۡحَيَوٰةَ', 'لِيَبۡلُوَكُمۡ', 'أَيُّكُمۡ', 'أَحۡسَنُ', 'عَمَلٗاۚ', 'وَهُوَ', 'ٱلۡعَزِيزُ', 'ٱلۡغَفُورُ',
+];
+
+const _english = 'Blessed is He in whose hand is dominion and He is over all things competent who created death and life '
+    'to test you as to which of you is best in deed and He is the Exalted in Might the Forgiving';
+
+const _urdu = 'بڑی بابرکت ہے وہ ذات جس کے ہاتھ میں بادشاہی ہے اور وہ ہر چیز پر قادر ہے جس نے موت اور زندگی کو پیدا کیا '
+    'تاکہ تمہاری آزمائش کرے کہ تم میں کون اچھے عمل کرتا ہے اور وہ زبردست اور بخشنے والا ہے';
+
+/// The ayah that plays in every case: long, so it scrolls in Focus.
+const _currentAyah = 12;
+
+int _wordCount(int a) => a == _currentAyah ? 46 : 5 + (a * 7) % 19;
+
+String _sentence(String pool, int words) {
+  final w = pool.split(' ');
+  return [for (var i = 0; i < words; i++) w[i % w.length]].join(' ');
+}
+
+class _FilesStore extends MemoryCacheStore {
+  @override
+  String? get filesRoot => '/nonexistent/oneverse-smoke';
+}
+
+/// Quran data without the network.
+class _Repo extends QuranRepository {
+  _Repo(CacheStore store, List<SurahInfo> list) : super(store: store) {
+    surahs = list;
+  }
+
+  @override
+  Future<void> init() async {}
+  @override
+  Future<void> loadProfiles() async {}
+  @override
+  Future<void> loadTranslationList() async {}
+
+  @override
+  Future<List<VerseText>> words(int n, {bool force = false}) async => [
+        for (var a = 1; a <= surah(n).ayahs; a++)
+          VerseText(a, 1, 1, {
+            for (final s in QuranScript.values) s: [for (var i = 0; i < _wordCount(a); i++) _arabic[(a + i) % _arabic.length]],
+          }),
+      ];
+
+  @override
+  Future<List<String>> translation(String edition, int n, {bool force = false}) async => [
+        for (var a = 1; a <= surah(n).ayahs; a++)
+          _sentence(edition.startsWith('ur.') ? _urdu : _english, a == _currentAyah ? 72 : 9 + (a * 11) % 31),
+      ];
+
+  /// Word timings for reciters that have them; the others take the app's own
+  /// path (a full surah without timings needs no network).
+  @override
+  Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
+    if (!r.hasWordSync) return super.timing(r, n, force: force);
+    var t = 3000;
+    return SurahTiming('https://example.invalid/${r.id}/$n.mp3', [
+      for (var a = 1; a <= surah(n).ayahs; a++)
+        () {
+          final from = t;
+          final segments = <List<int>>[];
+          for (var w = 1; w <= _wordCount(a); w++) {
+            segments.add([w, t, t + 600]);
+            t += 640;
+          }
+          t += 400;
+          return AyahTiming(from, t, segments);
+        }(),
+    ]);
+  }
+
+  @override
+  Future<List<String>> ayahAudio(String edition, int n) async =>
+      [for (var a = 1; a <= surah(n).ayahs; a++) 'https://example.invalid/$edition/$n/$a.mp3'];
+}
+
+// ---------------------------------------------------------------- the app's services
+
+late List<SurahInfo> _surahs;
+
+/// Everything the app builds in main.dart, with fakes underneath.
+class _World {
+  late final Settings settings;
+  late final _Repo repo;
+  late final Downloads downloads;
+  late final OfflineSync sync;
+  late final ListeningLog log;
+  late final Playback pb;
+
+  /// [livedIn]: favourites, bookmarks, playlists, saved surahs and weeks of
+  /// listening, as after a few months of use. Otherwise a first launch.
+  /// [playing]: a surah is loaded and playing (the mini player shows).
+  static Future<_World> create(
+      {required String reciterId, String? translationId, bool livedIn = true, bool playing = true, int surah = 67, int ayah = _currentAyah}) async {
+    final w = _World();
+    SharedPreferences.setMockInitialValues({});
+    NetworkStatus.instance.debugSet(NetKind.unmetered);
+    final store = _FilesStore();
+    CacheStore.instance = store;
+    w.settings = Settings();
+    await w.settings.load();
+    w.settings.update((s) {
+      s.reciterId = reciterId;
+      if (translationId != null) s.translationId = translationId;
+    });
+    w.repo = _Repo(store, _surahs);
+    w.downloads = Downloads(w.repo);
+    w.sync = OfflineSync(w.repo);
+    w.log = ListeningLog(store: store);
+    final player = AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false);
+    w.pb = Playback(repo: w.repo, settings: w.settings, downloads: w.downloads, log: w.log, sync: w.sync, handler: OvAudioHandler(player));
+    if (livedIn) w._seed(reciterId);
+    if (playing) {
+      // On mobile data the player does not save a copy of the stream to disk.
+      NetworkStatus.instance.debugSet(NetKind.metered);
+      await w.pb.play(surah, startAyah: ayah);
+      for (var i = 0; i < 30; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      NetworkStatus.instance.debugSet(NetKind.unmetered);
+    }
+    return w;
+  }
+
+  void _seed(String reciterId) {
+    final now = DateTime.now();
+    settings.update((s) {
+      s.favSurahs = [2, 18, 36, 60, 67];
+      s.favReciters = ['ov.sudaisshuraimurdu', 'ov.badrturki'];
+      s.bookmarks = [
+        Bookmark(67, 12, note: 'Read this to the family after Maghrib, and ask about the meaning of "the unseen"', at: now),
+        Bookmark(2, 255, at: now),
+        Bookmark(60, 8, note: 'Kindness', at: now),
+      ];
+      s.playlists = [
+        for (final (i, (name, items, at)) in playlistTemplates.indexed)
+          Playlist(id: 'p$i', name: name, items: List.of(items), remind: i.isEven, remindAt: at, days: i == 1 ? {5} : null),
+        Playlist(id: 'long', name: 'Surahs for the long drive to my grandparents', reciterId: 'ov.sudaisshuraimurdu', items: [
+          for (final n in [2, 3, 4, 18, 36, 55, 56, 67, 78]) PlaylistItem(n, 1, _surahs[n - 1].ayahs),
+        ]),
+      ];
+    });
+    const recent = ['ar.alafasy', 'ov.sudaisshuraimurdu', 'ov.badrturki', 'ar.husary'];
+    const surahs = [67, 18, 36, 55, 1, 56, 2];
+    for (var i = 0; i <= 50; i++) {
+      if (i == 15 || i == 16 || i == 38) continue;
+      final day = DateTime(now.year, now.month, now.day - i, 6 + (i * 5) % 16, 10);
+      log.add((12 + (i * 7) % 29) * 60, reciterId: recent[i % recent.length], surah: surahs[i % surahs.length], at: day);
+      for (var a = 0; a < 9; a++) {
+        log.addAyah(at: day);
+      }
+    }
+    for (final n in [1, 2, 18, 36, 55, 67, 112, 113, 114]) {
+      downloads.debugAddRecord(DownloadRecord(n, reciterId, [settings.translationId], null, (6 + n % 30) << 20, now));
+    }
+    downloads.debugAddRecord(DownloadRecord(36, 'ar.husary', const ['en.sahih', 'ur.jalandhry'], 'ur.shamshadalikhan', 21 << 20, now));
+    // A complete Quran for another reciter: shown as one row.
+    for (final s in _surahs) {
+      downloads.debugAddRecord(DownloadRecord(s.number, 'ar.minshawi', const ['en.sahih'], null, 15 << 20, now));
+    }
+  }
+
+  Future<void> dispose() async {
+    pb.dispose();
+    await log.flush();
+  }
+
+  Widget app(Widget home) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider<QuranRepository>.value(value: repo),
+          ChangeNotifierProvider.value(value: downloads),
+          ChangeNotifierProvider.value(value: sync),
+          ChangeNotifierProvider.value(value: log),
+          ChangeNotifierProvider.value(value: pb),
+          ChangeNotifierProvider.value(value: NetworkStatus.instance),
+        ],
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.build(Brightness.dark),
+          darkTheme: AppTheme.build(Brightness.dark),
+          themeMode: ThemeMode.dark,
+          home: home,
+        ),
+      );
+}
+
+// ---------------------------------------------------------------- harness
+
+/// The app's fonts, so text is as wide as on a phone.
+Future<void> _loadFonts() async {
+  final manifest = jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
+  for (final f in manifest) {
+    final loader = FontLoader(f['family'] as String);
+    for (final font in f['fonts'] as List) {
+      loader.addFont(rootBundle.load(font['asset'] as String));
+    }
+    await loader.load();
+  }
+}
+
+/// A small Android phone: 360×640 with a 24 px status bar and a 16 px
+/// gesture bar.
+void _phone(WidgetTester t, double scale) {
+  t.view.physicalSize = const Size(1080, 1920);
+  t.view.devicePixelRatio = 3;
+  t.view.padding = const FakeViewPadding(top: 72, bottom: 48);
+  t.view.viewPadding = const FakeViewPadding(top: 72, bottom: 48);
+  t.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(t.view.reset);
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
+/// The disposed Shells of earlier cases still listen to the tab index (QA #3,
+/// shell.dart); their "setState() called after dispose()" is not a fault of
+/// the screen under test.
+bool _staleShell(FlutterErrorDetails d) {
+  final e = d.exceptionAsString();
+  return e.contains('setState() called after dispose()') && e.contains('_ShellState');
+}
+
+/// One line per error: what happened and the line that made the widget.
+/// Called as the error is reported, while that widget is still in the tree.
+String _describe(FlutterErrorDetails d) {
+  final first = d.exceptionAsString().trim().split('\n').first;
+  String text;
+  try {
+    text = d.toString();
+  } catch (_) {
+    return first;
+  }
+  final i = text.indexOf('relevant error-causing widget');
+  final at = RegExp(r'lib/[\w/]+\.dart:\d+:\d+').firstMatch(i < 0 ? text : text.substring(i))?[0];
+  return at == null ? first : '$first  [$at]';
+}
+
+/// Scrolls every scrollable on screen from its start to its end, and the ones
+/// that cross it on the way, so every row is built, laid out and painted.
+Future<void> _sweep(WidgetTester t) async {
+  final seen = <ScrollableState>{};
+  Future<void> run(ScrollableState s, int depth) async {
+    if (!s.mounted || !seen.add(s)) return;
+    final p = s.position;
+    if (!p.hasContentDimensions || p.maxScrollExtent <= p.minScrollExtent) return;
+    final step = math.max(p.viewportDimension * 0.6, 80.0);
+    var x = p.minScrollExtent;
+    for (var guard = 0; guard < 400 && s.mounted; guard++) {
+      final max = s.position.maxScrollExtent;
+      s.position.jumpTo(math.min(x, max));
+      await t.pump();
+      if (depth == 0) {
+        for (final inner in t.stateList<ScrollableState>(find.byType(Scrollable)).toList()) {
+          if (inner.mounted && inner.position.axis != p.axis) await run(inner, depth + 1);
+        }
+      }
+      if (x >= max) break;
+      x += step;
+    }
+    if (s.mounted) {
+      s.position.jumpTo(s.position.minScrollExtent);
+      await t.pump();
+    }
+  }
+
+  for (final s in t.stateList<ScrollableState>(find.byType(Scrollable)).toList()) {
+    await run(s, 0);
+  }
+}
+
+typedef _Open = Future<void> Function(WidgetTester t, _World w);
+
+/// One case: a fresh set of services, the screen [open] shows, then every
+/// list scrolled through. Fails with every Flutter error seen.
+void _case(
+  String name, {
+  required String reciter,
+  required double scale,
+  required _Open open,
+  String? translation,
+  bool livedIn = true,
+  bool playing = true,
+  int surah = 67,
+  int ayah = _currentAyah,
+}) {
+  final skip = _knownIssue(name);
+  group(name, skip: skip, () {
+    testWidgets('no layout or build errors', (t) async {
+      _phone(t, scale);
+      final w = (await t.runAsync(() => _World.create(
+          reciterId: reciter, translationId: translation, livedIn: livedIn, playing: playing, surah: surah, ayah: ayah)))!;
+      final errors = <String>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) {
+        if (!_staleShell(d)) errors.add(_describe(d));
+      };
+      try {
+        await open(t, w);
+        for (var i = 0; i < 6; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        await _sweep(t);
+        await t.pumpWidget(const SizedBox());
+      } finally {
+        FlutterError.onError = old;
+        await t.runAsync(w.dispose);
+      }
+      final seen = <String, int>{};
+      for (final e in errors) {
+        seen[e] = (seen[e] ?? 0) + 1;
+      }
+      expect([for (final e in seen.entries) e.value > 1 ? '${e.key} (×${e.value})' : e.key], isEmpty,
+          reason: '$name: Flutter errors while showing and scrolling the screen');
+    });
+  });
+}
+
+// ---------------------------------------------------------------- how each screen opens
+
+_Open _tab(int i) => (t, w) async {
+      await t.pumpWidget(w.app(const Shell()));
+      await t.pump();
+      // The tab index outlives each Shell: make sure the second line changes it.
+      goToTab((i + 1) % 4);
+      goToTab(i);
+      await t.pump();
+    };
+
+_Open _home(Widget screen) => (t, w) async {
+      await t.pumpWidget(w.app(screen));
+      await t.pump();
+    };
+
+_Open _listen(ListenView view, {int surah = 67}) => (t, w) async {
+      await t.pumpWidget(w.app(ListenScreen(view: view, surah: view == ListenView.list ? surah : null)));
+      await t.pump();
+      if (view == ListenView.list) {
+        // A drag stops the list from following the recitation (and shows
+        // "Back to ayah"), so the sweep can reach every ayah.
+        await t.drag(find.byType(CustomScrollView), const Offset(0, -200));
+        await t.pump();
+      }
+    };
+
+/// A sheet opened from the player: the screen first, then the sheet over it.
+_Open _sheet(void Function(BuildContext context) show) => (t, w) async {
+      await t.pumpWidget(w.app(const ListenScreen()));
+      await t.pump();
+      show(t.element(find.byType(ListenScreen)));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+    };
+
+// ---------------------------------------------------------------- the cases
+
+const _reciters = {
+  'ar.alafasy': 'word sync',
+  'ov.badrturki': 'no timings',
+  'ov.sudaisshuraimurdu': 'with Urdu',
+};
+
+void main() {
+  setUpAll(() async {
+    JustAudioPlatform.instance = _FakeAudio();
+    await _loadFonts();
+    _surahs = [
+      for (final j in jsonDecode(await rootBundle.loadString('assets/data/surahs.json')) as List) SurahInfo.fromJson(j as Map<String, dynamic>),
+    ];
+    // Without the plugin this only marks reminders as unavailable, so the
+    // Shell's launch check does not wait on a timer.
+    await Reminders.instance.init();
+  });
+
+  // The tab cases below filter this error out ([_staleShell]); this case
+  // shows it on its own.
+  const shell = 'Shell · a disposed Shell stops listening to the tab index';
+  group(shell, skip: _knownIssue(shell), () {
+    testWidgets('no setState after dispose', (t) async {
+      _phone(t, 1);
+      final w = (await t.runAsync(() => _World.create(reciterId: 'ar.alafasy', livedIn: false, playing: false)))!;
+      final errors = <String>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = (d) => errors.add(d.exceptionAsString().trim().split('\n').first);
+      try {
+        await t.pumpWidget(w.app(const Shell()));
+        await t.pumpWidget(const SizedBox()); // the first Shell is gone
+        await t.pumpWidget(w.app(const Shell()));
+        goToTab(2);
+        goToTab(0);
+        await t.pump();
+        await t.pumpWidget(const SizedBox());
+      } finally {
+        FlutterError.onError = old;
+        await t.runAsync(w.dispose);
+      }
+      expect(errors, isEmpty);
+    });
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    final x = '${scale}x';
+
+    // First launch: nothing saved, nothing playing.
+    _case('Home · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(0));
+    _case('Library · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(3));
+    _case('Progress · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(2));
+    _case('Playlists · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const PlaylistsScreen()));
+    _case('About · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const AboutScreen()));
+    // A long surah far in: three-digit ayah numbers on the card and the strip.
+    _case('Listen: player · Al-Baqarah 255 · $x', reciter: 'ar.alafasy', scale: scale, surah: 2, ayah: 255, open: _listen(ListenView.player));
+    _case('Listen: ayah list · Al-Baqarah 255 · $x', reciter: 'ar.alafasy', scale: scale, surah: 2, ayah: 255, open: _listen(ListenView.list, surah: 2));
+
+    for (final MapEntry(key: id, value: kind) in _reciters.entries) {
+      final r = '${reciterById(id).name} ($kind)';
+      // Sudais & Shuraim's recording reads the meaning in Urdu: its listeners
+      // read the Urdu translation.
+      final tr = id == 'ov.sudaisshuraimurdu' ? 'ur.jalandhry' : null;
+      void each(String screen, _Open open) => _case('$screen · $r · $x', reciter: id, translation: tr, scale: scale, open: open);
+
+      each('Home', _tab(0));
+      each('Surahs', _tab(1));
+      each('Progress', _tab(2));
+      each('Library', _tab(3));
+      each('Playlists', _home(const PlaylistsScreen()));
+      each('Bookmarks', _home(const BookmarksScreen()));
+      each('Listen: player', _listen(ListenView.player));
+      each('Listen: ayah list', _listen(ListenView.list));
+      each('Listen: focus', _listen(ListenView.focus));
+      each('Go to ayah sheet', _sheet((c) => showJumpSheet(c, 67, (_) {})));
+      each('Memorise sheet', _sheet(showLoopSheet));
+    }
+  }
+}
