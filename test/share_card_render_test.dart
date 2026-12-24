@@ -48,12 +48,14 @@ void main() {
       en = await repo.translation('en.sahih', 94);
     });
     final cases = [
-      ('story-surah-ur', CardStyle.surah, true, [5, 6], ur, 'ur.jalandhry', QuranScript.hafs),
-      ('story-sand-en', CardStyle.sand, true, [5], en, 'en.sahih', QuranScript.hafs),
-      ('story-night-indopak', CardStyle.night, true, [5, 6, 7, 8], ur, 'ur.jalandhry', QuranScript.indopak),
-      ('square-emerald-en', CardStyle.emerald, false, [5, 6], en, 'en.sahih', QuranScript.hafs),
+      ('story-surah-ur', CardStyle.surah, CardSize.story, [5, 6], ur, 'ur.jalandhry', QuranScript.hafs),
+      ('story-sand-en', CardStyle.sand, CardSize.story, [5], en, 'en.sahih', QuranScript.hafs),
+      ('story-night-indopak', CardStyle.night, CardSize.story, [5, 6, 7, 8], ur, 'ur.jalandhry', QuranScript.indopak),
+      ('post-emerald-ur', CardStyle.emerald, CardSize.post, [5], ur, 'ur.jalandhry', QuranScript.hafs),
+      ('square-emerald-en', CardStyle.emerald, CardSize.square, [5, 6], en, 'en.sahih', QuranScript.hafs),
+      ('wide-ivory-en', CardStyle.ivory, CardSize.wide, [5], en, 'en.sahih', QuranScript.hafs),
     ];
-    for (final (name, style, story, ayahs, tr, trId, script) in cases) {
+    for (final (name, style, size, ayahs, tr, trId, script) in cases) {
       final key = GlobalKey();
       await t.pumpWidget(MaterialApp(
         theme: AppTheme.build(Brightness.dark),
@@ -67,7 +69,11 @@ void main() {
               edition: repo.translationById(trId),
               script: script,
               style: style,
-              story: story,
+              size: size,
+              pattern: name.contains('ivory') ? CardPattern.off : CardPattern.classic,
+              reciter: 'Mishary Alafasy',
+              // One word lit, as in a video frame.
+              highlight: ayahs.length == 1 ? 2 : -2,
             ),
           ),
         ),

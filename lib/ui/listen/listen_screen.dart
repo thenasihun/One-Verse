@@ -1,0 +1,150 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme.dart';
+import '../../data/downloads.dart';
+import '../../state/playback.dart';
+import '../../state/settings.dart';
+import '../sheets.dart';
+import '../widgets/common.dart';
+import 'ayah_list_view.dart';
+import 'focus_view.dart';
+import 'player_view.dart';
+import 'view_switch.dart';
+
+export 'view_switch.dart' show ListenView;
+
+/// Player, Ayah list and Focus window on one screen, switched at the top.
+/// Closing it (the arrow, a swipe down on the top bar, or Back) returns to
+/// where it was opened from.
+class ListenScreen extends StatefulWidget {
+  final ListenView view;
+
+  /// The surah the ayah list opens on; the one playing when null.
+  final int? surah;
+  final int? scrollToAyah;
+  const ListenScreen({super.key, this.view = ListenView.player, this.surah, this.scrollToAyah});
+
+  @override
+  State<ListenScreen> createState() => _ListenScreenState();
+}
+
+class _ListenScreenState extends State<ListenScreen> {
+  late ListenView view = widget.view;
+  late int listSurah = widget.surah ?? context.read<Playback>().surah;
+  late int? _scrollTo = widget.scrollToAyah;
+  double _pull = 0;
+
+  void _switch(ListenView v) {
+    final pb = context.read<Playback>();
+    if (v == ListenView.list) {
+      // The list shows the recitation it is switched from.
+      if (pb.hasSession) listSurah = pb.surah;
+      _scrollTo = null;
+    } else if (listSurah != pb.surah || !pb.hasSession) {
+      // From the list of another surah, when nothing else is playing: the
+      // player opens on that surah, ready to play.
+      if (!pb.playing) pb.play(listSurah, autoplay: false);
+    }
+    setState(() => view = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    final pb = context.watch<Playback>();
+    final seed = view == ListenView.list ? listSurah : pb.surah;
+    final art = artFor(seed);
+    final body = switch (view) {
+      ListenView.player => const PlayerView(),
+      ListenView.list => AyahListView(
+          surah: listSurah,
+          scrollToAyah: _scrollTo,
+          onSurah: (n) => setState(() {
+            listSurah = n;
+            _scrollTo = null;
+          }),
+        ),
+      ListenView.focus => const FocusView(),
+    };
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            stops: const [0, 0.56],
+            colors: [Color.lerp(art[0], c.bg, view == ListenView.player ? 0.45 : 0.62)!, c.bg],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(children: [
+            GestureDetector(
+              // Pull the top bar down to close.
+              onVerticalDragUpdate: (d) => _pull += d.delta.dy,
+              onVerticalDragEnd: (d) {
+                if (_pull > 70 || (d.primaryVelocity ?? 0) > 700) Navigator.maybePop(context);
+                _pull = 0;
+              },
+              child: SizedBox(
+                height: 60,
+                child: Row(children: [
+                  const SizedBox(width: 8),
+                  RoundIcon(Icons.keyboard_arrow_down_rounded, tooltip: 'Close', size: 44, onTap: () => Navigator.maybePop(context)),
+                  Expanded(child: Center(child: ViewSwitch(value: view, onChanged: _switch))),
+                  _SavedButton(surah: seed),
+                  const SizedBox(width: 8),
+                ]),
+              ),
+            ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(a), child: child),
+                ),
+                child: KeyedSubtree(key: ValueKey(view), child: body),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Saved offline (green), saving (its progress), or a cloud to download.
+class _SavedButton extends StatelessWidget {
+  final int surah;
+  const _SavedButton({required this.surah});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    final s = context.watch<Settings>();
+    final dl = context.watch<Downloads>();
+    final saved = dl.recordFor(surah, s.reciterId) != null;
+    final job = dl.jobFor(surah, s.reciterId);
+    return Tooltip(
+      message: saved ? 'Saved offline' : job != null ? 'Downloading' : 'Download',
+      child: InkResponse(
+        radius: 24,
+        onTap: () => showDownloadSheet(context, surah),
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: job != null
+              ? ValueListenableBuilder<double>(
+                  valueListenable: job.progress,
+                  builder: (_, v, _) => Padding(padding: const EdgeInsets.all(12), child: CircularProgressIndicator(value: v, strokeWidth: 2.4, color: c.emerald)),
+                )
+              : Icon(saved ? Icons.cloud_done_outlined : Icons.cloud_download_outlined, color: saved ? c.emerald : c.fg),
+        ),
+      ),
+    );
+  }
+}

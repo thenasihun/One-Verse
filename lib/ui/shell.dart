@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
-import '../data/models.dart';
 import '../data/offline_sync.dart';
 import '../data/repository.dart';
 import '../state/listening_log.dart';
@@ -12,23 +11,23 @@ import '../state/playback.dart';
 import '../state/reminders.dart';
 import '../state/settings.dart';
 import 'screens/downloads_screen.dart';
-import 'screens/focus_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/now_playing.dart';
 import 'screens/progress_screen.dart';
-import 'screens/reader_screen.dart';
 import 'screens/surahs_screen.dart';
+import 'listen/listen_screen.dart';
+import 'listen/player_view.dart' show RecordingAvatar;
 import 'sheets.dart';
 import 'widgets/common.dart';
 
 /// Navigation helpers used across screens.
 class Nav {
+  /// The ayah list of surah [n], with the Player and Focus a switch away.
   static void surah(BuildContext context, int n, {int? ayah}) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ReaderScreen(surah: n, scrollToAyah: ayah)));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ListenScreen(view: ListenView.list, surah: n, scrollToAyah: ayah)));
 
-  static void nowPlaying(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const NowPlayingScreen()));
+  static void nowPlaying(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen()));
 
-  static void focus(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const FocusScreen()));
+  static void focus(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen(view: ListenView.focus)));
 }
 
 class SlideUpRoute<R> extends PageRouteBuilder<R> {
@@ -207,7 +206,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
 
 void goToTab(int i) => _ShellState.tabIndex.value = i;
 
-/// Compact player docked above the navigation bar.
+/// The recitation in a small tile in the surah's colours, above the
+/// navigation bar: tap it for the player.
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
 
@@ -219,53 +219,77 @@ class MiniPlayer extends StatelessWidget {
     final c = context.ov;
     final s = repo.surah(pb.surah);
     final r = pb.leadVoice;
-    final settings = context.read<Settings>();
+    final art = artFor(pb.surah);
+    final line = pb.error ?? (pb.ayahWise ? '${r.name} · Ayah ${pb.ayah} of ${s.ayahs}' : '${r.name} · full surah');
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
-      child: Material(
-        color: c.raised2,
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => Nav.nowPlaying(context),
-          child: Stack(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 4, 10),
-              child: Row(children: [
-                ReciterAvatar(r, size: 42, radius: 10),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(pb.ayahWise ? '${s.nameEn} · Ayah ${pb.ayah}' : '${s.nameEn} · full surah', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13.5, w: FontWeight.w700, color: c.fg)),
-                    Text(
-                      pb.error ?? (r.name + (settings.listenMode == ListenMode.arabicTranslation ? ' + ${settings.translationVoice.name}' : '')),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: T.ui(12, color: pb.error != null ? c.gold : c.fg2),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      child: Container(
+        height: 64,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [art[0], Color.lerp(art[1], art[0], 0.15)!]),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          boxShadow: const [BoxShadow(color: Color(0x8C000000), blurRadius: 28, offset: Offset(0, 12))],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Nav.nowPlaying(context),
+            child: Stack(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 6, 0),
+                child: Row(children: [
+                  RecordingAvatar(r, size: 44),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(s.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(15, w: FontWeight.w800, color: Colors.white)),
+                      const SizedBox(height: 2),
+                      Text(line, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: T.ui(12, w: FontWeight.w600, color: pb.error != null ? const Color(0xFFF0D27A) : Colors.white.withValues(alpha: 0.82))),
+                    ]),
+                  ),
+                  if (pb.loading)
+                    const Padding(padding: EdgeInsets.all(13), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)))
+                  else
+                    Semantics(
+                      button: true,
+                      label: pb.playing ? 'Pause' : 'Play',
+                      excludeSemantics: true,
+                      child: Material(
+                        color: const Color(0xFFEAF2EE),
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: pb.toggle,
+                          child: SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: Icon(pb.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 26, color: const Color(0xFF060D0B)),
+                          ),
+                        ),
+                      ),
                     ),
-                  ]),
-                ),
-                if (pb.loading)
-                  const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
-                else
-                  RoundIcon(pb.playing ? Icons.pause_rounded : Icons.play_arrow_rounded, tooltip: pb.playing ? 'Pause' : 'Play', size: 44, onTap: pb.toggle),
-                RoundIcon(pb.ayahWise ? Icons.skip_next_rounded : Icons.forward_rounded,
-                    tooltip: pb.ayahWise ? 'Next ayah' : 'Forward 15 seconds', size: 44, onTap: pb.next),
-              ]),
-            ),
-            Positioned(
-              left: 10,
-              right: 10,
-              bottom: 3,
-              child: ValueListenableBuilder<Duration>(
-                valueListenable: pb.surahPosition,
-                builder: (_, p, _) => ClipRRect(
-                  borderRadius: BorderRadius.circular(2),
-                  child: LinearProgressIndicator(value: pb.surahFraction, minHeight: 2, color: c.fg, backgroundColor: c.line2),
+                  RoundIcon(pb.ayahWise ? Icons.skip_next_rounded : Icons.forward_rounded,
+                      tooltip: pb.ayahWise ? 'Next ayah' : 'Forward 15 seconds', size: 44, color: Colors.white, onTap: pb.next),
+                ]),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ValueListenableBuilder<Duration>(
+                  valueListenable: pb.surahPosition,
+                  builder: (_, _, _) => Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(widthFactor: pb.surahFraction, child: Container(height: 3, color: c.gold)),
+                  ),
                 ),
               ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );

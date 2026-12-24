@@ -52,6 +52,9 @@ class QuranText extends StatelessWidget {
   final bool active;
   final TextAlign align;
   final int? maxLines;
+
+  /// The text colour; the theme's when null.
+  final Color? color;
   const QuranText({
     super.key,
     required this.words,
@@ -62,6 +65,7 @@ class QuranText extends StatelessWidget {
     this.active = false,
     this.align = TextAlign.right,
     this.maxLines,
+    this.color,
   });
 
   @override
@@ -72,7 +76,7 @@ class QuranText extends StatelessWidget {
       fontFamily: script.fontFamily,
       fontSize: fontSize * script.scale,
       height: script.lineHeight,
-      color: c.fg,
+      color: color ?? c.fg,
     );
     final dim = c.fg.withValues(alpha: 0.38);
     final spans = <InlineSpan>[];

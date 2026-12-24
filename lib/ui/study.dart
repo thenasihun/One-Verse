@@ -173,12 +173,22 @@ void onBookmarkTap(BuildContext context, int surah, int ayah) {
   final s = context.read<Settings>();
   if (s.bookmarkOf(surah, ayah) == null) {
     s.saveBookmark(surah, ayah);
+    // The snackbar outlives the screen it was shown from (the ayah menu, a
+    // view that was switched away): its button then opens the note from the
+    // app's navigator.
+    final nav = Navigator.of(context, rootNavigator: true);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text('Bookmarked $surah:$ayah'),
         duration: const Duration(milliseconds: 3200),
-        action: SnackBarAction(label: 'Add note', onPressed: () => showBookmarkSheet(context, surah, ayah)),
+        action: SnackBarAction(
+          label: 'Add note',
+          onPressed: () {
+            final at = context.mounted ? context : nav.context;
+            if (at.mounted) showBookmarkSheet(at, surah, ayah);
+          },
+        ),
       ));
   } else {
     showBookmarkSheet(context, surah, ayah);

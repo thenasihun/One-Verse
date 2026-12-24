@@ -156,7 +156,10 @@ class Exporter {
     return out;
   }
 
-  void _tick(int done, int total) => progress.value = (done / total).clamp(0.0, 0.95);
+  /// How much of the progress bar the audio takes: all of it, or less when
+  /// the video's word frames are drawn afterwards.
+  double _audioShare = 0.95;
+  void _tick(int done, int total) => progress.value = (done / total * _audioShare).clamp(0.0, 0.95);
 
   /// The ffmpeg arguments that join [pieces] into one PCM WAV at [out].
   static List<String> joinArgs(List<AudioPiece> pieces, String out) {
@@ -273,13 +276,81 @@ class Exporter {
   /// ffmpeg's own MPEG-4 encoder.
   List<String> videoCodecs = const ['h264_mediacodec', 'mpeg4'];
 
+  /// Most word frames a video draws; a longer passage gets one card per ayah.
+  static const maxWordFrames = 240;
+
+  /// The frames that light each word of ayah [t] as it is recited, for an
+  /// ayah whose audio starts at [startMs] in the recording and lasts
+  /// [seconds] (translation audio after it included). Each frame is the file
+  /// time it shows (-2: every word lit) and how long it stays.
+  static List<(int ms, double seconds)> wordFrames(AyahTiming t, int startMs, double seconds) {
+    final segs = [for (final s in t.segments) if (s.length == 3 && s[2] >= s[1]) s]..sort((a, b) => a[1].compareTo(b[1]));
+    if (segs.isEmpty) return [(-2, seconds)];
+    double at(int ms) => ((ms - startMs) / 1000).clamp(0.0, seconds);
+    final out = <(int, double)>[];
+    void add(int ms, double from, double to) {
+      if (to - from < 0.02) return;
+      out.add((ms, to - from));
+    }
+    add(segs.first[1] - 1, 0, at(segs.first[1]));
+    for (var i = 0; i < segs.length; i++) {
+      final end = i + 1 < segs.length ? segs[i + 1][1] : segs[i][2];
+      add(segs[i][1], at(segs[i][1]), at(end));
+    }
+    add(-2, at(segs.last[2]), seconds);
+    return out;
+  }
+
+  /// The ffmpeg arguments for a video of the frames in an ffconcat [list]
+  /// over [audio].
+  static List<String> frameVideoArgs(String list, String audio, String out, {required String codec, int fps = 24}) => [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-f', 'concat', '-safe', '0', '-i', list,
+        '-i', audio,
+        '-vf', 'scale=1080:-2,fps=$fps,format=yuv420p',
+        '-map', '0:v', '-map', '1:a',
+        ...codec == 'h264_mediacodec'
+            ? ['-c:v', 'h264_mediacodec', '-b:v', '5M', '-g', '${fps * 2}']
+            : codec == 'libx264'
+                ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
+                : ['-c:v', 'mpeg4', '-q:v', '2', '-g', '${fps * 2}'],
+        '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out,
+      ];
+
+  /// An ffconcat list showing each of [frames] (PNG path, seconds) in turn.
+  static String concatList(List<(String, double)> frames) {
+    final b = StringBuffer('ffconcat version 1.0\n');
+    String q(String p) => "'${p.replaceAll("'", r"'\''")}'";
+    for (final (i, (path, secs)) in frames.indexed) {
+      // The last frame is held a little longer so the picture outlasts the sound.
+      b.write('file ${q(path)}\nduration ${(i == frames.length - 1 ? secs + 0.5 : secs).toStringAsFixed(3)}\n');
+    }
+    // ffmpeg ignores the last duration unless the file is listed again.
+    b.write('file ${q(frames.last.$1)}\n');
+    return b.toString();
+  }
+
   /// A video of the request: [cardFor] draws the card for each ayah (or for
-  /// all of them when [oneCard] is true) and returns its PNG path.
-  Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor, {bool oneCard = false}) async {
+  /// all of them when [oneCard] is true) and returns its PNG path. With
+  /// [wordCardFor], and a recitation with word timings, each word lights up
+  /// as it is recited: it draws ayah [ayah] at file time [ms] of timing [t]
+  /// (ms -2: every word lit).
+  Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor,
+      {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor}) async {
     if (r.count > maxVideoAyahs) throw const ExportException('A video can hold up to $maxVideoAyahs ayahs. Choose fewer, or share audio.');
     progress.value = 0;
     try {
       final info = repo.surah(r.surah);
+      SurahTiming? words;
+      if (wordCardFor != null && !oneCard && r.arabic) {
+        try {
+          final t = await repo.timing(r.reciter, r.surah);
+          if (t != null && t.ayahs.length >= r.to && [for (var a = r.from; a <= r.to; a++) t.ayahs[a - 1]].any((a) => a.segments.isNotEmpty)) words = t;
+        } catch (e) {
+          debugPrint('Word timings for the video: $e');
+        }
+      }
+      _audioShare = words != null ? 0.4 : 0.95;
       final tmp = await _dir('work_${DateTime.now().microsecondsSinceEpoch}');
       final byAyah = (await piecesByAyah(r)).where((l) => l.isNotEmpty).toList();
       final wavs = <String>[];
@@ -292,20 +363,57 @@ class Exporter {
       }
       final all = '${tmp.path}/all.wav';
       await _join([for (final w in wavs) AudioPiece(w, 0)], all, tmp);
+      final out = '${(await _dir('out')).path}/${safeName('${fileTitle(info, r)} - ${r.reciter.name}')}.mp4';
+      final seconds = secs.fold(0.0, (a, b) => a + b);
+
+      // Word by word, when the recitation is timed and the passage short enough.
+      final plan = <(int ayah, AyahTiming t, int ms, double seconds)>[];
+      if (words != null) {
+        for (final (i, l) in byAyah.indexed) {
+          final a = l.first.ayah;
+          final t = words.ayahs[a - 1];
+          // An ayah file starts where its ayah starts in the surah recording
+          // (as the player assumes); a cut of a surah file starts at its cut.
+          final startMs = r.reciter.ayahEdition != null ? t.from : ((l.first.start ?? 0) * 1000).round();
+          for (final (ms, s) in wordFrames(t, startMs, secs[i])) {
+            plan.add((a, t, ms, s));
+          }
+        }
+        if (plan.length > maxWordFrames) plan.clear();
+      }
+      if (plan.isNotEmpty) {
+        progress.value = 0.4;
+        final frames = <(String, double)>[];
+        for (final (i, (a, t, ms, s)) in plan.indexed) {
+          frames.add((await wordCardFor!(a, t, ms), s));
+          progress.value = 0.4 + 0.52 * (i + 1) / plan.length;
+        }
+        final list = File('${tmp.path}/frames.txt');
+        await list.writeAsString(concatList(frames));
+        progress.value = 0.94;
+        for (final codec in videoCodecs) {
+          if (await _ffmpeg(frameVideoArgs(list.path, all, out, codec: codec)) && await videoLooksRight(out, seconds)) {
+            unawaited(tmp.delete(recursive: true).catchError((_) => tmp));
+            return File(out);
+          }
+          debugPrint('Word video with $codec failed the output check');
+          await File(out).delete().catchError((_) => File(out));
+        }
+        debugPrint('Word video failed: one card per ayah instead');
+      }
+
       progress.value = 0.96;
       final cards = <String>[];
       final cardSecs = <double>[];
       if (oneCard) {
         cards.add(await cardFor(r.from));
-        cardSecs.add(secs.fold(0.0, (a, b) => a + b));
+        cardSecs.add(seconds);
       } else {
         for (final (i, l) in byAyah.indexed) {
           cards.add(await cardFor(l.first.ayah));
           cardSecs.add(secs[i]);
         }
       }
-      final out = '${(await _dir('out')).path}/${safeName('${fileTitle(info, r)} - ${r.reciter.name}')}.mp4';
-      final seconds = cardSecs.fold(0.0, (a, b) => a + b);
       for (final codec in videoCodecs) {
         // A hardware encoder can "succeed" and write an empty file: the
         // output is checked, and the next codec tried when it is not a video.
@@ -318,6 +426,7 @@ class Exporter {
       }
       throw const ExportException('Could not make the video on this phone.');
     } finally {
+      _audioShare = 0.95;
       progress.value = null;
     }
   }

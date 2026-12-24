@@ -25,6 +25,17 @@ const _abkar65 = TimingSource.measured(
   ends: [62672, 103710, 126790, 168160, 192387, 250560, 289223, 315142, 323861, 345380, 417017, 458300],
 );
 
+/// QuranicAudio's "Sudais and Shuraym [Urdu Translation]": each passage is
+/// recited in Arabic and then read in Urdu. It has no ayah timings. These are
+/// the 95 surahs on the server; 2–9, 11, 12, 18, 25, 27, 29, 33, 36, 39, 41 and
+/// 51 are missing (checked on 2026-12-25).
+const _sudaisShuraimUrdu = <int>{
+  1, 10, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 26, 28, 30, 31, 32, 34, 35, 37, 38, 40, 42,
+  43, 44, 45, 46, 47, 48, 49, 50, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67,
+  68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91,
+  92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+};
+
 /// Reciters shown in the app. Reciters with a [TimingSource] play a full-surah
 /// file (with word or ayah timings); the rest play alquran.cloud ayah files.
 const reciters = <Reciter>[
@@ -54,6 +65,16 @@ const reciters = <Reciter>[
   Reciter(id: 'ov.yasserqurashi', name: 'Yasser Al-Qurashi', initials: 'YQ', timing: TimingSource.mp3quran('https://cdn.mp3quran.net/audio/yasser-qurashi/r1/'), quranHubId: 'ar.yasseralqurashi.hafs'),
   Reciter(id: 'ar.abdulbasitmurattal', name: 'Abdul Basit', initials: 'AB', ayahEdition: 'ar.abdulbasitmurattal', timing: TimingSource.qdc(2), quranHubId: 'ar.abdulbasitmurattal.hafs', replaced: {2: TimingSource.ayahFiles()}),
   Reciter(id: 'ar.abdulsamad', name: 'Abdul Basit', initials: 'AD', style: 'Mujawwad', ayahEdition: 'ar.abdulsamad', timing: TimingSource.qdc(1), quranHubId: 'ar.abdulsamad.hafs'),
+  Reciter(
+    id: 'ov.sudaisshuraimurdu',
+    name: 'Sudais & Shuraim',
+    initials: 'SS',
+    style: 'With Urdu',
+    timing: TimingSource.mp3quran('https://download.quranicaudio.com/quran/sudais_and_shuraim_with_urdu/'),
+    voices: ['ar.abdurrahmaansudais', 'ar.saoodshuraym'],
+    alsoReads: 'Urdu',
+    surahs: _sudaisShuraimUrdu,
+  ),
   Reciter(id: 'ar.husary', name: 'Mahmoud Al-Husary', initials: 'MH', ayahEdition: 'ar.husary', timing: TimingSource.qdc(6), quranHubId: 'ar.husary.hafs'),
   Reciter(id: 'ov.husarymuallim', name: 'Al-Husary', initials: 'HT', style: 'Teaching', timing: TimingSource.qdc(12), quranHubId: 'ar.husary.hafs'),
   Reciter(id: 'ar.minshawi', name: 'Siddiq Al-Minshawi', initials: 'SM', ayahEdition: 'ar.minshawi', timing: TimingSource.qdc(9), quranHubId: 'ar.minshawi.hafs'),

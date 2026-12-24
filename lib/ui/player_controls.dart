@@ -386,7 +386,44 @@ void showTranslationQuickSheet(BuildContext context) {
     final s = ctx.watch<Settings>();
     final repo = ctx.read<QuranRepository>();
     final on = s.show != ShowMode.arabic;
+    final voice = s.translationVoice;
+    void hear(ListenMode m) {
+      if (m == ListenMode.arabicTranslation && !s.reciter.hasAyahSync) return toast(ctx, Playback.noAyahReason(s.reciter));
+      s.update((x) => x.listenMode = m);
+      pb.reload();
+    }
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('YOU HEAR', style: T.label(c.fg3)),
+      const SizedBox(height: 10),
+      Segmented<ListenMode>(
+        options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'Arabic +\nmeaning'), (ListenMode.translation, 'Meaning\nonly')],
+        value: s.listenMode,
+        onChanged: hear,
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: InkWell(
+          onTap: () {
+            Navigator.pop(ctx);
+            showReciterSheet(context, voices: true);
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              Expanded(
+                child: Text(
+                    s.listenMode == ListenMode.arabic
+                        ? 'Only the recitation by ${s.reciter.name}'
+                        : 'The meaning is read by ${voice.name} (${(voice.language ?? '').split(' · ').first})',
+                    style: T.ui(12.5, color: c.fg2)),
+              ),
+              Text('Change voice', style: T.ui(12.5, w: FontWeight.w700, color: c.gold)),
+            ]),
+          ),
+        ),
+      ),
+      const Label('Translation shown'),
       for (final id in s.quickTranslations)
         () {
           final t = repo.translationById(id);

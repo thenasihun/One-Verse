@@ -84,4 +84,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // FileProvider, for the share studio's WhatsApp Status button.
+    implementation("androidx.core:core-ktx:1.13.1")
 }

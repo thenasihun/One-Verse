@@ -153,6 +153,28 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   Timer? _sleepTimer;
   int _sinceSave = 0;
 
+  /// How long each ayah lasts in surah time, in ms, for the player's ayah
+  /// strip. An ayah whose length is not known yet gets the average.
+  List<int> get ayahSpans {
+    final n = repo.surahs.isEmpty ? verses.length : info.ayahs;
+    if (n <= 0) return const [];
+    final out = List<int>.filled(n, 0);
+    final t = timing;
+    if (singleFile && t != null && t.ayahs.isNotEmpty) {
+      for (var i = 0; i < n && i < t.ayahs.length; i++) {
+        out[i] = t.ayahs[i].to - t.ayahs[i].from;
+      }
+    } else {
+      for (var i = 0; i < items.length && i + 1 < _startMs.length; i++) {
+        final a = items[i].ayah;
+        if (a >= 1 && a <= n) out[a - 1] += _startMs[i + 1] - _startMs[i];
+      }
+    }
+    final known = out.where((ms) => ms > 0).toList();
+    final avg = known.isEmpty ? 1 : known.reduce((a, b) => a + b) ~/ known.length;
+    return [for (final ms in out) ms > 0 ? ms : avg];
+  }
+
   double get surahFraction {
     final t = surahLength.value.inMilliseconds;
     return t > 0 ? (surahPosition.value.inMilliseconds / t).clamp(0.0, 1.0) : 0;

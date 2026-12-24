@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/catalog.dart';
+import 'package:oneverse/data/exporter.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/network.dart';
 import 'package:oneverse/data/recommend.dart';
@@ -257,7 +258,27 @@ void main() {
       expect(reciterById('ov.saadghamdi').syncLabel, 'Ayah sync');
       expect(reciterById('ov.badrturki').syncLabel, 'Full surah');
       expect(reciterById('ar.husarymujawwad').hasAyahSync, isTrue);
-      expect(reciters.where((r) => r.timing?.kind == TimingKind.mp3quran).length, 26);
+      expect(reciters.where((r) => r.timing?.kind == TimingKind.mp3quran).length, 27);
+    });
+
+    test('Sudais and Shuraim with Urdu: a full surah with no timings, only where QuranicAudio has it', () {
+      final r = reciterById('ov.sudaisshuraimurdu');
+      expect(r.syncLabel, 'Full surah');
+      expect(r.hasAyahSync, isFalse);
+      expect(r.alsoReads, 'Urdu');
+      expect(r.voices, ['ar.abdurrahmaansudais', 'ar.saoodshuraym']);
+      expect(r.surahs!.length, 95);
+      expect(r.has(67), isTrue);
+      expect(r.has(36), isFalse);
+      expect(r.has(2), isFalse);
+      expect(QuranRepository.mp3quranUrl(r.timing!, 67), 'https://download.quranicaudio.com/quran/sudais_and_shuraim_with_urdu/067.mp3');
+    });
+
+    test('ruku counts add up to 556', () {
+      expect(rukuCounts.length, 114);
+      expect(rukuCounts.reduce((a, b) => a + b), 556);
+      expect(rukuCounts[1], 40); // Al-Baqarah
+      expect(rukuCounts[66], 2); // Al-Mulk
     });
   });
 
@@ -369,6 +390,30 @@ void main() {
         expect(v.ayahEdition, isNotNull);
         expect(v.textEdition, isNotNull);
       }
+    });
+  });
+
+  group('word-lit video frames', () {
+    test('each word shows from its start, then every word stays lit', () {
+      // Ayah audio starts at 10 s in the recording and lasts 6 s (translation after it).
+      const t = AyahTiming(10000, 13000, [
+        [1, 10400, 11000],
+        [2, 11000, 12000],
+        [3, 12000, 13000],
+      ]);
+      final f = Exporter.wordFrames(t, 10000, 6);
+      expect([for (final (ms, _) in f) ms], [10399, 10400, 11000, 12000, -2]);
+      expect([for (final (_, s) in f) s], [closeTo(0.4, 1e-9), closeTo(0.6, 1e-9), closeTo(1.0, 1e-9), closeTo(1.0, 1e-9), closeTo(3.0, 1e-9)]);
+      expect(f.fold<double>(0, (a, x) => a + x.$2), closeTo(6, 1e-9));
+    });
+
+    test('an untimed ayah is one frame, fully lit', () {
+      expect(Exporter.wordFrames(const AyahTiming(0, 5000, []), 0, 5), [(-2, 5.0)]);
+    });
+
+    test('the frame list repeats the last picture so it is held', () {
+      final l = Exporter.concatList([('/a/1.png', 0.5), ("/a/it's.png", 1.25)]);
+      expect(l, "ffconcat version 1.0\nfile '/a/1.png'\nduration 0.500\nfile '/a/it'\\''s.png'\nduration 1.750\nfile '/a/it'\\''s.png'\n");
     });
   });
 }

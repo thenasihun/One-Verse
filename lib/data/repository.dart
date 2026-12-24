@@ -224,7 +224,7 @@ class QuranRepository extends ChangeNotifier {
   /// [NetworkException] is passed on so the player can say what happened.
   Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
     final t = r.timingFor(n);
-    if (t == null || t.kind == TimingKind.ayahFiles) return null;
+    if (t == null || t.kind == TimingKind.ayahFiles || !r.has(n)) return null;
     if (t.kind == TimingKind.measured) {
       final ends = t.ends!;
       return SurahTiming(t.server!, [

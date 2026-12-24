@@ -10,6 +10,7 @@ import '../../state/listening_log.dart';
 import '../../state/playback.dart';
 import '../../state/playlists.dart';
 import '../../state/settings.dart';
+import '../player_controls.dart' show OptionRow;
 import '../playlists_screen.dart';
 import '../sheets.dart';
 import '../shell.dart';
@@ -29,52 +30,43 @@ class HomeScreen extends StatelessWidget {
     final settings = context.watch<Settings>();
     final log = context.watch<ListeningLog>();
     if (repo.surahs.isEmpty) return const SizedBox();
-    final s = repo.surah(pb.surah);
     final top = MediaQuery.paddingOf(context).top;
-    final hour = DateTime.now().hour;
-    final greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
     final shown = [
       for (final id in settings.favReciters.reversed) reciterById(id),
       ...reciters.where((r) => !settings.isFavReciter(r.id)),
     ].take(14).toList();
 
-    return ListView(padding: EdgeInsets.only(top: top, bottom: 24), children: [
+    final topTint = context.isDark ? const Color(0xFF12302A) : Color.lerp(c.bg, c.emerald, 0.1)!;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, 0.46], colors: [topTint, c.bg]),
+      ),
+      child: Column(children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 6, 0),
+        padding: EdgeInsets.fromLTRB(20, top + 10, 10, 4),
         child: Row(children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(color: c.gold, borderRadius: BorderRadius.circular(8)),
-            child: Icon(Icons.menu_book_rounded, size: 17, color: c.goldInk),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Assalamu Alaikum', style: T.ui(12, w: FontWeight.w600, color: c.fg2)),
+              Text('One Verse', style: T.display(23, color: c.fg)),
+            ]),
           ),
-          const SizedBox(width: 9),
-          Expanded(child: Text('One Verse', style: T.display(22, color: c.fg))),
-          _StreakPill(days: log.currentStreak()),
-          RoundIcon(Icons.text_fields_rounded, tooltip: 'Script and reading', onTap: () => showDisplaySheet(context)),
-          RoundIcon(Icons.info_outline_rounded, tooltip: 'About and credits',
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AboutScreen()))),
+          RoundIcon(Icons.search_rounded, tooltip: 'Find a surah', size: 44, onTap: () async {
+            final n = await showSurahPicker(context, title: 'Find a surah');
+            if (n != null && context.mounted) Nav.surah(context, n);
+          }),
+          RoundIcon(Icons.tune_rounded, tooltip: 'Settings', size: 44, onTap: () => _showSettings(context)),
         ]),
       ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Assalamu alaikum · $greet', style: T.ui(13, color: c.fg2)),
-          const SizedBox(height: 2),
-          Text('What will you listen to today?', style: T.display(28, color: c.fg)),
-        ]),
-      ),
-      const SizedBox(height: 18),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: _ContinueCard(surah: s, ayah: pb.ayah, reciter: pb.leadVoice, playing: pb.playing, onPlay: pb.toggle),
-      ),
-      Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 0), child: _TodayCard(log: log, goal: settings.goalMinutes)),
+      Expanded(
+        child: ListView(padding: const EdgeInsets.only(top: 10, bottom: 24), children: [
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: _VerseOfDay()),
+      Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 0), child: _TodayCard(log: log, goal: settings.goalMinutes)),
       const SectionTitle('For this moment'),
       SizedBox(
         height: 140,
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
           children: [
             for (final p in const Recommender().picksFor(DateTime.now(), recent: {
@@ -101,7 +93,7 @@ class HomeScreen extends StatelessWidget {
       SizedBox(
         height: 84,
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
           children: [
             for (final p in settings.playlists) ...[_PlaylistTile(p), const SizedBox(width: 10)],
@@ -131,7 +123,7 @@ class HomeScreen extends StatelessWidget {
       SizedBox(
         height: 150,
         child: ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
           itemCount: shown.length,
           separatorBuilder: (_, _) => const SizedBox(width: 14),
@@ -181,106 +173,34 @@ class HomeScreen extends StatelessWidget {
           ],
         ),
       ),
-      const SectionTitle('Verse of the day'),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: _VerseOfDay()),
-    ]);
-  }
-}
-
-class _StreakPill extends StatelessWidget {
-  final int days;
-  const _StreakPill({required this.days});
-  @override
-  Widget build(BuildContext context) {
-    final c = context.ov;
-    return Tooltip(
-      message: '$days-day listening streak',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: () => goToTab(2),
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
-          decoration: BoxDecoration(color: c.goldWash, borderRadius: BorderRadius.circular(99)),
-          child: Row(children: [
-            Icon(Icons.local_fire_department_rounded, size: 18, color: c.gold),
-            const SizedBox(width: 3),
-            Text('$days', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-class _ContinueCard extends StatelessWidget {
-  final SurahInfo surah;
-  final int ayah;
-  final Reciter reciter;
-  final bool playing;
-  final VoidCallback onPlay;
-  const _ContinueCard({required this.surah, required this.ayah, required this.reciter, required this.playing, required this.onPlay});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => Nav.surah(context, surah.number, ayah: ayah),
-      child: Art(
-        seed: surah.number,
-        radius: BorderRadius.circular(24),
-        padding: const EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('CONTINUE LISTENING', style: T.label(Colors.white70)),
-                const SizedBox(height: 6),
-                Text(surah.nameAr, style: T.kufi(34, color: Colors.white)),
-                Text(surah.nameEn, style: T.display(22, w: FontWeight.w700, color: Colors.white)),
-                const SizedBox(height: 6),
-                Row(children: [
-                  ReciterAvatar(reciter, size: 22),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text('${reciter.name} · Ayah $ayah of ${surah.ayahs}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13, color: Colors.white.withValues(alpha: 0.85))),
-                  ),
-                ]),
-              ]),
-            ),
-            Semantics(
-              button: true,
-              label: playing ? 'Pause' : 'Play',
-              child: Material(
-                color: Colors.white,
-                shape: const CircleBorder(),
-                elevation: 6,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onPlay,
-                  child: SizedBox(
-                    width: 58,
-                    height: 58,
-                    child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 32, color: const Color(0xFF0A1F18)),
-                  ),
-                ),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 14),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: (ayah - 1) / surah.ayahs,
-              minHeight: 4,
-              color: Colors.white,
-              backgroundColor: Colors.white24,
-            ),
-          ),
         ]),
       ),
+      ]),
     );
   }
+}
+
+/// Settings, gathered behind the button at the top of Home.
+void _showSettings(BuildContext context) {
+  showOvSheet(context, title: 'Settings', builder: (ctx) {
+    final c = ctx.ov;
+    Widget row(IconData icon, String title, String sub, VoidCallback go) => OptionRow(
+          icon: icon,
+          title: title,
+          subtitle: sub,
+          trailing: Icon(Icons.chevron_right_rounded, color: c.fg3),
+          onTap: () {
+            Navigator.pop(ctx);
+            go();
+          },
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      row(Icons.text_fields_rounded, 'Script and reading', 'Madani, IndoPak, Tajweed colours · text size · theme', () => showDisplaySheet(context)),
+      row(Icons.notifications_none_rounded, 'Reminders and daily goal', 'In Progress: daily reminder, Friday Al-Kahf, goal minutes', () => goToTab(2)),
+      row(Icons.download_for_offline_outlined, 'Downloads and storage', 'In Library: saved surahs, the complete Quran, space used', () => goToTab(3)),
+      row(Icons.info_outline_rounded, 'About and credits', 'Reciters, sources and licences', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AboutScreen()))),
+    ]);
+  });
 }
 
 class _MomentCard extends StatelessWidget {
@@ -371,7 +291,6 @@ class _VerseOfDayState extends State<_VerseOfDay> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.ov;
     final repo = context.read<QuranRepository>();
     final settings = context.watch<Settings>();
     final (n, a) = const Recommender().verseOfTheDay(DateTime.now());
@@ -383,48 +302,85 @@ class _VerseOfDayState extends State<_VerseOfDay> {
         return (w[a - 1], t[a - 1]);
       }();
     }
-    return FutureBuilder<(VerseText, String)>(
-      future: _future,
-      builder: (context, snap) {
-        final info = repo.surah(n);
-        return Material(
-          color: c.surface,
-          borderRadius: BorderRadius.circular(22),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(22),
-            onTap: () {
-              context.read<Playback>().playAyah(n, a);
-              Nav.focus(context);
-            },
-            child: Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: c.line)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (snap.hasData) ...[
-                  QuranText(words: snap.data!.$1.of(settings.script), script: settings.script, fontSize: 22, maxLines: 3),
-                  const SizedBox(height: 8),
-                  TranslationText(snap.data!.$2, repo.translationById(settings.translationId), size: 13.5, maxLines: 3),
-                ] else
-                  SizedBox(
-                    height: 90,
-                    child: Center(
-                      child: snap.hasError
-                          ? Text('Connect once to load today\'s verse', style: T.ui(13, color: c.fg3))
-                          : const CircularProgressIndicator(strokeWidth: 2),
+    final info = repo.surah(n);
+    final marked = settings.bookmarkOf(n, a) != null;
+    const ink = Colors.white, gold = Color(0xFFF0D27A);
+    return Semantics(
+      container: true,
+      label: 'Verse of the day, ${info.nameEn} $n:$a',
+      child: Container(
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(24), border: Border.all(color: const Color(0x4DE2BE4F))),
+        child: Art(
+          seed: n,
+          colors: const [Color(0xFF1E5444), Color(0xFF0B1F19)],
+          radius: BorderRadius.circular(24),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: FutureBuilder<(VerseText, String)>(
+            future: _future,
+            builder: (context, snap) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Expanded(child: Text('VERSE OF THE DAY', style: T.label(gold).copyWith(fontSize: 11.5, fontWeight: FontWeight.w800))),
+                Text('${info.nameEn} · $n:$a', style: T.ui(12, w: FontWeight.w700, color: ink.withValues(alpha: 0.85))),
+              ]),
+              const SizedBox(height: 8),
+              if (snap.hasData) ...[
+                QuranText(words: snap.data!.$1.of(settings.script), script: settings.script, fontSize: 21, ayahNumber: a, color: ink),
+                const SizedBox(height: 6),
+                TranslationText(snap.data!.$2, repo.translationById(settings.translationId), size: 13.5, color: ink.withValues(alpha: 0.9)),
+              ] else
+                SizedBox(
+                  height: 90,
+                  child: Center(
+                    child: snap.hasError
+                        ? Text('Connect once to load today\'s verse', style: T.ui(13, color: ink.withValues(alpha: 0.75)))
+                        : const CircularProgressIndicator(strokeWidth: 2, color: ink),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Row(children: [
+                Material(
+                  color: const Color(0xFFEAF2EE),
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () {
+                      context.read<Playback>().playAyah(n, a);
+                      Nav.focus(context);
+                    },
+                    child: const Padding(
+                      padding: EdgeInsets.fromLTRB(14, 0, 18, 0),
+                      child: SizedBox(
+                        height: 44,
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.play_arrow_rounded, color: Color(0xFF060D0B)),
+                          SizedBox(width: 6),
+                          Text('Listen', style: TextStyle(fontFamily: AppFonts.ui, fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF060D0B))),
+                        ]),
+                      ),
                     ),
                   ),
-                const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(child: Text('${info.nameEn} $n:$a', style: T.ui(12.5, color: c.fg3))),
-                  Icon(Icons.open_in_full_rounded, size: 15, color: c.gold),
-                  const SizedBox(width: 6),
-                  Text('Play in focus', style: T.ui(12.5, w: FontWeight.w600, color: c.gold)),
-                ]),
+                ),
+                const SizedBox(width: 8),
+                Material(
+                  color: Colors.transparent,
+                  shape: StadiumBorder(side: BorderSide(color: ink.withValues(alpha: 0.35))),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => shareAyah(context, n, a),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SizedBox(height: 44, child: Center(child: Text('Share', style: T.ui(14, w: FontWeight.w700, color: ink)))),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                RoundIcon(marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                    tooltip: marked ? 'Bookmarked' : 'Bookmark verse', size: 44, color: gold, onTap: () => onBookmarkTap(context, n, a)),
               ]),
-            ),
+            ]),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

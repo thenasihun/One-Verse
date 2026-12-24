@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
+import '../../data/catalog.dart';
 import '../../data/models.dart';
 import '../../data/offline_sync.dart';
 import '../../data/repository.dart';
@@ -37,7 +38,10 @@ class Art extends StatelessWidget {
   final BorderRadius radius;
   final EdgeInsetsGeometry padding;
   final List<Color>? colors; // overrides the colours picked from [seed]
-  const Art({super.key, required this.seed, this.child, this.radius = const BorderRadius.all(Radius.circular(22)), this.padding = EdgeInsets.zero, this.colors});
+
+  /// How strongly the star lattice shows; 0 hides it.
+  final double pattern;
+  const Art({super.key, required this.seed, this.child, this.radius = const BorderRadius.all(Radius.circular(22)), this.padding = EdgeInsets.zero, this.colors, this.pattern = 0.09});
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +51,7 @@ class Art extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c)),
         child: CustomPaint(
-          painter: _StarLattice(),
+          painter: pattern <= 0 ? null : _StarLattice(pattern),
           child: Padding(padding: padding, child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child ?? const SizedBox())),
         ),
       ),
@@ -56,12 +60,14 @@ class Art extends StatelessWidget {
 }
 
 class _StarLattice extends CustomPainter {
+  final double alpha;
+  _StarLattice(this.alpha);
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = Colors.white.withValues(alpha: 0.09);
+      ..color = Colors.white.withValues(alpha: alpha);
     const step = 56.0;
     for (var y = 0.0; y < size.height + step; y += step) {
       for (var x = 0.0; x < size.width + step; x += step) {
@@ -81,14 +87,16 @@ class _StarLattice extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _StarLattice oldDelegate) => oldDelegate.alpha != alpha;
 }
 
 /// Ayah or surah number inside an eight-pointed star.
 class StarNumber extends StatelessWidget {
   final int n;
   final double size;
-  const StarNumber(this.n, {super.key, this.size = 38});
+  final Color? color; // the star's outline
+  final bool showNumber;
+  const StarNumber(this.n, {super.key, this.size = 38, this.color, this.showNumber = true});
 
   @override
   Widget build(BuildContext context) {
@@ -97,10 +105,12 @@ class StarNumber extends StatelessWidget {
       width: size,
       height: size,
       child: CustomPaint(
-        painter: _StarOutline(c.gold.withValues(alpha: 0.75)),
-        child: Center(
-          child: Text('$n', style: T.ui(size * 0.32, w: FontWeight.w700, color: c.fg).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-        ),
+        painter: _StarOutline(color ?? c.gold.withValues(alpha: 0.75)),
+        child: showNumber
+            ? Center(
+                child: Text('$n', style: T.ui(size * 0.32, w: FontWeight.w700, color: c.fg).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+              )
+            : null,
       ),
     );
   }
@@ -138,11 +148,32 @@ class ReciterAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final r0 = BorderRadius.circular(radius ?? size / 2);
+    if (reciter.voices.length >= 2) {
+      // A recording by two reciters: half of each photo.
+      return ClipRRect(
+        borderRadius: r0,
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Row(children: [
+            for (final (i, id) in reciter.voices.take(2).indexed) ...[
+              if (i > 0) Container(width: 1.5, color: Colors.white),
+              Expanded(
+                child: ClipRect(
+                  child: OverflowBox(maxWidth: size, minWidth: size, child: ReciterAvatar(reciterById(id), size: size, radius: 0)),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      );
+    }
     final repo = context.watch<QuranRepository>();
     final sync = context.read<OfflineSync>();
     final local = sync.photoPath(reciter.id);
     final url = repo.profileOf(reciter)?.imageUrl;
-    final r = BorderRadius.circular(radius ?? size / 2);
+    final r = r0;
     Widget fallback() => _Monogram(reciter, size);
     Widget img;
     if (local != null && !kIsWeb) {
