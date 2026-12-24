@@ -45,7 +45,7 @@ class RecordingAvatar extends StatelessWidget {
 /// Picks another surah and plays it (playing on if the player was playing).
 Future<void> pickSurah(BuildContext context) async {
   final pb = context.read<Playback>();
-  final n = await showSurahPicker(context, title: 'Play a surah', reciter: pb.reciter, current: pb.hasSession ? pb.surah : null);
+  final n = await showSurahPicker(context, title: 'Play a surah', reciter: pb.settings.reciter, current: pb.hasSession ? pb.surah : null);
   if (n != null && (n != pb.surah || !pb.hasSession)) await pb.play(n, autoplay: true);
 }
 

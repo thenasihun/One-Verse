@@ -520,7 +520,8 @@ class _SurahPickerState extends State<_SurahPicker> {
       height: MediaQuery.sizeOf(context).height * 0.7,
       child: Column(children: [
         TextField(
-          autofocus: true,
+          // From the player the list itself is the point: no keyboard over it.
+          autofocus: widget.current == null,
           onChanged: (v) => setState(() => q = v),
           decoration: InputDecoration(
             hintText: 'Search surah, e.g. Yaseen, Mulk, 67',

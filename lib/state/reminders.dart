@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -55,8 +57,16 @@ class Reminders {
   /// Re-plans every reminder now (set by the shell, which has what it needs).
   void Function()? requestReschedule;
 
+  final Completer<void> _init = Completer<void>();
+
+  /// Done when the plugin is set up (or could not be).
+  Future<void> get initialized => _init.future;
+
   Future<void> init() async {
-    if (kIsWeb) return;
+    if (kIsWeb) {
+      if (!_init.isCompleted) _init.complete();
+      return;
+    }
     try {
       tzdata.initializeTimeZones();
       final info = await FlutterTimezone.getLocalTimezone();
@@ -71,12 +81,18 @@ class Reminders {
         },
       );
       _ready = true;
+      // A plan asked for before the plugin was ready (at launch) runs now.
+      requestReschedule?.call();
     } catch (e) {
       debugPrint('Reminders unavailable: $e');
     }
+    if (!_init.isCompleted) _init.complete();
   }
 
+  /// What the notification that opened the app carries. Waits for init, so a
+  /// cold start from a notification still opens its surah.
   Future<String?> launchPayload() async {
+    await initialized.timeout(const Duration(seconds: 5), onTimeout: () {});
     if (!_ready) return null;
     final d = await _plugin.getNotificationAppLaunchDetails();
     return d?.didNotificationLaunchApp == true ? d!.notificationResponse?.payload : null;

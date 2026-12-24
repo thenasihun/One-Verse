@@ -204,7 +204,7 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () async {
-                  final n = await showSurahPicker(context, title: 'Open a surah', current: widget.surah);
+                  final n = await showSurahPicker(context, title: 'Open a surah', reciter: pb.settings.reciter, current: widget.surah);
                   if (n != null && n != widget.surah) widget.onSurah(n);
                 },
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
