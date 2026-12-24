@@ -43,7 +43,8 @@ class _ViewSwitchState extends State<ViewSwitch> with SingleTickerProviderStateM
   void didUpdateWidget(ViewSwitch old) {
     super.didUpdateWidget(old);
     if (old.value != widget.value) {
-      _from = _pos;
+      // Where the thumb is now, on its way to the old value.
+      _from = _posTo(old.value.index.toDouble());
       if (_calm) {
         _a.value = 1;
       } else {
@@ -54,10 +55,8 @@ class _ViewSwitchState extends State<ViewSwitch> with SingleTickerProviderStateM
 
   bool get _calm => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-  double get _pos {
-    final to = widget.value.index.toDouble();
-    return _from + (to - _from) * _spring.transform(_a.value);
-  }
+  double get _pos => _posTo(widget.value.index.toDouble());
+  double _posTo(double to) => _from + (to - _from) * _spring.transform(_a.value);
 
   @override
   void dispose() {

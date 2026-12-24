@@ -181,19 +181,44 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   bool get playing => player.playing && player.processingState != ProcessingState.completed;
-  bool get wordExact => timing != null && reciter.hasWordSync && settings.listenMode != ListenMode.translation;
+  bool get wordExact => timing != null && reciter.hasWordSync && mode != ListenMode.translation;
   SurahInfo get info => repo.surah(surah);
   VerseText? get verse => ayah - 1 < verses.length ? verses[ayah - 1] : null;
   Reciter get reciter => _override ?? settings.reciter;
   /// Whether a chosen ayah can be played and followed. False for reciters
   /// whose surahs are single files without ayah timings, in Arabic mode.
-  bool get ayahWise => settings.listenMode == ListenMode.translation || reciter.hasAyahSync;
+  bool get ayahWise => ayahWiseWith(reciter);
+  bool ayahWiseWith(Reciter r) => settings.listenMode == ListenMode.translation || r.hasAyahSync;
   static String noAyahReason(Reciter r) =>
       '${r.name} is recorded as one file per surah, without ayah timings, so a chosen ayah cannot be played. '
       'Pick a reciter marked Ayah sync or Word sync for that.';
-  void _noAyah() => notice.value = noAyahReason(reciter);
+  /// Said once per reciter in a session, not on every tap.
+  void _noAyah() {
+    if (_toldNoAyah.add(reciter.id)) notice.value = noAyahReason(reciter);
+  }
 
-  Reciter get leadVoice => settings.listenMode == ListenMode.translation ? settings.translationVoice : reciter;
+  final Set<String> _toldNoAyah = {};
+
+  /// The surah that plays when [surah] ends: the next one this reciter (or a
+  /// voice of a recording by two) recorded, in Translation mode any.
+  int? get nextSurah {
+    final r = settings.reciter;
+    for (var m = surah + 1; m <= 114; m++) {
+      if (mode == ListenMode.translation || r.has(m) || standInFor(r, m) != null) return m;
+    }
+    return null;
+  }
+
+  Reciter get leadVoice => mode == ListenMode.translation ? settings.translationVoice : reciter;
+
+  /// What is heard: the chosen listen mode, except that a recording without
+  /// ayah timings cannot be paired ayah by ayah with the meaning, so it plays
+  /// as recorded (Sudais & Shuraim's has the Urdu in it already).
+  ListenMode get mode =>
+      settings.listenMode == ListenMode.arabicTranslation && !reciter.hasAyahSync ? ListenMode.arabic : settings.listenMode;
+
+  /// Reciters already told that the meaning is not read after each ayah.
+  final Set<String> _toldNoPairing = {};
 
   // ---------------------------------------------------------------- session
 
@@ -230,13 +255,20 @@ class Playback extends ChangeNotifier implements PlayerCommands {
 
   /// Loads [n] and starts at [startAyah]. Keeps the current position when
   /// only a setting changed.
-  Future<void> play(int n, {int startAyah = 1, bool autoplay = true, int offsetMs = 0}) async {
+  /// [as]: who recites, for this play only (an ayah asked for from a
+  /// reciter without ayah timings).
+  Future<void> play(int n, {int startAyah = 1, bool autoplay = true, int offsetMs = 0, Reciter? as}) async {
     final gen = ++_loadGen;
     if (n != surah) clearLoop(notify: false);
     // Choosing another surah leaves the playlist.
     if (runItem != null && n != runItem!.surah) run = null;
-    _override = null;
-    _useDownloadedReciter(n);
+    _override = as;
+    if (as == null) {
+      _useDownloadedReciter(n);
+      _useStandIn(n);
+    }
+    // Another surah's words never stand in for this one's while it loads.
+    if (n != surah) verses = const [];
     surah = n;
     startAyah = startAyah.clamp(1, repo.surahs.isEmpty ? 1 << 20 : info.ayahs);
     ayah = startAyah;
@@ -248,8 +280,8 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     word.value = -1;
     notifyListeners();
     try {
-      if (settings.listenMode == ListenMode.arabicTranslation && !reciter.hasAyahSync) {
-        throw StateError('pairing');
+      if (settings.listenMode == ListenMode.arabicTranslation && !reciter.hasAyahSync && reciter.alsoReads == null && _toldNoPairing.add(reciter.id)) {
+        notice.value = '${reciter.name} has no ayah timings, so the meaning is not read after each ayah: the Arabic plays on its own.';
       }
       // The text and the audio load together; the audio does not wait for
       // every page of words.
@@ -260,6 +292,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       _pendingPosMs = 0;
       loading = false;
       notifyListeners();
+      saveSession();
       // play() completes only when playback pauses, so it is not awaited.
       if (autoplay) unawaited(player.play().catchError((Object e) => debugPrint('Play: $e')));
     } catch (e) {
@@ -267,9 +300,12 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       loading = false;
       _pendingPosMs = offsetMs; // a retry starts where this one meant to
       error = loadError(e, reciter);
+      // What was playing before is not this surah: it stops, so the screen
+      // and the sound never disagree.
+      _loadedKey = null;
+      unawaited(player.stop().catchError((Object e) => debugPrint('Stop: $e')));
       notifyListeners();
     }
-    saveSession();
   }
 
   /// What to tell the user when a load failed.
@@ -290,7 +326,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
 
   Future<void> _build(int startAyah, int offsetMs, Future<List<VerseText>> wordsF, int loadGen) async {
     final gen = ++_buildGen;
-    final mode = settings.listenMode;
+    final mode = this.mode;
     final r = reciter;
     final voice = settings.translationVoice;
     final n = surah;
@@ -418,7 +454,52 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     final saved = downloads.recordFor(n);
     if (saved == null) return;
     _override = reciterById(saved.reciterId);
-    notice.value = 'Offline: playing ${_override!.name}, saved on this phone';
+    if (_toldOffline != '$n|${saved.reciterId}') {
+      _toldOffline = '$n|${saved.reciterId}';
+      notice.value = 'Offline: playing ${_override!.name}, saved on this phone';
+    }
+  }
+
+  String? _toldOffline;
+
+  /// A recording by two reciters that lacks surah [n] (Sudais & Shuraim with
+  /// Urdu has 95 surahs) plays it with the first of them that recited it,
+  /// saying so once for that surah.
+  void _useStandIn(int n) {
+    final chosen = settings.reciter;
+    if (_override != null || chosen.has(n)) return;
+    final stand = standInFor(chosen, n);
+    if (stand == null) return;
+    _override = stand;
+    if (_toldStandIn != '$n|${stand.id}') {
+      _toldStandIn = '$n|${stand.id}';
+      notice.value = '${chosen.name} did not record ${repo.surahs.isEmpty ? 'this surah' : repo.surah(n).nameEn}${chosen.alsoReads != null ? ' with ${chosen.alsoReads}' : ''}: ${stand.name} recites it.';
+    }
+  }
+
+  String? _toldStandIn;
+
+  /// Who recites a chosen ayah of surah [n] for [r], which has no ayah
+  /// timings: one of its voices that has them, else the first reciter.
+  static Reciter? ayahStandIn(Reciter r, int n) {
+    if (r.hasAyahSync && r.has(n)) return null;
+    for (final id in r.voices) {
+      final v = reciterById(id);
+      if (v.hasAyahSync && v.has(n)) return v;
+    }
+    final f = fallbackReciter();
+    return f.hasAyahSync && f.id != r.id ? f : null;
+  }
+
+  /// Who recites surah [n] in place of [r] when [r] lacks it: one of its
+  /// voices, or null.
+  static Reciter? standInFor(Reciter r, int n) {
+    if (r.has(n)) return null;
+    for (final id in r.voices) {
+      final v = reciterById(id);
+      if (v.has(n)) return v;
+    }
+    return null;
   }
 
   /// A stream that stops (a dropped connection, a server hiccup) is reloaded
@@ -440,7 +521,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     // that load wins.
     if (gen != _loadGen || n != surah) return;
     _loadedKey = null;
-    await play(n, startAyah: a, autoplay: true, offsetMs: at);
+    await play(n, startAyah: a, autoplay: wasPlaying, offsetMs: at);
   }
 
   void _onNetwork() {
@@ -615,7 +696,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     final frac = (ms / dms).clamp(0.0, 1.0);
     ayahPosition.value = pos;
     ayahLength.value = dur;
-    final paired = settings.listenMode == ListenMode.arabicTranslation;
+    final paired = mode == ListenMode.arabicTranslation;
     ayahProgress.value = !paired ? frac : item.phase == Phase.arabic ? frac * 0.6 : 0.6 + frac * 0.4;
     if (item.phase == Phase.translation) {
       word.value = count; // Arabic done, fully lit
@@ -648,6 +729,17 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         return;
       }
       log.addAyah();
+      // Sleep at the end of the surah wins over a loop, a playlist and the
+      // next surah.
+      if (sleepEndOfSurah) {
+        sleepEndOfSurah = false;
+        _gapTimer?.cancel();
+        player.pause();
+        word.value = verse?.wordCount ?? 0;
+        handler.refresh();
+        notifyListeners();
+        return;
+      }
       if (_loopEnds(ayah, info.ayahs + 1)) {
         unawaited(_restartLoop());
         return;
@@ -656,10 +748,9 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         unawaited(_nextInRun());
         return;
       }
-      if (sleepEndOfSurah) {
-        sleepEndOfSurah = false;
-      } else if (settings.autoNext && surah < 114) {
-        unawaited(play(surah + 1));
+      final next = nextSurah;
+      if (settings.autoNext && next != null) {
+        unawaited(play(next));
         return;
       }
       player.pause();
@@ -685,7 +776,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     final url = repo.profileOf(leadVoice)?.imageUrl;
     handler.mediaItem.add(MediaItem(
       id: '$surah:$ayah',
-      title: '${s.nameEn} · Ayah $ayah',
+      title: ayahWise ? '${s.nameEn} · Ayah $ayah' : s.nameEn,
       artist: leadVoice.name,
       album: 'One Verse · ${s.meaning}',
       displaySubtitle: phase == Phase.translation ? 'Translation · ${settings.translationVoice.name}' : leadVoice.name,
@@ -749,10 +840,25 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   Future<void> playAyah(int n, int a) async {
+    if (!ayahWise && a > 1) {
+      // A chosen ayah (verse of the day, a bookmark): recited by one who can
+      // start there, for this play only.
+      final by = ayahStandIn(settings.reciter, n);
+      if (by != null) {
+        notice.value = '${settings.reciter.name} has no ayah timings: ${by.name} recites ${repo.surahs.isEmpty ? '' : '${repo.surah(n).nameEn} '}$n:$a.';
+        return play(n, startAyah: a, as: by);
+      }
+    }
     if (!ayahWise) {
       // Only the whole surah, from the start (or carry on if it is playing).
       if (a > 1) _noAyah();
-      if (n == surah && _loadedKey == _key()) return player.playing ? null : player.play();
+      if (n == surah && _loadedKey == _key()) {
+        if (player.playing) return;
+        // A surah that has ended starts again from the top.
+        if (player.processingState == ProcessingState.completed) await seekInSurah(Duration.zero);
+        unawaited(player.play().catchError((Object e) => debugPrint('Play: $e')));
+        return;
+      }
       return play(n);
     }
     if (n == surah && _loadedKey == _key()) {
@@ -911,6 +1017,12 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   Future<void> _nextInRun() async {
     final p = run;
     if (p == null || _advancing) return;
+    if (sleepEndOfSurah) {
+      sleepEndOfSurah = false;
+      await player.pause();
+      notifyListeners();
+      return;
+    }
     _advancing = true;
     try {
       await _advanceRun(p);
@@ -944,7 +1056,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   /// Whether moving from ayah [from] to [to] leaves the end of the loop.
-  bool _loopEnds(int from, int to) => looping && from <= loopTo! && to > loopTo! && from >= loopFrom!;
+  bool _loopEnds(int from, int to) => ayahWise && looping && from <= loopTo! && to > loopTo! && from >= loopFrom!;
 
   Future<void> _restartLoop() async {
     if (loopTimes > 0 && loopRound >= loopTimes) {
@@ -1028,6 +1140,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           t.cancel();
           await player.pause();
           await player.setVolume(1);
+          _gapTimer?.cancel(); // a memorise gap does not start it again
           sleepAt = null;
           notifyListeners();
         });
@@ -1068,7 +1181,10 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     return Duration(milliseconds: (i + 1 < _startMs.length ? _startMs[i] : 0)) + player.position;
   }
   @override
-  Future<void> cmdToggleRepeat() async => cycleRepeat();
+  /// Repeat needs ayah timings; from the notification it does nothing without.
+  Future<void> cmdToggleRepeat() async {
+    if (ayahWise) cycleRepeat();
+  }
   @override
   int get repeatSetting => settings.repeat;
 

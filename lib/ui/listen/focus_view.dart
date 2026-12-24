@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -10,11 +12,11 @@ import '../../data/repository.dart';
 import '../../state/playback.dart';
 import '../../state/settings.dart';
 import '../sheets.dart';
-import '../playlists_screen.dart' show showSurahPicker;
 import '../widgets/quran_text.dart';
 import 'ayah_list_view.dart';
 import 'ayah_menu.dart';
 import 'dock.dart';
+import 'player_view.dart' show pickSurah;
 
 /// One ayah, full screen. Words light up as they are recited and a long ayah
 /// scrolls itself in step with the recitation. Tap the ayah for its menu;
@@ -37,6 +39,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
 
   /// Without ayah timings the reader turns the ayahs here.
   int _readAyah = 1;
+  int _readSurah = -1;
 
   @override
   void initState() {
@@ -88,6 +91,11 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
     final s = context.watch<Settings>();
     final repo = context.read<QuranRepository>();
     final info = pb.info;
+    // Another surah starts at its first ayah.
+    if (_readSurah != pb.surah) {
+      _readSurah = pb.surah;
+      _readAyah = 1;
+    }
     final a = pb.ayahWise ? pb.ayah : _readAyah.clamp(1, info.ayahs);
     final v = a - 1 < pb.verses.length ? pb.verses[a - 1] : null;
     final k = '${pb.surah}|${s.translationId}';
@@ -97,106 +105,147 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
     }
     void menu() => showAyahMenu(context, surah: pb.surah, ayah: a, anchor: _anchor);
 
-    return Column(children: [
-      SizedBox(
-        height: 46,
-        child: Row(children: [
-          const SizedBox(width: 52),
-          Expanded(
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () async {
-                final n = await showSurahPicker(context, title: 'Play a surah');
-                if (n != null) pb.play(n);
+    return Column(
+      children: [
+        SizedBox(
+          height: 46,
+          child: Row(
+            children: [
+              const SizedBox(width: 52),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => pickSurah(context),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: info.nameEn,
+                          style: T.ui(14, w: FontWeight.w800, color: c.fg),
+                        ),
+                        TextSpan(
+                          text: '  $a',
+                          style: T.ui(14, w: FontWeight.w800, color: c.gold),
+                        ),
+                        TextSpan(
+                          text: ' / ${info.ayahs}',
+                          style: T.ui(13, w: FontWeight.w600, color: c.fg3),
+                        ),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              AaButton(onTap: () => showDisplaySheet(context)),
+              const SizedBox(width: 8),
+            ],
+          ),
+        ),
+        Expanded(
+          child: GestureDetector(
+            onHorizontalDragEnd: (d) {
+              final vx = d.primaryVelocity ?? 0;
+              if (vx.abs() < 250) return;
+              // Swipe left for the next ayah, right for the previous one.
+              _swipe(pb, vx < 0);
+            },
+            child: NotificationListener<ScrollStartNotification>(
+              onNotification: (n) {
+                if (n.dragDetails != null) _manual = DateTime.now();
+                return false;
               },
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: info.nameEn, style: T.ui(14, w: FontWeight.w800, color: c.fg)),
-                  TextSpan(text: '  $a', style: T.ui(14, w: FontWeight.w800, color: c.gold)),
-                  TextSpan(text: ' / ${info.ayahs}', style: T.ui(13, w: FontWeight.w600, color: c.fg3)),
-                ]),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              // A short ayah sits in the middle of the screen, a long one
+              // scrolls from the top.
+              child: LayoutBuilder(
+                builder: (_, box) => SingleChildScrollView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 30),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - 48)),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!pb.ayahWise)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 16),
+                            child: NoteBanner('This recording has no ayah timings: swipe to turn the ayahs yourself while it plays.'),
+                          ),
+                        if (v == null && pb.error != null)
+                          Text(
+                            pb.error!,
+                            textAlign: TextAlign.center,
+                            style: T.ui(13, color: c.gold),
+                          )
+                        else if (v == null)
+                          const Padding(
+                            padding: EdgeInsets.all(40),
+                            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          )
+                        else
+                          InkWell(
+                            key: _anchor,
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: menu,
+                            onLongPress: menu,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Column(
+                                key: verseKey,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (s.show != ShowMode.translation)
+                                    ValueListenableBuilder<int>(
+                                      valueListenable: pb.word,
+                                      builder: (_, h, _) => QuranText(
+                                        words: v.of(s.script),
+                                        script: s.script,
+                                        fontSize: s.focusSize,
+                                        ayahNumber: v.ayah,
+                                        highlight: pb.ayahWise && (h >= 0 || pb.playing) ? h : -2,
+                                        active: pb.ayahWise,
+                                        align: TextAlign.center,
+                                      ),
+                                    ),
+                                  if (s.show != ShowMode.arabic)
+                                    FutureBuilder<List<String>>(
+                                      future: _tr,
+                                      builder: (_, snap) => snap.hasData && a - 1 < snap.data!.length
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(top: 22),
+                                              child: TranslationText(
+                                                snap.data![a - 1],
+                                                repo.translationById(s.translationId),
+                                                size: s.translationSize + 2,
+                                                align: TextAlign.center,
+                                                color: pb.phase == Phase.translation ? c.fg : c.fg2,
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 22),
+                        Text(
+                          'Tap the ayah for Bookmark, Tafseer, Share, Memorise · swipe for the next ayah',
+                          textAlign: TextAlign.center,
+                          style: T.ui(11.5, w: FontWeight.w600, color: c.fg3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
-          AaButton(onTap: () => showDisplaySheet(context)),
-          const SizedBox(width: 8),
-        ]),
-      ),
-      Expanded(
-        child: GestureDetector(
-          onHorizontalDragEnd: (d) {
-            final vx = d.primaryVelocity ?? 0;
-            if (vx.abs() < 250) return;
-            // Swipe left for the next ayah, right for the previous one.
-            _swipe(pb, vx < 0);
-          },
-          child: NotificationListener<ScrollStartNotification>(
-            onNotification: (n) {
-              if (n.dragDetails != null) _manual = DateTime.now();
-              return false;
-            },
-            child: ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(22, 18, 22, 30), children: [
-              if (!pb.ayahWise)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 16),
-                  child: NoteBanner('This recording has no ayah timings: swipe to turn the ayahs yourself while it plays.'),
-                ),
-              if (v == null && pb.error != null)
-                Text(pb.error!, textAlign: TextAlign.center, style: T.ui(13, color: c.gold))
-              else if (v == null)
-                const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
-              else
-                InkWell(
-                  key: _anchor,
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: menu,
-                  onLongPress: menu,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(key: verseKey, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (s.show != ShowMode.translation)
-                        ValueListenableBuilder<int>(
-                          valueListenable: pb.word,
-                          builder: (_, h, _) => QuranText(
-                            words: v.of(s.script),
-                            script: s.script,
-                            fontSize: s.focusSize,
-                            ayahNumber: v.ayah,
-                            highlight: pb.ayahWise && (h >= 0 || pb.playing) ? h : -2,
-                            active: pb.ayahWise,
-                            align: TextAlign.center,
-                          ),
-                        ),
-                      if (s.show != ShowMode.arabic)
-                        FutureBuilder<List<String>>(
-                          future: _tr,
-                          builder: (_, snap) => snap.hasData && a - 1 < snap.data!.length
-                              ? Padding(
-                                  padding: const EdgeInsets.only(top: 22),
-                                  child: TranslationText(
-                                    snap.data![a - 1],
-                                    repo.translationById(s.translationId),
-                                    size: s.translationSize + 2,
-                                    align: TextAlign.center,
-                                    color: pb.phase == Phase.translation ? c.fg : c.fg2,
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        ),
-                    ]),
-                  ),
-                ),
-              const SizedBox(height: 22),
-              Text('Tap the ayah for Bookmark, Tafseer, Share, Memorise · swipe for the next ayah',
-                  textAlign: TextAlign.center, style: T.ui(11.5, w: FontWeight.w600, color: c.fg3)),
-            ]),
-          ),
         ),
-      ),
-      const CompactPlayer(),
-    ]);
+        const CompactPlayer(),
+      ],
+    );
   }
 }

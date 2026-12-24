@@ -24,7 +24,8 @@ List<SpecialDay> upcomingSpecialDays(DateTime from, {int days = 400}) {
     final h = HijriCalendar.fromDate(d);
     final m = h.hMonth, day = h.hDay;
     if (m == 9 && day == 1) out.add(SpecialDay(d, 'Ramadan Mubarak', 'A new month with the Quran. Begin with Al-Baqarah.', 2));
-    if (m == 9 && day >= 21 && day <= 29 && day.isOdd) {
+    // The odd nights (21st, 23rd…) begin on the evening of the day before.
+    if (m == 9 && day >= 20 && day <= 28 && day.isEven) {
       out.add(SpecialDay(d, 'One of the last ten nights', 'Laylat al-Qadr may be tonight. Listen to Surah Al-Qadr.', 97));
     }
     if (m == 10 && day == 1) out.add(SpecialDay(d, 'Eid Mubarak', 'Begin Eid with Surah Al-A\'la.', 87));
@@ -41,8 +42,8 @@ SpecialDay? specialDayOn(DateTime d) {
   return l.isEmpty ? null : l.first;
 }
 
-/// Opt-in reminders. Wording is gentle by design: no countdowns and no
-/// pressure about losing a streak.
+/// Opt-in reminders. Wording is gentle by design: no countdowns. The streak
+/// reminder comes only when there is a streak and today has not counted yet.
 class Reminders {
   Reminders._();
   static final Reminders instance = Reminders._();
@@ -162,7 +163,7 @@ class Reminders {
 
   /// Re-plans every reminder. Called on launch and after listening.
   Future<void> reschedule(Settings s,
-      {required String continueLabel, required String continuePayload, required bool goalMetToday}) async {
+      {required String continueLabel, required String continuePayload, required bool todayCounts, required int streak}) async {
     if (!_ready) return;
     await _plugin.cancelAllPendingNotifications();
     final r = s.reminders;
@@ -170,11 +171,17 @@ class Reminders {
       await _at(1, _next(s.dailyTime.hour, s.dailyTime.minute), 'Time for the Quran', continueLabel, continuePayload,
           repeat: DateTimeComponents.time);
     }
-    if (r['streak'] == true) {
+    if (r['streak'] == true && streak > 0) {
+      // Today still open: this evening. Today counted already: tomorrow
+      // evening, re-planned whenever the app listens or opens again.
       final now = DateTime.now();
-      final day = goalMetToday || now.hour >= 20 ? DateTime(now.year, now.month, now.day + 1) : now;
-      await _at(2, _next(20, 0, day: day), 'A few minutes tonight?', 'Even one surah keeps your listening going. $continueLabel',
-          continuePayload);
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      if (!todayCounts && now.hour < 20) {
+        await _at(2, _next(20, 0), 'Keep your $streak-day streak', 'A few minutes before the day ends keeps it going. $continueLabel', continuePayload);
+      } else if (todayCounts) {
+        await _at(2, _next(20, 0, day: tomorrow), 'Keep your $streak-day streak', 'A few minutes before the day ends keeps it going. $continueLabel',
+            continuePayload);
+      }
     }
     if (r['kahf'] == true) {
       await _at(3, _next(7, 15, weekday: DateTime.friday), 'Jumu\'ah Mubarak', 'It is Friday. Listen to Surah Al-Kahf.', '18:1',

@@ -64,7 +64,7 @@ class AboutScreen extends StatelessWidget {
                 Text('One Verse', style: T.display(26, color: Colors.white)),
                 FutureBuilder<PackageInfo>(
                   future: PackageInfo.fromPlatform(),
-                  builder: (_, s) => Text('Version ${s.data?.version ?? '2.0.0'} · by Nasihun', style: T.ui(13, color: Colors.white70)),
+                  builder: (_, s) => Text(s.data == null ? 'by Nasihun' : 'Version ${s.data!.version} · by Nasihun', style: T.ui(13, color: Colors.white70)),
                 ),
               ]),
             ),

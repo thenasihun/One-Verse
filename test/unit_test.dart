@@ -9,6 +9,7 @@ import 'package:oneverse/data/recommend.dart';
 import 'package:oneverse/data/repository.dart';
 import 'package:oneverse/data/tafsir.dart';
 import 'package:oneverse/state/listening_log.dart';
+import 'package:oneverse/state/playback.dart';
 import 'package:oneverse/state/playlists.dart';
 import 'package:oneverse/state/reminders.dart';
 import 'package:oneverse/state/settings.dart';
@@ -246,6 +247,14 @@ void main() {
       expect(t.ayahAt(10000), 2);
     });
 
+    test('timings that are all zero count as none, so the ayahs are estimated', () {
+      final t = QuranRepository.parseMp3QuranTiming('u', [
+        {'ayah': 1, 'start_time': 0, 'end_time': 0},
+        {'ayah': 2, 'start_time': 0, 'end_time': 0},
+      ], 2);
+      expect(t.ayahs, isEmpty);
+    });
+
     test('estimated ayahs follow the text length and fill the recording', () {
       final t = SurahTiming.estimated('u', 100000, [10, 30, 60], introMs: 10000);
       expect(t.ayahs.first.from, 10000);
@@ -414,6 +423,16 @@ void main() {
     test('the frame list repeats the last picture so it is held', () {
       final l = Exporter.concatList([('/a/1.png', 0.5), ("/a/it's.png", 1.25)]);
       expect(l, "ffconcat version 1.0\nfile '/a/1.png'\nduration 0.500\nfile '/a/it'\\''s.png'\nduration 1.750\nfile '/a/it'\\''s.png'\n");
+    });
+  });
+
+  group('a recording by two reciters', () {
+    test('a surah they did not record is recited by Sudais alone', () {
+      final r = reciterById('ov.sudaisshuraimurdu');
+      expect(Playback.standInFor(r, 2)?.id, 'ar.abdurrahmaansudais');
+      expect(Playback.standInFor(r, 36)?.id, 'ar.abdurrahmaansudais');
+      expect(Playback.standInFor(r, 67), isNull, reason: 'Al-Mulk is recorded with Urdu');
+      expect(Playback.standInFor(reciterById('ar.alafasy'), 2), isNull);
     });
   });
 }

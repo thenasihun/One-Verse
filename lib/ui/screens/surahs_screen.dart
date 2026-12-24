@@ -16,9 +16,32 @@ class SurahsScreen extends StatefulWidget {
   State<SurahsScreen> createState() => _SurahsScreenState();
 }
 
+/// A filter for the Surahs tab asked for from elsewhere (Home's favourites).
+final surahsFilter = ValueNotifier<String?>(null);
+
 class _SurahsScreenState extends State<SurahsScreen> {
   String q = '';
   String filter = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    surahsFilter.addListener(_takeFilter);
+    _takeFilter();
+  }
+
+  @override
+  void dispose() {
+    surahsFilter.removeListener(_takeFilter);
+    super.dispose();
+  }
+
+  void _takeFilter() {
+    final f = surahsFilter.value;
+    if (f == null) return;
+    surahsFilter.value = null;
+    if (mounted) setState(() => filter = f);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -80,11 +103,13 @@ class _SurahsScreenState extends State<SurahsScreen> {
           child: Padding(
             padding: const EdgeInsets.all(40),
             child: Text(
-                filter == 'off'
-                    ? 'Nothing downloaded yet. Open a surah and tap the download button.'
-                    : filter == 'fav'
-                        ? 'No favourites yet. Tap the heart on a surah, or long-press it here.'
-                        : 'No surah matches "$q".',
+                q.trim().isNotEmpty
+                    ? 'No surah matches "$q".'
+                    : filter == 'off'
+                        ? 'Nothing downloaded yet. Open a surah and tap the download button.'
+                        : filter == 'fav'
+                            ? 'No favourites yet. Tap the heart on a surah, or long-press it here.'
+                            : 'No surah matches.',
                 textAlign: TextAlign.center, style: T.ui(14, color: c.fg3)),
           ),
         ),
@@ -93,6 +118,8 @@ class _SurahsScreenState extends State<SurahsScreen> {
         itemBuilder: (_, i) {
           final s = list[i];
           final playing = pb.hasSession && pb.surah == s.number;
+          final r = settings.reciter;
+          final stand = Playback.standInFor(r, s.number);
           return InkWell(
             onTap: () => Nav.surah(context, s.number),
             onLongPress: () => toast(context, settings.toggleFavSurah(s.number) ? '${s.nameEn} added to favourites' : '${s.nameEn} removed from favourites'),
@@ -109,13 +136,21 @@ class _SurahsScreenState extends State<SurahsScreen> {
                         const SizedBox(width: 6),
                         const Icon(Icons.favorite_rounded, size: 15, color: Color(0xFFE25B6A)),
                       ],
-                      if (dl.recordFor(s.number) != null) ...[
+                      if (dl.recordFor(s.number, r.id) != null) ...[
                         const SizedBox(width: 6),
                         CircleAvatar(radius: 8, backgroundColor: c.emerald, child: const Icon(Icons.check_rounded, size: 11, color: Colors.white)),
                       ],
                       if (playing) ...[const SizedBox(width: 8), _Eq(active: pb.playing)],
                     ]),
-                    Text('${s.meaning} · ${s.type} · ${s.ayahs} ayahs', style: T.ui(12.5, color: c.fg3)),
+                    Text(
+                        !r.has(s.number)
+                            ? stand != null
+                                ? 'Not in ${r.name}${r.alsoReads != null ? ' with ${r.alsoReads}' : ''} · ${stand.name} recites it'
+                                : 'Not recorded by ${r.name}'
+                            : '${s.meaning} · ${s.type} · ${s.ayahs} ayahs',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.ui(12.5, color: c.fg3)),
                   ]),
                 ),
                 Text(s.nameAr, style: T.kufi(19, color: c.fg2)),

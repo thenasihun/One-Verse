@@ -22,18 +22,23 @@ void showAyahMenu(BuildContext context, {required int surah, required int ayah, 
   final topLeft = box.localToGlobal(Offset.zero, ancestor: overlayBox);
   final rect = topLeft & box.size;
   HapticFeedback.selectionClick();
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (ctx) => _AyahMenuLayer(
+  // A route of its own, so the Back button closes the menu and not the
+  // screen under it.
+  Navigator.of(context).push(PageRouteBuilder<void>(
+    opaque: false,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (ctx, _, _) => _AyahMenuLayer(
       anchor: rect,
       area: Offset.zero & overlayBox.size,
       surah: surah,
       ayah: ayah,
       host: context,
-      onClose: () => entry.remove(),
+      onClose: () {
+        if (Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
+      },
     ),
-  );
-  overlay.insert(entry);
+  ));
 }
 
 class _AyahMenuLayer extends StatefulWidget {

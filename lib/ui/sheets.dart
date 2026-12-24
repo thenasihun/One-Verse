@@ -596,8 +596,8 @@ void showResumeSheet(BuildContext context) {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${info.nameEn} · Ayah ${pb.ayah}', style: T.ui(16, w: FontWeight.w700, color: Colors.white)),
-              Text('${fmtDur(Duration(milliseconds: s.prefs.getInt('session_pos') ?? 0))} into the ayah · saved when you left',
+              Text(pb.ayahWise ? '${info.nameEn} · Ayah ${pb.ayah}' : info.nameEn, style: T.ui(16, w: FontWeight.w700, color: Colors.white)),
+              Text('${fmtDur(Duration(milliseconds: s.prefs.getInt('session_pos') ?? 0))} into the ${pb.ayahWise ? 'ayah' : 'surah'} · saved when you left',
                   style: T.ui(12.5, color: Colors.white70)),
             ]),
           ),

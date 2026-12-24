@@ -18,6 +18,7 @@ import '../study.dart';
 import '../widgets/common.dart';
 import '../widgets/quran_text.dart';
 import 'about_screen.dart';
+import 'surahs_screen.dart' show surahsFilter;
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -77,7 +78,10 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       if (settings.favSurahs.isNotEmpty) ...[
-        SectionTitle('Your favourites', action: '${settings.favSurahs.length}', onAction: () => goToTab(1)),
+        SectionTitle('Your favourites', action: '${settings.favSurahs.length}', onAction: () {
+          surahsFilter.value = 'fav';
+          goToTab(1);
+        }),
         SizedBox(
           height: 112,
           child: ListView.separated(
@@ -287,15 +291,17 @@ class _VerseOfDay extends StatefulWidget {
 
 class _VerseOfDayState extends State<_VerseOfDay> {
   Future<(VerseText, String)>? _future;
-  String? _forTranslation;
+  String? _forKey;
 
   @override
   Widget build(BuildContext context) {
     final repo = context.read<QuranRepository>();
     final settings = context.watch<Settings>();
     final (n, a) = const Recommender().verseOfTheDay(DateTime.now());
-    if (_future == null || _forTranslation != settings.translationId) {
-      _forTranslation = settings.translationId;
+    // A new verse after midnight, a new translation, or a retry.
+    final key = '$n:$a:${settings.translationId}';
+    if (_future == null || _forKey != key) {
+      _forKey = key;
       _future = () async {
         final w = await repo.words(n);
         final t = await repo.translation(settings.translationId, n);
@@ -332,7 +338,11 @@ class _VerseOfDayState extends State<_VerseOfDay> {
                   height: 90,
                   child: Center(
                     child: snap.hasError
-                        ? Text('Connect once to load today\'s verse', style: T.ui(13, color: ink.withValues(alpha: 0.75)))
+                        ? TextButton.icon(
+                            onPressed: () => setState(() => _future = null),
+                            icon: const Icon(Icons.refresh_rounded, color: ink),
+                            label: Text('Connect once to load today\'s verse · Try again', style: T.ui(13, color: ink.withValues(alpha: 0.85))),
+                          )
                         : const CircularProgressIndicator(strokeWidth: 2, color: ink),
                   ),
                 ),

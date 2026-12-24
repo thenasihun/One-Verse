@@ -283,6 +283,26 @@ void main() {
     expect(pb.reciter.id, 'ar.alafasy');
   });
 
+  test('a surah that fails to load stops what was playing', () async {
+    await pb.play(67);
+    await _settle();
+    expect(pb.player.playing, isTrue);
+    repo.failing[2] = const NetworkException('Could not reach the server');
+    await pb.play(2);
+    await _settle();
+    expect(pb.error, isNotNull);
+    expect(pb.player.playing, isFalse, reason: 'Al-Mulk must not go on under Al-Baqarah');
+    expect(pb.verses, isEmpty, reason: 'no words of the old surah under the new name');
+  });
+
+  test('the next surah is the next one the reciter recorded', () async {
+    settings.update((s) => s.reciterId = 'ov.sudaisshuraimurdu');
+    pb.surah = 1;
+    expect(pb.nextSurah, 2, reason: 'Sudais recites the surahs the pair did not record');
+    pb.surah = 114;
+    expect(pb.nextSurah, isNull);
+  });
+
   test('a start ayah past the end of the surah is clamped', () async {
     await pb.play(67, startAyah: 99);
     await _settle();

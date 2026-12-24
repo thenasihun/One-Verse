@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme.dart';
 import '../data/offline_sync.dart';
@@ -16,14 +17,22 @@ import 'screens/progress_screen.dart';
 import 'screens/surahs_screen.dart';
 import 'listen/listen_screen.dart';
 import 'listen/player_view.dart' show RecordingAvatar;
-import 'sheets.dart';
 import 'widgets/common.dart';
 
 /// Navigation helpers used across screens.
 class Nav {
-  /// The ayah list of surah [n], with the Player and Focus a switch away.
-  static void surah(BuildContext context, int n, {int? ayah}) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ListenScreen(view: ListenView.list, surah: n, scrollToAyah: ayah)));
+  /// Surah [n]: its ayah list, with the Player and Focus a switch away. A
+  /// reciter without ayah timings (one file per surah) opens on the Player
+  /// with the surah loaded, since the list cannot follow that recording.
+  static void surah(BuildContext context, int n, {int? ayah}) {
+    final pb = context.read<Playback>();
+    if (!pb.ayahWiseWith(pb.reciter) && pb.reciter.has(n)) {
+      if (!pb.hasSession || pb.surah != n) pb.play(n, autoplay: pb.playing);
+      Navigator.of(context).push(SlideUpRoute(const ListenScreen()));
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ListenScreen(view: ListenView.list, surah: n, scrollToAyah: ayah)));
+  }
 
   static void nowPlaying(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen()));
 
@@ -89,16 +98,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   }
 
   Future<void> _afterLaunch() async {
-    final pb = context.read<Playback>();
     Reminders.instance.onOpen = _openPayload;
     Reminders.instance.requestReschedule = _reschedule;
     final launch = await Reminders.instance.launchPayload();
     if (!mounted) return;
-    if (launch != null) {
-      _openPayload(launch);
-    } else if (pb.hasSession && !pb.playing) {
-      showResumeSheet(context);
-    }
+    // The mini player is the way back to what was playing: no sheet on launch.
+    if (launch != null) _openPayload(launch);
+    context.read<ListeningLog>().onTodayCounts = _reschedule;
     _reschedule();
   }
 
@@ -124,10 +130,24 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final repo = context.read<QuranRepository>();
     unawaited(Reminders.instance.reschedule(
       s,
-      continueLabel: 'Continue ${repo.surah(pb.surah).nameEn}, ayah ${pb.ayah}.',
+      continueLabel: pb.ayahWise ? 'Continue ${repo.surah(pb.surah).nameEn}, ayah ${pb.ayah}.' : 'Continue ${repo.surah(pb.surah).nameEn}.',
       continuePayload: '${pb.surah}:${pb.ayah}',
-      goalMetToday: log.minutesOn(DateTime.now()) >= s.goalMinutes,
+      todayCounts: log.counts(DateTime.now()),
+      streak: log.currentStreak(),
     ));
+    unawaited(_askForNotificationsOnce());
+  }
+
+  /// Reminders start on, so the permission is asked for once, after the first
+  /// minute of listening rather than at the very first launch.
+  Future<void> _askForNotificationsOnce() async {
+    final s = context.read<Settings>();
+    final log = context.read<ListeningLog>();
+    if (!s.reminders.values.any((v) => v == true) || !log.days.values.any((d) => d.seconds >= ListeningLog.minSecondsForStreak)) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('asked_notifications') == true) return;
+    await prefs.setBool('asked_notifications', true);
+    await Reminders.instance.requestPermission();
   }
 
   @override

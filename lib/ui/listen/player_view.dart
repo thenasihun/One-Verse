@@ -7,6 +7,7 @@ import '../../data/models.dart';
 import '../../data/repository.dart';
 import '../../state/playback.dart';
 import '../../state/settings.dart';
+import '../playlists_screen.dart' show showSurahPicker;
 import '../sheets.dart';
 import '../study.dart';
 import '../widgets/common.dart';
@@ -41,9 +42,16 @@ class RecordingAvatar extends StatelessWidget {
   }
 }
 
+/// Picks another surah and plays it (playing on if the player was playing).
+Future<void> pickSurah(BuildContext context) async {
+  final pb = context.read<Playback>();
+  final n = await showSurahPicker(context, title: 'Play a surah', reciter: pb.reciter, current: pb.hasSession ? pb.surah : null);
+  if (n != null && (n != pb.surah || !pb.hasSession)) await pb.play(n, autoplay: true);
+}
+
 /// "English: Ibrahim Walk" when the meaning is heard too.
-String? translationVoiceLine(Settings s) {
-  if (s.listenMode != ListenMode.arabicTranslation) return null;
+String? translationVoiceLine(Settings s, Playback pb) {
+  if (pb.mode != ListenMode.arabicTranslation) return null;
   final v = s.translationVoice;
   final lang = (v.language ?? '').split(' · ').first;
   return lang.isEmpty ? v.name : '$lang: ${v.name}';
@@ -150,7 +158,7 @@ class _ArtCard extends StatelessWidget {
     final r = pb.leadVoice;
     final openOpacity = (1 - t * 1.7).clamp(0.0, 1.0);
     final foldOpacity = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
-    final sub = translationVoiceLine(s) ?? (r.isTranslationVoice ? 'Translation only' : r.style);
+    final sub = translationVoiceLine(s, pb) ?? (r.isTranslationVoice ? 'Translation only' : r.style);
     return Art(
       seed: pb.surah,
       radius: BorderRadius.circular(24 - 4 * t),
@@ -315,7 +323,22 @@ class _PlayerBody extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 10),
       Row(children: [
-        Expanded(child: Text(info.nameEn, style: T.display(27, w: FontWeight.w700, color: c.fg))),
+        Expanded(
+          child: Semantics(
+            button: true,
+            label: '${info.nameEn}, change surah',
+            excludeSemantics: true,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => pickSurah(context),
+              child: Row(children: [
+                Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(27, w: FontWeight.w700, color: c.fg))),
+                const SizedBox(width: 4),
+                Icon(Icons.expand_more_rounded, size: 26, color: c.fg2),
+              ]),
+            ),
+          ),
+        ),
         FavButton.surah(pb.surah, size: 44),
       ]),
       SizedBox(

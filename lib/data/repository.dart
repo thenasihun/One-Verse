@@ -291,6 +291,9 @@ class QuranRepository extends ChangeNotifier {
       for (final r in rows)
         if (r is Map && (r['ayah'] as num? ?? 0) > 0) (r['ayah'] as num).toInt(): ((r['start_time'] as num).toInt(), (r['end_time'] as num).toInt()),
     };
+    // A list of zeros (published for some surahs) is no timing at all: the
+    // boundaries are then estimated from the file's length.
+    if (!byAyah.values.any((t) => t.$2 > t.$1)) return SurahTiming(url, const []);
     final count = ayahCount ?? (byAyah.keys.isEmpty ? 0 : byAyah.keys.reduce((a, b) => a > b ? a : b));
     var last = 0;
     return SurahTiming(url, [

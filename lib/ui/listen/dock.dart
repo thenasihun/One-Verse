@@ -358,7 +358,12 @@ void showUpNextSheet(BuildContext context) {
         activeTrackColor: c.gold,
         onChanged: (v) => s.update((x) => x.autoNext = v),
         title: Text('Play the next surah', style: T.ui(14, w: FontWeight.w600, color: c.fg)),
-        subtitle: Text(p.surah < 114 ? 'When ${p.info.nameEn} ends, ${repo.surah(p.surah + 1).nameEn} starts by itself' : 'An-Nas is the last surah',
+        subtitle: Text(
+            p.nextSurah != null
+                ? 'When ${p.info.nameEn} ends, ${repo.surah(p.nextSurah!).nameEn} starts by itself'
+                : p.surah == 114
+                    ? 'An-Nas is the last surah'
+                    : '${p.reciter.name} recorded no surah after ${p.info.nameEn}',
             style: T.ui(12, color: c.fg3)),
       ),
       OptionRow(

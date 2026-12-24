@@ -80,11 +80,16 @@ class ListeningLog extends ChangeNotifier {
 
   /// Adds listening time. Listeners hear about it when a whole minute is
   /// reached (screens show minutes), not every second.
+  /// Called when today first reaches a minute and so counts for the streak
+  /// (reminders are planned again then).
+  void Function()? onTodayCounts;
+
   void add(int seconds, {required String reciterId, required int surah, DateTime? at}) {
     final now = at ?? DateTime.now();
     final key = dayKey(now);
     final d = days.putIfAbsent(key, DayStats.new);
     final before = d.seconds ~/ 60;
+    final counted = d.seconds >= minSecondsForStreak;
     d.seconds += seconds;
     d.hours[now.hour] += seconds;
     d.reciters[reciterId] = (d.reciters[reciterId] ?? 0) + seconds;
@@ -96,6 +101,7 @@ class ListeningLog extends ChangeNotifier {
       _scheduleSave();
     }
     if (d.seconds ~/ 60 != before) notifyListeners();
+    if (!counted && d.seconds >= minSecondsForStreak) onTodayCounts?.call();
   }
 
   void addAyah({DateTime? at}) {
@@ -141,7 +147,7 @@ class ListeningLog extends ChangeNotifier {
     DateTime? prev;
     for (final k in keys) {
       final d = DateTime.parse(k);
-      run = prev != null && d.difference(prev).inDays == 1 ? run + 1 : 1;
+      run = prev != null && DateTime(prev.year, prev.month, prev.day + 1) == d ? run + 1 : 1;
       if (run > best) best = run;
       prev = d;
     }

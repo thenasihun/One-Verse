@@ -15,6 +15,7 @@ import '../widgets/common.dart';
 import '../widgets/quran_text.dart';
 import 'ayah_menu.dart';
 import 'dock.dart';
+import '../playlists_screen.dart' show showSurahPicker;
 import 'player_view.dart';
 
 /// A surah as a list of ayah cards that follows the recitation: the list keeps
@@ -48,7 +49,9 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
     super.initState();
     _ticker = createTicker((_) => _tick())..start();
     final pb = context.read<Playback>();
-    _jumpTo = widget.scrollToAyah ?? (pb.hasSession && pb.surah == widget.surah ? pb.ayah : null);
+    // Without ayah timings the place in the surah is a guess: the list opens
+    // at the top.
+    _jumpTo = widget.scrollToAyah ?? (pb.hasSession && pb.surah == widget.surah && pb.ayahWise ? pb.ayah : null);
   }
 
   @override
@@ -194,10 +197,25 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
           Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(28, color: c.gold).copyWith(height: 1.2)),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(17, w: FontWeight.w800, color: c.fg)),
-              Text('${info.ayahs} ayahs · ${info.place}', style: T.ui(12.5, w: FontWeight.w600, color: c.fg2)),
-            ]),
+            child: Semantics(
+              button: true,
+              label: '${info.nameEn}, open another surah',
+              excludeSemantics: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () async {
+                  final n = await showSurahPicker(context, title: 'Open a surah', current: widget.surah);
+                  if (n != null && n != widget.surah) widget.onSurah(n);
+                },
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(17, w: FontWeight.w800, color: c.fg))),
+                    Icon(Icons.expand_more_rounded, size: 20, color: c.fg2),
+                  ]),
+                  Text('${info.ayahs} ayahs · ${info.place}', style: T.ui(12.5, w: FontWeight.w600, color: c.fg2)),
+                ]),
+              ),
+            ),
           ),
           RoundIcon(Icons.tag_rounded, tooltip: 'Go to ayah', size: 44, onTap: () => showJumpSheet(context, widget.surah, _goTo)),
           AaButton(onTap: () => showDisplaySheet(context)),
@@ -375,8 +393,9 @@ class _VerseCardState extends State<_VerseCard> {
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: () {
-            if (active) return menu();
-            if (!pb.ayahWise && pb.surah == widget.surah && pb.hasSession) return toast(context, Playback.noAyahReason(pb.reciter));
+            // A recording without ayah timings cannot start at this ayah:
+            // the tap offers what can be done with it instead.
+            if (active || !pb.ayahWiseWith(pb.settings.reciter)) return menu();
             pb.playAyah(widget.surah, a);
           },
           onLongPress: menu,

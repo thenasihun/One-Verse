@@ -495,11 +495,15 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
 }
 
 /// A searchable list of surahs; returns the number picked.
-Future<int?> showSurahPicker(BuildContext context, {String title = 'Add a surah'}) =>
-    showOvSheet<int>(context, title: title, scroll: false, builder: (_) => const _SurahPicker());
+/// Picks a surah. With [reciter], the surahs it did not record are shown
+/// dimmed and say so instead of being picked; [current] is marked.
+Future<int?> showSurahPicker(BuildContext context, {String title = 'Add a surah', Reciter? reciter, int? current}) =>
+    showOvSheet<int>(context, title: title, scroll: false, builder: (_) => _SurahPicker(reciter: reciter, current: current));
 
 class _SurahPicker extends StatefulWidget {
-  const _SurahPicker();
+  final Reciter? reciter;
+  final int? current;
+  const _SurahPicker({this.reciter, this.current});
   @override
   State<_SurahPicker> createState() => _SurahPickerState();
 }
@@ -532,13 +536,29 @@ class _SurahPickerState extends State<_SurahPicker> {
             itemCount: list.length,
             itemBuilder: (_, i) {
               final s = list[i];
-              return ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                leading: StarNumber(s.number, size: 36),
-                title: Text(s.nameEn, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
-                subtitle: Text('${s.meaning} · ${s.ayahs} ayahs', style: T.ui(12, color: c.fg3)),
-                trailing: Text(s.nameAr, style: T.kufi(18, color: c.fg2)),
-                onTap: () => Navigator.pop(context, s.number),
+              final r = widget.reciter;
+              final stand = r == null ? null : Playback.standInFor(r, s.number);
+              final missing = r != null && !r.has(s.number) && stand == null;
+              final here = s.number == widget.current;
+              return Opacity(
+                opacity: missing ? 0.45 : 1,
+                child: ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  selected: here,
+                  leading: StarNumber(s.number, size: 36),
+                  title: Text(s.nameEn, style: T.ui(15, w: FontWeight.w700, color: here ? c.gold : c.fg)),
+                  subtitle: Text(
+                      missing
+                          ? 'Not recorded by ${r.name}'
+                          : stand != null
+                              ? '${stand.name} recites it${r!.alsoReads != null ? ', without ${r.alsoReads}' : ''}'
+                              : here
+                                  ? 'Playing now · ${s.ayahs} ayahs'
+                                  : '${s.meaning} · ${s.ayahs} ayahs',
+                      style: T.ui(12, color: c.fg3)),
+                  trailing: Text(s.nameAr, style: T.kufi(18, color: here ? c.gold : c.fg2)),
+                  onTap: missing ? () => toast(context, '${r.name} did not record ${s.nameEn}. Choose another reciter for it.') : () => Navigator.pop(context, s.number),
+                ),
               );
             },
           ),

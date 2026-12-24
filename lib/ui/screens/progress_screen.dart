@@ -7,7 +7,6 @@ import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/repository.dart';
 import '../../state/listening_log.dart';
-import '../../state/playback.dart';
 import '../../state/reminders.dart';
 import '../../state/settings.dart';
 import '../widgets/common.dart';
@@ -144,7 +143,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
           Text('REMINDERS', style: T.label(c.fg3)),
           for (final (k, icon, title, sub) in [
             ('daily', Icons.notifications_rounded, 'Daily reminder', 'Every day at ${s.dailyTime.format(context)}, opens where you left off'),
-            ('streak', Icons.local_fire_department_rounded, 'Gentle evening nudge', '8:00 PM, only on days you have not listened yet'),
+            ('streak', Icons.local_fire_department_rounded, 'Before your streak breaks', '8:00 PM, only when today has not counted yet'),
             ('kahf', Icons.star_rounded, 'Al-Kahf on Friday', 'Friday 7:15 AM'),
             ('mulk', Icons.nightlight_round, 'Al-Mulk before sleep', '10:30 PM every night'),
             ('special', Icons.auto_awesome_rounded, 'Special days', 'Ramadan, the last ten nights, Arafah, both Eids and Ashura'),
@@ -156,14 +155,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
               on: s.reminders[k] == true,
               onTap: k == 'daily' ? () => _pickTime(context, s) : null,
               onChanged: (v) async {
-                if (v) await Reminders.instance.requestPermission();
+                if (v && !await Reminders.instance.requestPermission()) {
+                  if (context.mounted) toast(context, 'Notifications are blocked for One Verse. Allow them in the phone\'s settings to get reminders.');
+                  return;
+                }
                 s.update((x) => x.reminders = {...x.reminders, k: v});
-                final pb = context.mounted ? context.read<Playback>() : null;
-                if (pb == null) return;
-                await Reminders.instance.reschedule(s,
-                    continueLabel: 'Continue ${repo.surah(pb.surah).nameEn}, ayah ${pb.ayah}.',
-                    continuePayload: '${pb.surah}:${pb.ayah}',
-                    goalMetToday: today >= s.goalMinutes);
+                Reminders.instance.requestReschedule?.call();
               },
             ),
         ]),
@@ -181,6 +178,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         for (final m in [5, 10, 15, 20, 30, 45, 60, 90])
           OvChip('$m min', selected: s.goalMinutes == m, onTap: () {
             s.update((x) => x.goalMinutes = m);
+            Reminders.instance.requestReschedule?.call();
             Navigator.pop(ctx);
           }),
         Padding(
@@ -194,7 +192,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
   Future<void> _pickTime(BuildContext context, Settings s) async {
     final t = await showTimePicker(context: context, initialTime: s.dailyTime);
-    if (t != null) s.update((x) => x.dailyTime = t);
+    if (t == null) return;
+    s.update((x) => x.dailyTime = t);
+    Reminders.instance.requestReschedule?.call();
   }
 }
 
