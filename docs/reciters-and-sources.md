@@ -172,7 +172,7 @@ Only 63:8, 63:9, 65:2 and 65:6 matched the other voice. A passage of a few secon
 this way. His surah 8 from about ayah 41 scored lower than the rest without matching the other voice; it was listened to
 on 2026-12-24 and is fine, so it is unchanged.
 
-## 3. Translation voices (8)
+## 3. Translation voices (9)
 
 Same addresses as 2.5. Each voice is paired with the text translation the app shows alongside it.
 
@@ -186,6 +186,31 @@ Same addresses as 2.5. Each voice is paired with the text translation the app sh
 | Chinese | Chinese | `zh.chinese` | 128 kbps | `zh.jian` |
 | Uzbek | Muhammad Sodik | `uz.sodik-audio` | 128 kbps | `uz.sodik` |
 | Turkish | Diyanet Vakfı | `tr.vakfi-audio` | 128 kbps | `tr.vakfi` |
+| Bengali | mp3quran.net (voice not named) | `bn.mp3quran` | 128 kbps | `bn.bengali` |
+
+`bn.mp3quran` is not on AlQuran Cloud: its ayah files come from
+`https://cdn.mp3quran.net/translation/bn/{sss}/{sss}-{aaa}.mp3` (`ayahFilePatterns` in `catalog.dart`). 112
+surahs: 37:126 and 43:51 return 404, so surahs 37 and 43 are left out. The source does not say which Bengali
+translation the voice reads; it is shown with `bn.bengali`.
+
+### 3.1 Recordings with the meaning inside (Arabic, then the translation)
+
+| Recording | id | Source | Surahs | Sync |
+|---|---|---|---|---|
+| Sudais & Shuraim with Urdu | `ov.sudaisshuraimurdu` | QuranicAudio `sudais_and_shuraim_with_urdu/` | 95 | Full surah, ayahs estimated |
+| Hausa Translation (Arabic reciter not named) | `ov.hausa` | `https://cdn.mp3quran.net/translation/ha/{sss}{aaa}.mp3`, 192 kbps | 114 | Ayah sync (one file per ayah) |
+
+Searched in December 2026 and not added:
+
+| Language | Found | Why not |
+|---|---|---|
+| Hindi | archive.org `hindi-meal` (Sudais), `quranarabichindimp3` (Minshawi), copies of them | Anonymous uploads, no licence, one carries another site's name in every file |
+| Tamil | archive.org `alafasy-pj` (Alafasy with P. Jainul Abideen, 114 surahs, all files answer) | Third-party upload, no licence: Farhan to decide |
+| Telugu | archive.org `telugumeal` (113 surahs, WMA) | Anonymous upload, WMA |
+| Yoruba | 39 surahs on archive.org | Incomplete, origin unknown |
+| Bengali (Alafasy with Bangla) | archive.org `AlQuranWithBengaliBanglaTranslation-ReciterMisharyRashidAl-Afasy` (114, by its producer) | Long Arabic file names would need a 114-name list; possible later |
+
+AlQuran Cloud has no audio in Bengali, Hindi, Tamil, Telugu, Hausa or Yoruba, and no Telugu or Yoruba text.
 
 ## 4. Text and metadata
 
@@ -305,7 +330,7 @@ refresh on Wi-Fi once they are more than 3 days old.
 |---|---|
 | [Quran.com / Quran Foundation](https://quran.foundation) | Arabic text, 12 reciters' word timings, tafseer, Hafs and IndoPak fonts |
 | [QuranicAudio](https://quranicaudio.com) | Audio files for those 12 reciters, and Idrees Abkar's surahs 63 and 65 |
-| [mp3quran.net](https://mp3quran.net) | Audio for 30 reciters, ayah timings for 22; also audio and timings for 13 surahs of 5 Quran.com reciters (2.6) |
+| [mp3quran.net](https://mp3quran.net) | Audio for 30 reciters, ayah timings for 22; also audio and timings for 13 surahs of 5 Quran.com reciters (2.6); the Bengali voice and the Hausa recording (`api.mp3quran.net/v4/spoken-translations`) |
 | [AlQuran Cloud](https://alquran.cloud) (Islamic Network) | Ayah files for 9 reciters, ayah-file fallback for others, translation voices, translations, surah list |
 | [its3li/quran-word-timings](https://github.com/its3li/quran-word-timings) | Word timings for Muhammad Al-Luhaidan |
 | [baklarrrr/quran-timings](https://github.com/baklarrrr/quran-timings) | Word timings for Maher Al-Muaiqly, Nasser Al-Qatami and Islam Sobhi |
