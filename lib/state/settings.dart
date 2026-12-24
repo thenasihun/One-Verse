@@ -90,15 +90,20 @@ class Settings extends ChangeNotifier {
     autoNext = read('autoNext', () => _p.getBool('autoNext') ?? autoNext, autoNext);
     favSurahs = read('favSurahs', () => [for (final x in _p.getStringList('favSurahs') ?? const <String>[]) ?int.tryParse(x)], favSurahs);
     favReciters = read('favReciters', () => _p.getStringList('favReciters') ?? <String>[], favReciters);
-    bookmarks = read(
-        'bookmarks',
-        () => [for (final b in jsonDecode(_p.getString('bookmarks') ?? '[]') as List) Bookmark.fromJson(Map<String, dynamic>.from(b as Map))],
-        bookmarks);
+    // A bookmark or playlist that cannot be read is skipped on its own: the
+    // rest are kept, and are not lost at the next save.
+    bookmarks = read('bookmarks', () => _each(_p.getString('bookmarks'), Bookmark.fromJson, _validBookmark), bookmarks);
     tafsirId = read('tafsir', () => _p.getInt('tafsir') ?? tafsirId, tafsirId);
-    playlists = read(
-        'playlists',
-        () => [for (final j in jsonDecode(_p.getString('playlists') ?? '[]') as List) Playlist.fromJson(Map<String, dynamic>.from(j as Map))],
-        playlists);
+    playlists = read('playlists', () {
+      final out = <Playlist>[];
+      for (final p in _each(_p.getString('playlists'), Playlist.fromJson, (_) => true)) {
+        if (out.any((x) => x.id == p.id)) continue; // one list per id
+        p.items.removeWhere((it) => it.surah < 1 || it.surah > 114 || it.from < 1 || it.to < it.from);
+        p.name = playlistName(p.name);
+        out.add(p);
+      }
+      return out;
+    }, playlists);
     reminders = read('reminders', () {
       final rem = _p.getString('reminders');
       return rem == null ? reminders : {...reminders, ...Map<String, bool>.from(jsonDecode(rem) as Map)};
@@ -200,6 +205,23 @@ class Settings extends ChangeNotifier {
     return on;
   }
 
+  /// Reads a stored JSON list one entry at a time: an entry that cannot be
+  /// read, or that [valid] refuses, is left out instead of the whole list.
+  static List<T> _each<T>(String? raw, T Function(Map<String, dynamic> j) parse, bool Function(T x) valid) {
+    final out = <T>[];
+    for (final j in jsonDecode(raw ?? '[]') as List) {
+      try {
+        final x = parse(Map<String, dynamic>.from(j as Map));
+        if (valid(x)) out.add(x);
+      } catch (e) {
+        debugPrint('Skipped an unreadable entry: $e');
+      }
+    }
+    return out;
+  }
+
+  static bool _validBookmark(Bookmark b) => b.surah >= 1 && b.surah <= 114 && b.ayah >= 1;
+
   Bookmark? bookmarkOf(int surah, int ayah) {
     for (final b in bookmarks) {
       if (b.surah == surah && b.ayah == ayah) return b;
@@ -226,8 +248,41 @@ class Settings extends ChangeNotifier {
     return null;
   }
 
+  /// The longest playlist name kept; a longer one is cut.
+  static const playlistNameMax = 60;
+
+  /// [name] as a playlist is called: trimmed, never empty, never too long.
+  static String playlistName(String name) {
+    final n = name.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (n.isEmpty) return 'My playlist';
+    return n.length <= playlistNameMax ? n : n.substring(0, playlistNameMax).trimRight();
+  }
+
+  /// [name], or "[name] 2", "[name] 3"… when a playlist is called that
+  /// already, so new lists can be told apart.
+  String uniquePlaylistName(String name) {
+    final base = playlistName(name);
+    bool taken(String n) => playlists.any((p) => p.name.toLowerCase() == n.toLowerCase());
+    if (!taken(base)) return base;
+    for (var i = 2;; i++) {
+      final suffix = ' $i';
+      final n = '${base.length + suffix.length > playlistNameMax ? base.substring(0, playlistNameMax - suffix.length).trimRight() : base}$suffix';
+      if (!taken(n)) return n;
+    }
+  }
+
+  /// An id no playlist has yet.
+  String newPlaylistId() {
+    var id = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    while (playlistById(id) != null) {
+      id = '${id}x';
+    }
+    return id;
+  }
+
   /// Adds the playlist, or stores its changes.
   void savePlaylist(Playlist p) => update((s) {
+        p.name = playlistName(p.name);
         final i = s.playlists.indexWhere((x) => x.id == p.id);
         if (i < 0) {
           s.playlists.add(p);

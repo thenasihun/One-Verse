@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'ayah_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
@@ -16,8 +19,75 @@ import 'shell.dart';
 import 'screens/surahs_screen.dart';
 import 'widgets/common.dart';
 
-String itemLabel(SurahInfo s, PlaylistItem it) =>
-    it.from == 1 && it.to == s.ayahs ? 'Whole surah' : it.from == it.to ? 'Ayah ${it.from}' : 'Ayahs ${it.from}–${it.to}';
+String itemLabel(SurahInfo s, PlaylistItem it) {
+  final (from, to) = itemRange(s, it);
+  return from == 1 && to == s.ayahs ? 'Whole surah' : from == to ? 'Ayah $from' : 'Ayahs $from–$to';
+}
+
+/// The ayahs [it] plays, kept inside [s]: 1 ≤ from ≤ to ≤ its ayahs.
+(int, int) itemRange(SurahInfo s, PlaylistItem it) {
+  final last = s.ayahs < 1 ? 1 : s.ayahs;
+  final from = it.from.clamp(1, last);
+  return (from, it.to.clamp(from, last));
+}
+
+/// After [list], which is playing, was edited in place: the run stays on
+/// [playing], the item it was on, wherever that moved to. An item replaced
+/// in its place (a new range) keeps the place; when the playing item was
+/// removed the run leaves the list, and the recitation plays on.
+void keepRunOnItem(Playback pb, Playlist list, PlaylistItem playing, int countBefore) {
+  final i = list.items.indexWhere((x) => identical(x, playing));
+  if (i >= 0) {
+    pb.runIndex = i;
+  } else if (list.items.length < countBefore || pb.runIndex >= list.items.length) {
+    pb.stopPlaylist();
+  }
+}
+
+/// Whether surah [s] is what [query] looks for: its number (also typed as
+/// 067 or in Arabic or Urdu digits), its name or meaning however it is
+/// spelt, or its Arabic name typed with or without harakat.
+bool surahMatches(SurahInfo s, String query) {
+  // "Surah Mulk" is Al-Mulk.
+  final q = query.trim().replaceFirst(RegExp(r'^(surah|surat|sura|soorah|soora)\b\s*', caseSensitive: false), '');
+  if (q.isEmpty) return true;
+  final digits = String.fromCharCodes(q.runes.map((r) => r >= 0x0660 && r <= 0x0669
+      ? r - 0x0660 + 0x30
+      : r >= 0x06F0 && r <= 0x06F9
+          ? r - 0x06F0 + 0x30
+          : r));
+  // A number, also with an ayah after it (2:255).
+  final number = RegExp(r'^(\d+)(\s*[:.]\s*\d*)?$').firstMatch(digits);
+  if (number != null) return int.tryParse(number[1]!) == s.number;
+  var ar = arabicKey(q);
+  if (ar.isNotEmpty) {
+    if (ar.startsWith('سوره')) ar = ar.substring(4); // "Surah …" typed in Arabic or Urdu
+    return ar.isEmpty || arabicKey(s.nameAr).contains(ar);
+  }
+  // Only what can be compared: a query of signs alone matches nothing,
+  // rather than every surah.
+  final key = surahKey(q);
+  return key.isNotEmpty && (surahKey(s.nameEn).contains(key) || surahKey(s.meaning).contains(key));
+}
+
+/// An Arabic name, or one typed on an Urdu keyboard, reduced for comparing:
+/// letters only (no harakat, Quranic marks, tatweel or spaces), with one
+/// form of alif, ya, kaf and ha.
+String arabicKey(String s) {
+  final out = StringBuffer();
+  for (final r in s.runes) {
+    final c = switch (r) {
+      0x0622 || 0x0623 || 0x0625 || 0x0671 || 0x0672 || 0x0673 => 0x0627, // آ أ إ ٱ → ا
+      0x0649 || 0x06CC || 0x06D0 || 0x0626 => 0x064A, // ى ی ې ئ → ي
+      0x06A9 => 0x0643, // ک → ك
+      0x0629 || 0x06C1 || 0x06C3 || 0x06BE || 0x06D5 => 0x0647, // ة ہ ۃ ھ ە → ه
+      0x0624 => 0x0648, // ؤ → و
+      _ => r,
+    };
+    if ((c >= 0x0621 && c <= 0x063A) || (c >= 0x0641 && c <= 0x064A) || (c >= 0x0679 && c <= 0x06D3)) out.writeCharCode(c);
+  }
+  return out.toString();
+}
 
 String remindLabel(BuildContext context, Playlist p) {
   if (!p.remind) return 'No reminder';
@@ -32,9 +102,9 @@ class PlaylistsScreen extends StatelessWidget {
 
   static void open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistsScreen()));
 
-  Playlist _new(String name, {List<PlaylistItem>? items, int? at}) => Playlist(
-        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
-        name: name,
+  Playlist _new(Settings s, String name, {List<PlaylistItem>? items, int? at}) => Playlist(
+        id: s.newPlaylistId(),
+        name: s.uniquePlaylistName(name),
         items: items == null ? null : List.of(items),
         remind: at != null,
         remindAt: at ?? 6 * 60,
@@ -51,9 +121,9 @@ class PlaylistsScreen extends StatelessWidget {
         backgroundColor: c.gold,
         foregroundColor: c.goldInk,
         onPressed: () {
-          final p = _new('My playlist');
+          final p = _new(s, 'My playlist');
           s.savePlaylist(p);
-          PlaylistEditor.open(context, p.id);
+          PlaylistEditor.open(context, p.id, fresh: true);
         },
         icon: const Icon(Icons.add_rounded),
         label: Text('New playlist', style: T.ui(14.5, w: FontWeight.w700, color: c.goldInk)),
@@ -80,7 +150,7 @@ class PlaylistsScreen extends StatelessWidget {
                 subtitle: Text(items.map((it) => repo.surah(it.surah).nameEn).join(' · '), style: T.ui(12.5, color: c.fg2)),
                 trailing: Icon(Icons.add_circle_outline_rounded, color: c.gold),
                 onTap: () {
-                  final p = _new(name, items: items, at: at);
+                  final p = _new(s, name, items: items, at: at);
                   s.savePlaylist(p);
                   Reminders.instance.requestReschedule?.call();
                   PlaylistEditor.open(context, p.id);
@@ -114,7 +184,7 @@ class _PlaylistCard extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(p.name, style: T.ui(16, w: FontWeight.w700, color: c.fg)),
+                Text(p.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(16, w: FontWeight.w700, color: c.fg)),
                 const SizedBox(height: 2),
                 Text('${p.items.length} ${p.items.length == 1 ? 'item' : 'items'} · $reciter', style: T.ui(12.5, color: c.fg2)),
                 if (p.items.isNotEmpty)
@@ -128,21 +198,25 @@ class _PlaylistCard extends StatelessWidget {
                 ]),
               ]),
             ),
-            Material(
-              color: c.gold,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: p.items.isEmpty
-                    ? null
-                    : () {
-                        pb.playPlaylist(p);
-                        Nav.nowPlaying(context);
-                      },
-                child: SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: Icon(Icons.play_arrow_rounded, size: 30, color: c.goldInk, semanticLabel: 'Play ${p.name}'),
+            Opacity(
+              // An empty list has nothing to play: the button says so.
+              opacity: p.items.isEmpty ? 0.4 : 1,
+              child: Material(
+                color: c.gold,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: p.items.isEmpty
+                      ? null
+                      : () {
+                          pb.playPlaylist(p);
+                          Nav.nowPlaying(context);
+                        },
+                  child: SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: Icon(Icons.play_arrow_rounded, size: 30, color: c.goldInk, semanticLabel: 'Play ${p.name}'),
+                  ),
                 ),
               ),
             ),
@@ -155,28 +229,50 @@ class _PlaylistCard extends StatelessWidget {
 
 class PlaylistEditor extends StatefulWidget {
   final String id;
-  const PlaylistEditor({super.key, required this.id});
 
-  static void open(BuildContext context, String id) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistEditor(id: id)));
+  /// Made just now by "New playlist": left as it was made (no items, the
+  /// name it was given), it is removed again on the way out, so lists that
+  /// were never filled do not pile up.
+  final bool fresh;
+  const PlaylistEditor({super.key, required this.id, this.fresh = false});
+
+  static void open(BuildContext context, String id, {bool fresh = false}) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistEditor(id: id, fresh: fresh)));
 
   @override
   State<PlaylistEditor> createState() => _PlaylistEditorState();
 }
 
 class _PlaylistEditorState extends State<PlaylistEditor> {
+  late final Settings _settings;
   late final TextEditingController _name;
+  late final String _madeAs;
 
-  Playlist? get p => context.read<Settings>().playlistById(widget.id);
+  // The last version shown: a deleted list stays on its page while the page
+  // closes, instead of a blank one.
+  Playlist? _shown;
+
+  Playlist? get p => _settings.playlistById(widget.id);
 
   @override
   void initState() {
     super.initState();
-    _name = TextEditingController(text: context.read<Settings>().playlistById(widget.id)?.name ?? '');
+    _settings = context.read<Settings>();
+    _madeAs = p?.name ?? '';
+    _name = TextEditingController(text: _madeAs);
   }
 
   @override
   void dispose() {
     _name.dispose();
+    if (widget.fresh) {
+      // After this frame: the tree is locked while a page is disposed.
+      final s = _settings, id = widget.id, name = _madeAs;
+      scheduleMicrotask(() {
+        final list = s.playlistById(id);
+        if (list != null && list.items.isEmpty && list.name == name) s.removePlaylist(id);
+      });
+    }
     Reminders.instance.requestReschedule?.call();
     super.dispose();
   }
@@ -184,20 +280,55 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
   void _save(void Function(Playlist p) change) {
     final list = p;
     if (list == null) return;
+    // Playback plays this same list: an item moved or removed while it plays
+    // must not change which item is playing and what comes after it.
+    final pb = context.read<Playback>();
+    final playing = identical(pb.run, list) ? pb.runItem : null;
+    final count = list.items.length;
     change(list);
-    context.read<Settings>().savePlaylist(list);
+    _settings.savePlaylist(list);
+    if (playing != null) keepRunOnItem(pb, list, playing, count);
   }
 
+  Future<void> _delete(Playlist list) async {
+    if (list.items.isNotEmpty) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Delete ${list.name}?'),
+          content: Text('Its ${list.items.length == 1 ? 'item' : '${list.items.length} items'} and its reminder go. Downloads stay on this phone.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+    // Deleted while it plays: the recitation goes on, the list does not.
+    final pb = context.read<Playback>();
+    if (pb.run?.id == list.id) pb.stopPlaylist();
+    _settings.removePlaylist(list.id);
+    Navigator.pop(context);
+  }
+
+  /// Who recites surah [n] of this list: its reciter, or the voice that
+  /// stands in for a surah the reciter did not record.
+  Reciter _voiceFor(int n) => Playback.standInFor(_reciter, n) ?? _reciter;
+
+  /// Whether a chosen passage of surah [n] plays as chosen.
+  bool _ayahWise(int n) => context.read<Playback>().ayahWiseWith(_voiceFor(n));
+
   Future<void> _addSurah() async {
-    final n = await showSurahPicker(context);
+    final n = await showSurahPicker(context, reciter: _reciter);
     if (n == null || !mounted) return;
     final s = context.read<QuranRepository>().surah(n);
     _save((x) => x.items.add(PlaylistItem(n, 1, s.ayahs)));
   }
 
   Reciter get _reciter {
-    final id = p?.reciterId;
-    return id == null ? context.read<Settings>().reciter : reciterById(id);
+    final id = (p ?? _shown)?.reciterId;
+    return id == null ? _settings.reciter : reciterById(id);
   }
 
   bool _downloading = false;
@@ -215,8 +346,11 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
     try {
       for (final n in {for (final it in list.items) it.surah}) {
         if (!mounted || !_downloading) break;
-        if (dl.recordFor(n, r.id) != null) continue;
-        await dl.download(surah: n, reciter: r, translations: [s.translationId], voice: voice);
+        // A surah the reciter did not record is saved with the voice that
+        // stands in for it: that is the recording that plays.
+        final who = Playback.standInFor(r, n) ?? r;
+        if (!who.has(n) || dl.recordFor(n, who.id) != null) continue;
+        await dl.download(surah: n, reciter: who, translations: [s.translationId], voice: voice);
       }
       if (mounted && _downloading) toast(context, '${list.name} is saved on this phone');
     } catch (e) {
@@ -229,7 +363,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
   Future<void> _editItem(int i) async {
     final list = p!;
     final it = list.items[i];
-    if (!_reciter.hasAyahSync) return toast(context, Playback.noAyahReason(_reciter));
+    if (!_ayahWise(it.surah)) return toast(context, Playback.noAyahReason(_voiceFor(it.surah)));
     final s = context.read<QuranRepository>().surah(it.surah);
     final r = await showRangeSheet(context, s, it.from, it.to);
     if (r != null) _save((x) => x.items[i] = PlaylistItem(it.surah, r.$1, r.$2));
@@ -239,8 +373,9 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
   Widget build(BuildContext context) {
     final c = context.ov;
     context.watch<Settings>();
-    final list = p;
-    if (list == null) return const Scaffold();
+    final list = p ?? _shown;
+    if (list == null) return Scaffold(appBar: AppBar(backgroundColor: c.bg));
+    _shown = list;
     final repo = context.read<QuranRepository>();
     final dlw = context.watch<Downloads>();
     final reciter = list.reciterId == null ? null : reciterById(list.reciterId!);
@@ -252,10 +387,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
           IconButton(
             tooltip: 'Delete playlist',
             icon: Icon(Icons.delete_outline_rounded, color: c.fg2),
-            onPressed: () {
-              context.read<Settings>().removePlaylist(list.id);
-              Navigator.pop(context);
-            },
+            onPressed: () => _delete(list),
           ),
         ],
       ),
@@ -276,6 +408,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
           controller: _name,
           style: T.ui(18, w: FontWeight.w700, color: c.fg),
           textCapitalization: TextCapitalization.sentences,
+          inputFormatters: [LengthLimitingTextInputFormatter(Settings.playlistNameMax)],
           decoration: InputDecoration(
             labelText: 'Name',
             filled: true,
@@ -334,11 +467,11 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
                       Expanded(
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(s.nameEn, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
-                          Text(_reciter.hasAyahSync || (it.from == 1 && it.to == s.ayahs) ? itemLabel(s, it) : '${itemLabel(s, it)} · plays the whole surah with this reciter',
+                          Text(_ayahWise(it.surah) || itemRange(s, it) == (1, s.ayahs) ? itemLabel(s, it) : '${itemLabel(s, it)} · plays the whole surah with this reciter',
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, color: c.fg2)),
                         ]),
                       ),
-                      if (dlw.recordFor(it.surah, _reciter.id) != null)
+                      if (dlw.recordFor(it.surah, _voiceFor(it.surah).id) != null)
                         Padding(padding: const EdgeInsets.only(right: 2), child: Icon(Icons.download_done_rounded, size: 18, color: c.emerald)),
                       RoundIcon(Icons.close_rounded, tooltip: 'Remove ${s.nameEn}', size: 40, color: c.fg3, onTap: () => _save((x) => x.items.removeAt(i))),
                       const SizedBox(width: 6),
@@ -350,10 +483,11 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
           },
         ),
         GhostButton('Add a surah', icon: Icons.add_rounded, expand: true, onTap: _addSurah),
-        if (!_reciter.hasAyahSync)
+        if (!context.read<Playback>().ayahWiseWith(_reciter))
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text('${_reciter.name} has no ayah timings, so every item plays as a whole surah. To play chosen ayahs, pick a reciter marked Ayah sync or Word sync.',
+            child: Text(
+                '${_reciter.name} has no ayah timings, so ${_reciter.voices.isEmpty ? 'every item plays' : 'the surahs it recorded play'} as a whole surah. To play chosen ayahs, pick a reciter marked Ayah sync or Word sync.',
                 style: T.ui(12.5, color: c.fg2, height: 1.4)),
           ),
         if (dlw.supported && list.items.isNotEmpty) ...[
@@ -361,8 +495,8 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
           Builder(builder: (context) {
             final dl = dlw;
             final surahs = {for (final it in list.items) it.surah};
-            final saved = surahs.where((n) => dl.recordFor(n, _reciter.id) != null).length;
-            final job = dl.jobs.values.where((j) => surahs.contains(j.surah) && j.reciterId == _reciter.id).firstOrNull;
+            final saved = surahs.where((n) => dl.recordFor(n, _voiceFor(n).id) != null).length;
+            final job = dl.jobs.values.where((j) => surahs.contains(j.surah) && j.reciterId == _voiceFor(j.surah).id).firstOrNull;
             return Material(
               color: saved == surahs.length ? c.emeraldWash : c.surface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: c.line)),
@@ -424,8 +558,11 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
           const SizedBox(width: 10),
           Expanded(
             child: GhostButton('Duplicate', icon: Icons.copy_all_rounded, expand: true, onTap: () {
-              final copy = list.copy(id: DateTime.now().microsecondsSinceEpoch.toRadixString(36));
-              context.read<Settings>().savePlaylist(copy);
+              const suffix = ' (copy)';
+              const room = Settings.playlistNameMax - suffix.length;
+              final base = list.name.length > room ? list.name.substring(0, room).trimRight() : list.name;
+              final copy = list.copy(id: _settings.newPlaylistId(), name: _settings.uniquePlaylistName('$base$suffix'));
+              _settings.savePlaylist(copy);
               Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlaylistEditor(id: copy.id)));
               toast(context, 'Copied as "${copy.name}"');
             }),
@@ -514,8 +651,8 @@ class _SurahPickerState extends State<_SurahPicker> {
   Widget build(BuildContext context) {
     final c = context.ov;
     final repo = context.read<QuranRepository>();
-    final key = surahKey(q);
-    final list = repo.surahs.where((s) => q.isEmpty || '${s.number}' == q.trim() || surahKey(s.nameEn).contains(key) || surahKey(s.meaning).contains(key)).toList();
+    final pb = context.read<Playback?>();
+    final list = repo.surahs.where((s) => surahMatches(s, q)).toList();
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.7,
       child: Column(children: [
@@ -554,7 +691,9 @@ class _SurahPickerState extends State<_SurahPicker> {
                           : stand != null
                               ? '${stand.name} recites it${r!.alsoReads != null ? ', without ${r.alsoReads}' : ''}'
                               : here
-                                  ? 'Playing now · ${s.ayahs} ayahs'
+                                  // [current] is the surah on screen; it is
+                                  // "playing" only when it is.
+                                  ? '${pb != null && pb.hasSession && pb.surah == s.number && pb.playing ? 'Playing now' : 'Open now'} · ${s.ayahs} ayahs'
                                   : '${s.meaning} · ${s.ayahs} ayahs',
                       style: T.ui(12, color: c.fg3)),
                   trailing: Text(s.nameAr, style: T.kufi(18, color: here ? c.gold : c.fg2)),
@@ -571,7 +710,9 @@ class _SurahPickerState extends State<_SurahPicker> {
 
 /// Picks ayahs [from]..[to] of [s]; returns the range, or null.
 Future<(int, int)?> showRangeSheet(BuildContext context, SurahInfo s, int from, int to) {
-  var a = from, b = to;
+  // A stored range is kept inside the surah, so "Done" never returns one
+  // that is not.
+  var (a, b) = itemRange(s, PlaylistItem(s.number, from, to));
   return showOvSheet<(int, int)>(context, title: s.nameEn, builder: (ctx) {
     return StatefulBuilder(builder: (ctx, set) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -627,20 +768,25 @@ Future<void> showAddToPlaylist(BuildContext context, PlaylistItem item) {
             child: ListTile(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               leading: Icon(Icons.queue_music_rounded, color: c.gold),
-              title: Text(p.name, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
-              subtitle: Text('${p.items.length} items', style: T.ui(12, color: c.fg3)),
+              title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
+              subtitle: Text('${p.items.length} ${p.items.length == 1 ? 'item' : 'items'}', style: T.ui(12, color: c.fg3)),
               trailing: Icon(Icons.add_rounded, color: c.gold),
               onTap: () {
+                Navigator.pop(ctx);
+                // The same passage twice by a second tap: it is there already.
+                if (p.items.any((x) => x.surah == item.surah && x.from == item.from && x.to == item.to)) {
+                  toast(context, '${info.nameEn} is in ${p.name} already');
+                  return;
+                }
                 p.items.add(item);
                 s.savePlaylist(p);
-                Navigator.pop(ctx);
                 toast(context, 'Added to ${p.name}');
               },
             ),
           ),
         ),
       GoldButton('New playlist with this', icon: Icons.playlist_add_rounded, expand: true, onTap: () {
-        final p = Playlist(id: DateTime.now().microsecondsSinceEpoch.toRadixString(36), name: info.nameEn, items: [item]);
+        final p = Playlist(id: s.newPlaylistId(), name: s.uniquePlaylistName(info.nameEn), items: [item]);
         s.savePlaylist(p);
         Navigator.pop(ctx);
         PlaylistEditor.open(context, p.id);
