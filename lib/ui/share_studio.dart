@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_file_dialog/flutter_file_dialog.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -19,6 +18,7 @@ import '../data/exporter.dart';
 import '../data/ffmpeg_runner.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../state/playback.dart';
 import '../state/settings.dart';
 import 'ayah_picker.dart';
 import 'sheets.dart';
@@ -29,18 +29,19 @@ const _storeLink = 'https://play.google.com/store/apps/details?id=com.nasihun.on
 
 enum ShareFormat { image, video, audio, text }
 
+/// In the order the swatches show.
 enum CardStyle {
-  surah('Surah colours', null, false),
   emerald('Emerald', [Color(0xFF0B5D47), Color(0xFF032A21)], false),
   night('Night', [Color(0xFF1B2A4A), Color(0xFF070B1A)], false),
   sand('Sand', [Color(0xFFF7EEDC), Color(0xFFE6D2AA)], true),
+  midnightGold('Midnight gold', [Color(0xFF3A2E14), Color(0xFF0E0B06)], false),
+  teal('Deep teal', [Color(0xFF0F5563), Color(0xFF05262E)], false),
+  plum('Plum', [Color(0xFF4A2346), Color(0xFF1A0C19)], false),
   goldSand('Gold sand', [Color(0xFFF6E6BF), Color(0xFFD9B06A)], true),
   dune('Desert dune', [Color(0xFFF1D7B0), Color(0xFFC98F5A)], true),
   roseSand('Rose sand', [Color(0xFFF8E7DD), Color(0xFFE3B49D)], true),
   ivory('Ivory', [Color(0xFFFFFCF4), Color(0xFFEDE3CC)], true),
-  midnightGold('Midnight gold', [Color(0xFF3A2E14), Color(0xFF0E0B06)], false),
-  teal('Deep teal', [Color(0xFF0F5563), Color(0xFF05262E)], false),
-  plum('Plum', [Color(0xFF4A2346), Color(0xFF1A0C19)], false);
+  surah('Surah colours', null, false);
 
   final String label;
   final List<Color>? colors;
@@ -144,7 +145,9 @@ class ShareCard extends StatelessWidget {
           width: width,
           height: height,
           child: Stack(children: [
-            Positioned.fill(child: Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: pattern.alpha)),
+            Positioned.fill(child: Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: 0)),
+            // The star lattice in the card's ink: dark on the light styles.
+            if (pattern.alpha > 0) Positioned.fill(child: CustomPaint(painter: _CardLattice(ink.withValues(alpha: pattern.alpha)))),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -176,7 +179,7 @@ class ShareCard extends StatelessWidget {
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   diamond(6),
                   SizedBox(width: wide ? 8 : 12),
-                  Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36 * math.max(f, 0.86), color: accent).copyWith(height: 1.25)),
+                  Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: accent).copyWith(height: 1.25)),
                   SizedBox(width: wide ? 8 : 12),
                   diamond(6),
                 ]),
@@ -201,6 +204,11 @@ class ShareCard extends StatelessWidget {
                                 ayahNumber: v.ayah,
                                 align: TextAlign.center,
                                 color: ink,
+                                // In a video, words light up in the ink; the
+                                // ones still to come are faint.
+                                currentColor: ink,
+                                upcomingColor: ink.withValues(alpha: 0.55),
+                                numberColor: accent,
                                 highlight: verses.length == 1 ? highlight : -2,
                                 active: verses.length == 1 && highlight != -2,
                               ),
@@ -254,6 +262,35 @@ class ShareCard extends StatelessWidget {
   }
 }
 
+/// The eight-pointed star lattice of [Art], drawn in [ink].
+class _CardLattice extends CustomPainter {
+  final Color ink;
+  const _CardLattice(this.ink);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..color = ink;
+    const step = 56.0, r = 12.0;
+    for (var y = 0.0; y < size.height + step; y += step) {
+      for (var x = 0.0; x < size.width + step; x += step) {
+        final o = Offset(x + 28, y + 28);
+        canvas.drawRect(Rect.fromCenter(center: o, width: r * 2, height: r * 2), p);
+        canvas
+          ..save()
+          ..translate(o.dx, o.dy)
+          ..rotate(math.pi / 4)
+          ..drawRect(Rect.fromCenter(center: Offset.zero, width: r * 2, height: r * 2), p)
+          ..restore();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardLattice old) => old.ink != ink;
+}
+
 enum _Tool { ayahs, background, size, audio }
 
 class ShareStudio extends StatefulWidget {
@@ -262,6 +299,29 @@ class ShareStudio extends StatefulWidget {
 
   static void open(BuildContext context, int surah, int ayah) =>
       Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShareStudio(surah: surah, ayah: ayah)));
+
+  /// Why "With meaning" cannot be heard with [r], or null: the recording
+  /// has a translation in it already, or no ayah timings to pair it by.
+  static String? meaningBlocked(Reciter r) {
+    if (r.alsoReads != null) return '${r.name} already has the ${r.alsoReads} meaning in the recording, so another voice cannot be added. Choose Arabic.';
+    if (!r.hasAyahSync) return '${r.name} is one file per surah, without ayah timings, so the meaning cannot follow each ayah. Choose Arabic or Meaning only.';
+    return null;
+  }
+
+  /// Why an audio or video share of [surah] cannot be made as chosen, or
+  /// null. [whole]: the whole surah is chosen.
+  static String? recitationProblem({required Reciter reciter, required Reciter? voice, required ListenMode hear, required SurahInfo surah, required bool whole}) {
+    if (hear != ListenMode.translation) {
+      if (!reciter.has(surah.number)) return '${reciter.name} did not record ${surah.nameEn}. Pick another reciter.';
+      final why = hear == ListenMode.arabicTranslation ? meaningBlocked(reciter) : null;
+      if (why != null) return why;
+      if (!reciter.hasAyahSync && !whole) {
+        return '${reciter.name} has no ayah timings, so only the whole surah can be shared. Choose Whole surah, or another reciter.';
+      }
+    }
+    if (hear != ListenMode.arabic && voice?.ayahEdition == null) return 'This translation has no audio. Tap Change to pick a voice.';
+    return null;
+  }
 
   @override
   State<ShareStudio> createState() => _ShareStudioState();
@@ -279,11 +339,14 @@ class _ShareStudioState extends State<ShareStudio> {
   ListenMode hear = ListenMode.arabic; // what the audio and video say
   // The reciter and translation of this share. They start from the app's
   // and change only here: picking another one does not change the app's
-  // settings or the player.
-  late String _reciterId = context.read<Settings>().reciterId;
-  late String _translationId = context.read<Settings>().translationId;
+  // settings or the player. A reciter who did not record this surah gives
+  // way to the voice who did.
+  late String _reciterId = _recorded(context.read<Settings>().reciter).id;
+  late String _translationId = context.read<Settings>().translationId; // the one in [tr]
+  String? _trLoading; // a translation loading to replace it
   Reciter get _reciter => reciterById(_reciterId);
-  String? _trId; // the translation [tr] was loaded for
+  Reciter? get _voice => voiceFor(_translationId);
+  Reciter _recorded(Reciter r) => Playback.standInFor(r, widget.surah) ?? r;
   List<VerseText> verses = const [];
   List<String>? tr;
   int? _cardAyah; // while rendering video cards: the one ayah shown
@@ -293,10 +356,21 @@ class _ShareStudioState extends State<ShareStudio> {
 
   static const _status = MethodChannel('oneverse/share');
 
+  /// WhatsApp Status takes text up to this length.
+  static const _statusTextMax = 700;
+
+  /// Files from earlier shares, cleared once before the first export.
+  late final Future<void> _cleared = kIsWeb ? Future.value() : ex.clearOld().catchError((Object e) => debugPrint('Share cleanup: $e'));
+
   @override
   void initState() {
     super.initState();
     _load();
+    unawaited(_cleared);
+    // A message from the screen before is not about this one.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    });
   }
 
   Future<void> _load() async {
@@ -304,7 +378,6 @@ class _ShareStudioState extends State<ShareStudio> {
     try {
       final v = await repo.words(widget.surah);
       List<String>? t;
-      _trId = _translationId;
       try {
         t = await repo.translation(_translationId, widget.surah);
       } catch (e) {
@@ -321,10 +394,45 @@ class _ShareStudioState extends State<ShareStudio> {
     }
   }
 
+  /// Shows translation [id]. The one shown stays until the new one has
+  /// loaded, and when it cannot load.
+  Future<void> _setTranslation(String id) async {
+    if (id == _translationId && tr != null) {
+      if (_trLoading != null) setState(() => _trLoading = null); // the load in flight is dropped
+      return;
+    }
+    final repo = context.read<QuranRepository>();
+    setState(() => _trLoading = id);
+    List<String>? t;
+    try {
+      t = await repo.translation(id, widget.surah);
+    } catch (e) {
+      debugPrint('Share translation: $e');
+    }
+    if (!mounted || _trLoading != id) return;
+    setState(() {
+      _trLoading = null;
+      if (t != null) {
+        _translationId = id;
+        tr = t;
+      }
+    });
+    if (t == null) toast(context, 'Could not load ${repo.translationById(id).englishName}. Check the connection and try again.');
+  }
+
+  /// For this share only. A reciter who did not record this surah gives way
+  /// to the voice who did.
+  void _setReciter(Reciter r) {
+    final use = _recorded(r);
+    setState(() => _reciterId = use.id);
+    if (use.id != r.id) toast(context, '${r.name} did not record ${info.nameEn}: ${use.name} recites it.');
+  }
+
   Exporter get ex => _ex ??= Exporter(context.read<QuranRepository>(), context.read<Downloads>(), run: kIsWeb ? null : runFfmpegKit);
 
   SurahInfo get info => context.read<QuranRepository>().surah(widget.surah);
   int get count => to - from + 1;
+  bool get _whole => from == 1 && to == info.ayahs;
   int get maxImage => 5;
 
   List<VerseText> get shown {
@@ -344,25 +452,26 @@ class _ShareStudioState extends State<ShareStudio> {
     if (kIsWeb && (format == ShareFormat.video || format == ShareFormat.audio)) return 'Audio and video sharing work in the Android and iOS app.';
     if (format == ShareFormat.image && count > maxImage) return 'An image holds up to $maxImage ayahs. Choose fewer, or share audio.';
     if (format == ShareFormat.video && count > Exporter.maxVideoAyahs) return 'A video holds up to ${Exporter.maxVideoAyahs} ayahs. Choose fewer, or share audio.';
-    if (hear != ListenMode.arabic && (format == ShareFormat.audio || format == ShareFormat.video) && voiceFor(_translationId)?.ayahEdition == null) {
-      return 'Your translation has no audio. Pick an Urdu, English or other voiced translation to hear it.';
+    if (format == ShareFormat.audio || format == ShareFormat.video) {
+      return ShareStudio.recitationProblem(reciter: _reciter, voice: _voice, hear: hear, surah: info, whole: _whole);
     }
     return null;
   }
 
   ExportRequest _request() {
-    final voice = hear != ListenMode.arabic ? voiceFor(_translationId) : null;
+    final voice = hear != ListenMode.arabic ? _voice : null;
     return ExportRequest(surah: widget.surah, from: from, to: to, reciter: _reciter, voice: voice, arabic: hear != ListenMode.translation);
   }
 
-  Future<String> _capture(String name) async {
+  /// Draws the card into [name].png: in [into] (video frames), else with
+  /// the finished files.
+  Future<String> _capture(String name, {Directory? into}) async {
     await WidgetsBinding.instance.endOfFrame;
     final boundary = _card.currentContext?.findRenderObject();
     if (boundary is! RenderRepaintBoundary) throw const ExportException('The card is not ready yet. Try again in a moment.');
     final image = await boundary.toImage(pixelRatio: 3);
     final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-    final dir = Directory('${(await getTemporaryDirectory()).path}/oneverse_share/out');
-    await dir.create(recursive: true);
+    final dir = into ?? await ex.outDir();
     final f = File('${dir.path}/$name.png');
     await f.writeAsBytes(bytes);
     return f.path;
@@ -374,43 +483,58 @@ class _ShareStudioState extends State<ShareStudio> {
     switch (format) {
       case ShareFormat.image:
         setState(() => _busy = 'Drawing the image');
+        await _cleared;
         return _capture(Exporter.safeName('$_title - One Verse'));
       case ShareFormat.audio:
         setState(() => _busy = 'Preparing the audio');
+        await _cleared;
         return (await ex.audio(_request())).path;
       case ShareFormat.video:
         setState(() => _busy = 'Making video');
+        await _cleared;
+        // Without ayah timings the recitation is one piece: one card shows
+        // all of it.
+        final one = !_reciter.hasAyahSync && hear != ListenMode.translation;
+        final frames = await ex.newWorkDir('frames');
         final drawn = <String, String>{};
-        final f = await ex.video(
-          _request(),
-          (a) async {
+        try {
+          final f = await ex.video(
+            _request(),
+            (a) async {
+              setState(() {
+                _cardAyah = one ? null : a;
+                _cardWord = -2;
+              });
+              return _capture('card_$a', into: frames);
+            },
+            oneCard: one,
+            // Each word lights up as it is recited, where the reciter has word
+            // timings. A word held over several timings is drawn once.
+            wordCardFor: (a, t, ms) async {
+              final w = ms == -2 ? -2 : wordAt(t, ms, verses[a - 1].of(_cardScript).length);
+              final key = '${a}_$w';
+              final done = drawn[key];
+              if (done != null) return done;
+              setState(() {
+                _cardAyah = a;
+                _cardWord = w;
+              });
+              return drawn[key] = await _capture('card_$key', into: frames);
+            },
+            onNote: (note) {
+              if (mounted) toast(context, note);
+            },
+          );
+          if (mounted) {
             setState(() {
-              _cardAyah = a;
+              _cardAyah = null;
               _cardWord = -2;
             });
-            return _capture('card_$a');
-          },
-          // Each word lights up as it is recited, where the reciter has word
-          // timings. A word held over several timings is drawn once.
-          wordCardFor: (a, t, ms) async {
-            final w = ms == -2 ? -2 : wordAt(t, ms, verses[a - 1].of(_cardScript).length);
-            final key = '${a}_$w';
-            final done = drawn[key];
-            if (done != null) return done;
-            setState(() {
-              _cardAyah = a;
-              _cardWord = w;
-            });
-            return drawn[key] = await _capture('card_$key');
-          },
-        );
-        if (mounted) {
-          setState(() {
-            _cardAyah = null;
-            _cardWord = -2;
-          });
+          }
+          return f.path;
+        } finally {
+          unawaited(frames.delete(recursive: true).then((_) {}, onError: (Object e) => debugPrint('Share frames: $e')));
         }
-        return f.path;
       case ShareFormat.text:
         await SharePlus.instance.share(ShareParams(text: _text()));
         return null;
@@ -442,7 +566,11 @@ class _ShareStudioState extends State<ShareStudio> {
     final caption = '${info.nameEn} ${from == to ? '${widget.surah}:$from' : '${widget.surah}:$from-$to'} · shared from One Verse\n$_storeLink';
     try {
       if (format == ShareFormat.text && dest != 'save') {
-        if (dest == 'status' && await _whatsApp(null, _text())) return;
+        if (dest == 'status') {
+          final opened = await _whatsApp(null, _text());
+          if (opened == true) return;
+          if (opened == false && mounted) toast(context, 'WhatsApp is not installed: choose where to share');
+        }
         await SharePlus.instance.share(ShareParams(text: _text()));
         return;
       }
@@ -451,10 +579,11 @@ class _ShareStudioState extends State<ShareStudio> {
       if (dest == 'save') {
         final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(sourceFilePath: path));
         if (saved != null && mounted) toast(context, 'Saved');
-      } else if (dest == 'status' && await _whatsApp(path, caption)) {
-        // WhatsApp opened: Status is the first choice there.
       } else {
-        if (dest == 'status' && mounted) toast(context, 'WhatsApp is not on this phone: choose where to share');
+        // WhatsApp opened: Status is the first choice there.
+        final opened = dest == 'status' ? await _whatsApp(path, caption) : null;
+        if (opened == true) return;
+        if (opened == false && mounted) toast(context, 'WhatsApp is not installed: choose where to share');
         await SharePlus.instance.share(ShareParams(files: [XFile(path)], text: caption));
       }
     } on ExportException catch (e) {
@@ -472,18 +601,30 @@ class _ShareStudioState extends State<ShareStudio> {
     }
   }
 
-  /// Opens WhatsApp's share screen with the file (or text). False when
-  /// WhatsApp is not installed.
-  Future<bool> _whatsApp(String? path, String text) async {
-    if (kIsWeb || !Platform.isAndroid) return false;
+  /// Opens WhatsApp's share screen with the file (or text): true when it
+  /// opened, false when WhatsApp is not installed, null when it could not
+  /// be asked.
+  Future<bool?> _whatsApp(String? path, String text) async {
+    if (kIsWeb || !Platform.isAndroid) return null;
     try {
-      return await _status.invokeMethod<bool>('whatsapp', {'path': path, 'text': text, 'mime': _mime(path)}) ?? false;
+      return await _status.invokeMethod<bool>('whatsapp', {'path': path, 'text': text, 'mime': _mime(path)});
     } on PlatformException catch (e) {
       debugPrint('WhatsApp share: $e');
-      return false;
+      return null;
     } on MissingPluginException {
-      return false;
+      return null;
     }
+  }
+
+  /// WhatsApp Status: on Android (the share channel is there), for images,
+  /// videos and short texts.
+  bool get _statusOn {
+    if (kIsWeb || !Platform.isAndroid) return false;
+    return switch (format) {
+      ShareFormat.audio => false,
+      ShareFormat.text => verses.isEmpty || _text().length <= _statusTextMax,
+      _ => true,
+    };
   }
 
   static String _mime(String? path) {
@@ -526,19 +667,7 @@ class _ShareStudioState extends State<ShareStudio> {
     final s = context.watch<Settings>();
     final repo = context.read<QuranRepository>();
     final edition = repo.translationById(_translationId);
-    if (_trId != null && _trId != _translationId) {
-      final want = _trId = _translationId;
-      () async {
-        List<String>? t;
-        try {
-          t = await repo.translation(want, widget.surah);
-        } catch (e) {
-          debugPrint('Share translation: $e');
-        }
-        if (mounted && _trId == want) setState(() => tr = t);
-      }();
-    }
-    final voice = voiceFor(_translationId);
+    final voice = _voice;
     final shownVerses = shown;
     final card = shownVerses.isEmpty
         ? const SizedBox()
@@ -575,8 +704,10 @@ class _ShareStudioState extends State<ShareStudio> {
                 _Pill('Save', icon: Icons.download_rounded, onTap: _busy == null ? () => _go('save') : null),
                 const SizedBox(width: 8),
               ],
-              _Pill('Status', icon: Icons.motion_photos_on_outlined, color: c.emerald, onTap: _busy == null ? () => _go('status') : null),
-              const SizedBox(width: 8),
+              if (_statusOn) ...[
+                _Pill('Status', icon: Icons.motion_photos_on_outlined, color: c.emerald, onTap: _busy == null ? () => _go('status') : null),
+                const SizedBox(width: 8),
+              ],
               _SharePill(progress: ex.progress, busy: _busy != null, onTap: () => _go('share')),
             ]),
           ),
@@ -638,26 +769,31 @@ class _ShareStudioState extends State<ShareStudio> {
               ),
             ),
           ),
-          // The chosen tool's options.
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-              border: Border(top: BorderSide(color: c.line)),
-            ),
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 180),
-              alignment: Alignment.topCenter,
-              child: KeyedSubtree(
-                key: ValueKey(tool),
-                child: switch (tool) {
-                  _Tool.ayahs => _ayahsTool(c, edition),
-                  _Tool.background => _backgroundTool(c),
-                  _Tool.size => _sizeTool(c),
-                  _Tool.audio => _audioTool(c, voice),
-                },
+          // The chosen tool's options, at one height so the card does not
+          // jump. Nothing changes while an export runs.
+          AbsorbPointer(
+            absorbing: _busy != null,
+            child: Container(
+              width: double.infinity,
+              height: 222,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+                border: Border(top: BorderSide(color: c.line)),
+              ),
+              child: AnimatedOpacity(
+                opacity: _busy != null ? 0.5 : 1,
+                duration: const Duration(milliseconds: 150),
+                child: SingleChildScrollView(
+                  key: ValueKey(tool),
+                  child: switch (tool) {
+                    _Tool.ayahs => _ayahsTool(c, edition),
+                    _Tool.background => _backgroundTool(c),
+                    _Tool.size => _sizeTool(c),
+                    _Tool.audio => _audioTool(c, voice),
+                  },
+                ),
               ),
             ),
           ),
@@ -735,9 +871,11 @@ class _ShareStudioState extends State<ShareStudio> {
           value: showTr && tr != null,
           onChanged: tr == null ? null : (v) => setState(() => showTr = v),
           title: Text(format == ShareFormat.text ? 'Add the translation' : 'Show the translation', style: T.ui(14, w: FontWeight.w600, color: c.fg)),
-          subtitle: Text(edition.englishName, style: T.ui(12, color: c.fg3)),
+          subtitle: Text(
+              _trLoading != null ? 'Loading ${context.read<QuranRepository>().translationById(_trLoading!).englishName}…' : edition.englishName,
+              style: T.ui(12, color: c.fg3)),
           secondary: TextButton(
-            onPressed: () => showTranslationSheet(context, selected: _translationId, onPick: (t) => setState(() => _translationId = t.id)),
+            onPressed: () => showTranslationSheet(context, selected: _translationId, onPick: (t) => _setTranslation(t.id)),
             child: Text('Change', style: T.ui(12.5, w: FontWeight.w700, color: c.gold)),
           ),
         ),
@@ -749,7 +887,7 @@ class _ShareStudioState extends State<ShareStudio> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'Colour · ${CardStyle.values.length} styles, or swipe the card'),
       SizedBox(
-        height: 64,
+        height: 52,
         child: ListView(scrollDirection: Axis.horizontal, children: [
           for (final st in CardStyle.values)
             Padding(
@@ -762,9 +900,9 @@ class _ShareStudioState extends State<ShareStudio> {
                 child: GestureDetector(
                   onTap: () => setState(() => style = st),
                   child: Container(
-                    width: 64,
+                    width: 42,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: st == style ? c.gold : c.line2, width: st == style ? 2.5 : 1),
                       gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: st.colors ?? artFor(widget.surah)),
                     ),
@@ -804,7 +942,7 @@ class _ShareStudioState extends State<ShareStudio> {
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => setState(() => size = z),
                   child: SizedBox(
-                    height: 76,
+                    height: 92,
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Container(
                         width: 26 * math.min(1.0, ShareCard.width / z.height * 0.9).clamp(0.5, 1.4),
@@ -827,49 +965,46 @@ class _ShareStudioState extends State<ShareStudio> {
 
   Widget _audioTool(OvColors c, Reciter? voice) {
     final dl = context.watch<Downloads>();
-    final offline = _reciter.ayahEdition != null
-        ? List.generate(count, (i) => dl.ayahFile(_reciter.ayahEdition!, widget.surah, from + i)).every((f) => f != null)
-        : dl.chapterFile(_reciter.id, widget.surah) != null;
+    final r = _reciter;
+    bool saved(String ed) => List.generate(count, (i) => dl.ayahFile(ed, widget.surah, from + i)).every((f) => f != null);
+    // Offline only when every voice heard is on the phone, the meaning's too.
+    final arabicSaved = hear == ListenMode.translation || (r.ayahEdition != null ? saved(r.ayahEdition!) : dl.chapterFile(r.id, widget.surah) != null);
+    final voiceSaved = hear == ListenMode.arabic || (voice?.ayahEdition != null && saved(voice!.ayahEdition!));
+    final offline = arabicSaved && voiceSaved;
+    final meaningOff = ShareStudio.meaningBlocked(r);
+    void pickReciter() => showReciterSheet(context, surah: widget.surah, selected: _reciterId, onPick: _setReciter);
+    // The text follows the voice, as in the player: it reads that translation.
+    void pickVoice() => showReciterSheet(context, voices: true, surah: widget.surah, selected: voice?.id, onPick: (v) => _setTranslation(v.textEdition!));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'You hear'),
       _Tabs(
         options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'With meaning'), (ListenMode.translation, 'Meaning only')],
         value: hear,
-        onChanged: (v) => setState(() => hear = v),
+        off: {if (meaningOff != null) ListenMode.arabicTranslation},
+        onChanged: (v) {
+          if (v == ListenMode.arabicTranslation && meaningOff != null) return toast(context, meaningOff);
+          setState(() => hear = v);
+        },
         small: true,
       ),
-      const SizedBox(height: 10),
-      InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => showReciterSheet(context, surah: widget.surah, selected: _reciterId, onPick: (r) => setState(() => _reciterId = r.id)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(children: [
-            ReciterAvatar(_reciter, size: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(hear == ListenMode.translation ? (voice?.name ?? 'No voice') : _reciter.name, style: T.ui(15, w: FontWeight.w800, color: c.fg)),
-                Text(
-                    hear == ListenMode.arabic
-                        ? '${_reciter.syncLabel} · for this share only'
-                        : voice != null
-                            ? 'Meaning read by ${voice.name} · for this share only'
-                            : 'This translation has no audio',
-                    style: T.ui(12, color: c.fg3)),
-              ]),
-            ),
-            Text('Change', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
-          ]),
+      const SizedBox(height: 8),
+      if (hear != ListenMode.translation)
+        _voiceRow(c, r, r.name, hear == ListenMode.arabic ? '${r.syncLabel} · for this share only' : 'Recites · for this share only', pickReciter),
+      if (hear != ListenMode.arabic)
+        _voiceRow(
+          c,
+          voice,
+          voice?.name ?? 'No voice',
+          voice != null ? 'Reads the meaning in ${(voice.language ?? '').split(' · ').first} · for this share only' : 'This translation has no audio',
+          pickVoice,
         ),
-      ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 4),
       Row(children: [
         Icon(offline ? Icons.check_rounded : Icons.cloud_download_outlined, size: 16, color: offline ? c.emerald : c.fg3),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
-            offline ? 'Audio is on this phone, so the ${format == ShareFormat.video ? 'video' : 'file'} is made offline' : 'The recitation is downloaded once to make this',
+            offline ? 'Audio is on this phone, so the ${format == ShareFormat.video ? 'video' : 'file'} is made offline' : 'The audio is downloaded once to make this',
             style: T.ui(12.5, w: FontWeight.w600, color: offline ? c.emerald : c.fg3),
           ),
         ),
@@ -877,6 +1012,26 @@ class _ShareStudioState extends State<ShareStudio> {
       if (problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(problem!, style: T.ui(12.5, color: c.gold))),
     ]);
   }
+
+  /// Who is heard, and Change to pick another.
+  Widget _voiceRow(OvColors c, Reciter? who, String title, String subtitle, VoidCallback onTap) => InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            if (who != null) ReciterAvatar(who, size: 36) else SizedBox(width: 36, height: 36, child: Icon(Icons.volume_off_rounded, color: c.fg3)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14.5, w: FontWeight.w800, color: c.fg)),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg3)),
+              ]),
+            ),
+            Text('Change', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
+          ]),
+        ),
+      );
 }
 
 class _Pill extends StatelessWidget {
@@ -923,10 +1078,12 @@ class _SharePill extends StatelessWidget {
     return ValueListenableBuilder<double?>(
       valueListenable: progress,
       builder: (_, v, _) {
-        final p = busy ? (v ?? 0.05) : 1.0;
+        // An image has no progress to show: the pill stays full, with a spinner.
+        final known = busy && v != null;
+        final p = known ? v : 1.0;
         return Semantics(
           button: true,
-          label: busy ? 'Preparing, ${(p * 100).round()} percent' : 'Share',
+          label: busy ? (known ? 'Preparing, ${(p * 100).round()} percent' : 'Preparing') : 'Share',
           excludeSemantics: true,
           child: Material(
             shape: const StadiumBorder(),
@@ -945,9 +1102,12 @@ class _SharePill extends StatelessWidget {
                   child: SizedBox(
                     height: 40,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.ios_share_rounded, size: 19, color: c.goldInk),
+                      if (busy && !known)
+                        SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2.2, color: c.goldInk))
+                      else
+                        Icon(Icons.ios_share_rounded, size: 19, color: c.goldInk),
                       const SizedBox(width: 6),
-                      Text(busy ? '${(p * 100).round()}%' : 'Share', style: T.ui(14, w: FontWeight.w800, color: c.goldInk)),
+                      Text(known ? '${(p * 100).round()}%' : 'Share', style: T.ui(14, w: FontWeight.w800, color: c.goldInk)),
                     ]),
                   ),
                 ),
@@ -966,7 +1126,10 @@ class _Tabs<V> extends StatelessWidget {
   final V value;
   final ValueChanged<V> onChanged;
   final bool small;
-  const _Tabs({super.key, required this.options, required this.value, required this.onChanged, this.small = false});
+
+  /// Options shown faint: a tap still comes through, to say why.
+  final Set<V> off;
+  const _Tabs({super.key, required this.options, required this.value, required this.onChanged, this.small = false, this.off = const {}});
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
@@ -988,13 +1151,16 @@ class _Tabs<V> extends StatelessWidget {
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  height: small ? 38 : 40,
+                  height: 34,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: v == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(20)),
-                  child: Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: T.ui(small ? 13 : 14.5, w: FontWeight.w800, color: v == value ? c.bg : c.fg2)),
+                  decoration: BoxDecoration(color: v == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(17)),
+                  child: Opacity(
+                    opacity: off.contains(v) ? 0.4 : 1,
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.ui(small ? 13 : 13.5, w: FontWeight.w800, color: v == value ? c.bg : c.fg2)),
+                  ),
                 ),
               ),
             ),

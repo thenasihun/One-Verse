@@ -1,7 +1,12 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/core/theme.dart';
 import 'package:oneverse/data/catalog.dart';
+import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/exporter.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/network.dart';
@@ -15,6 +20,7 @@ import 'package:oneverse/state/reminders.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:oneverse/ui/screens/surahs_screen.dart';
+import 'package:oneverse/ui/share_studio.dart';
 import 'package:oneverse/ui/widgets/quran_text.dart';
 
 void main() {
@@ -433,6 +439,102 @@ void main() {
       expect(Playback.standInFor(r, 36)?.id, 'ar.abdurrahmaansudais');
       expect(Playback.standInFor(r, 67), isNull, reason: 'Al-Mulk is recorded with Urdu');
       expect(Playback.standInFor(reciterById('ar.alafasy'), 2), isNull);
+    });
+  });
+
+  group('share studio', () {
+    const fatiha = SurahInfo(1, 'الفاتحة', 'Al-Faatiha', 'The Opening', 7, true);
+    final alafasy = reciterById('ar.alafasy');
+    final urdu = reciterById('ur.khan');
+
+    test('file names say what is in them', () {
+      String name(Reciter? voice, {bool arabic = true}) =>
+          Exporter.fileName(fatiha, ExportRequest(surah: 1, from: 1, to: 7, reciter: alafasy, voice: voice, arabic: arabic));
+      expect(name(null), 'Surah Al-Faatiha - Mishary Alafasy');
+      expect(name(urdu), 'Surah Al-Faatiha - Mishary Alafasy (with translation)');
+      expect(name(urdu, arabic: false), 'Surah Al-Faatiha - Shamshad Ali Khan (translation only)');
+      expect({name(null), name(urdu), name(urdu, arabic: false)}.length, 3);
+    });
+
+    test('a recording without ayah timings: whole surah only, no meaning after each ayah', () {
+      final turki = reciterById('ov.badrturki');
+      String? p(ListenMode hear, {bool whole = true, Reciter? r}) =>
+          ShareStudio.recitationProblem(reciter: r ?? turki, voice: urdu, hear: hear, surah: fatiha, whole: whole);
+      expect(p(ListenMode.arabic), isNull);
+      expect(p(ListenMode.arabic, whole: false), contains('only the whole surah'));
+      expect(p(ListenMode.arabicTranslation), contains('without ayah timings'));
+      expect(p(ListenMode.translation, whole: false), isNull, reason: 'the reciter is not heard');
+      expect(p(ListenMode.arabicTranslation, whole: false, r: alafasy), isNull);
+      expect(ShareStudio.meaningBlocked(alafasy), isNull);
+    });
+
+    test('a recording with Urdu in it takes no second voice; a surah not recorded is named', () {
+      final both = reciterById('ov.sudaisshuraimurdu');
+      expect(ShareStudio.meaningBlocked(both), contains('already has the Urdu'));
+      expect(ShareStudio.recitationProblem(reciter: both, voice: urdu, hear: ListenMode.arabicTranslation, surah: fatiha, whole: true), contains('Urdu'));
+      const one = Reciter(id: 'x', name: 'Some Reciter', initials: 'SR', ayahEdition: 'x', surahs: {2});
+      expect(ShareStudio.recitationProblem(reciter: one, voice: null, hear: ListenMode.arabic, surah: fatiha, whole: true), contains('did not record Al-Faatiha'));
+      expect(ShareStudio.recitationProblem(reciter: alafasy, voice: null, hear: ListenMode.translation, surah: fatiha, whole: true), contains('no audio'));
+    });
+
+    test('old shares and downloads are cleared, recent ones kept', () async {
+      final root = await Directory.systemTemp.createTemp('ov_share');
+      addTearDown(() => root.delete(recursive: true));
+      final repo = QuranRepository(store: MemoryCacheStore());
+      final ex = Exporter(repo, Downloads(repo), workDir: () async => root);
+      final old = DateTime.now().subtract(const Duration(days: 2));
+      final hours = DateTime.now().subtract(const Duration(hours: 2));
+      File f(String path, DateTime at) => File('${root.path}/$path')
+        ..createSync(recursive: true)
+        ..setLastModifiedSync(at);
+      final oldOut = f('out/a.mp4', hours), newOut = f('out/b.mp4', DateTime.now());
+      final oldCache = f('cache/a.mp3', old), dayCache = f('cache/b.mp3', hours);
+      f('work_1/all.wav', hours);
+      f('frames_1/card_1.png', hours);
+      await ex.clearOld();
+      expect(oldOut.existsSync(), isFalse);
+      expect(newOut.existsSync(), isTrue);
+      expect(oldCache.existsSync(), isFalse);
+      expect(dayCache.existsSync(), isTrue, reason: 'downloads are kept a day');
+      expect(Directory('${root.path}/work_1').existsSync(), isTrue, reason: 'a folder just made may be in use');
+      // Work folders left behind go once they are old.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await ex.clearOld(outAge: const Duration(milliseconds: 10));
+      expect(Directory('${root.path}/work_1').existsSync(), isFalse);
+      expect(Directory('${root.path}/frames_1').existsSync(), isFalse);
+      expect(dayCache.existsSync(), isTrue);
+    });
+
+    testWidgets('video words: colours can be set, gold stays the default', (t) async {
+      final theme = AppTheme.build(Brightness.dark);
+      final c = theme.extension<OvColors>()!;
+      List<Color?> colours() {
+        // Text.rich wraps the ayah's span in the default style's.
+        var span = t.widget<RichText>(find.byType(RichText)).text as TextSpan;
+        while (span.children!.length == 1) {
+          span = span.children!.single as TextSpan;
+        }
+        return [for (final s in span.children!.cast<TextSpan>()) if (s.text != ' ') s.style?.color];
+      }
+
+      Future<void> show({Color? current, Color? upcoming, Color? number}) => t.pumpWidget(MaterialApp(
+            theme: theme,
+            home: QuranText(
+                words: const ['a', 'b', 'c'],
+                script: QuranScript.hafs,
+                fontSize: 20,
+                ayahNumber: 1,
+                highlight: 1,
+                active: true,
+                currentColor: current,
+                upcomingColor: upcoming,
+                numberColor: number),
+          ));
+      await show();
+      expect(colours(), [null, c.gold, c.fg.withValues(alpha: 0.38), c.gold]);
+      const ink = Color(0xFF2A2116), accent = Color(0xFF8A5A12);
+      await show(current: ink, upcoming: ink.withValues(alpha: 0.55), number: accent);
+      expect(colours(), [null, ink, ink.withValues(alpha: 0.55), accent]);
     });
   });
 }
