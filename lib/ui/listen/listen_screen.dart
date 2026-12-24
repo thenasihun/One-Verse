@@ -8,6 +8,7 @@ import '../../state/settings.dart';
 import '../sheets.dart';
 import '../widgets/common.dart';
 import 'ayah_list_view.dart';
+import 'dock.dart';
 import 'focus_view.dart';
 import 'player_view.dart';
 import 'view_switch.dart';
@@ -34,6 +35,54 @@ class _ListenScreenState extends State<ListenScreen> {
   late int listSurah = widget.surah ?? context.read<Playback>().surah;
   late int? _scrollTo = widget.scrollToAyah;
   double _pull = 0;
+
+  // Toasts float above the controls of the listen screen on top.
+  static final _open = <_ListenScreenState>[];
+
+  static double _clearance() {
+    for (final s in _open.reversed) {
+      final l = s._lift();
+      if (l != null) return l;
+    }
+    return 0;
+  }
+
+  /// How far above the safe area the bottom controls reach; null when this
+  /// screen is covered by another page.
+  double? _lift() {
+    if (!mounted || !TickerMode.getValuesNotifier(context).value.enabled) return null;
+    double? top;
+    void visit(Element e) {
+      if (e.widget is CompactPlayer || e.widget is PlayerDock) {
+        final box = e.renderObject;
+        if (box is RenderBox && box.attached && box.hasSize) {
+          final y = box.localToGlobal(Offset.zero).dy;
+          top = top == null ? y : (y < top! ? y : top);
+        }
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    if (top == null) return null;
+    final base = MediaQuery.sizeOf(context).height - MediaQuery.viewPaddingOf(context).bottom;
+    return (base - top! + 8).clamp(0.0, base / 2);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _open.add(this);
+    toastClearance = _clearance;
+  }
+
+  @override
+  void dispose() {
+    _open.remove(this);
+    if (_open.isEmpty && toastClearance == _clearance) toastClearance = null;
+    super.dispose();
+  }
 
   void _switch(ListenView v) {
     final pb = context.read<Playback>();
@@ -127,6 +176,9 @@ class _SavedButton extends StatelessWidget {
     final c = context.ov;
     final s = context.watch<Settings>();
     final dl = context.watch<Downloads>();
+    // Nothing to save: the chosen reciter did not record it, and no voice
+    // of the recording stands in.
+    if (!s.reciter.has(surah) && Playback.standInFor(s.reciter, surah) == null) return const SizedBox(width: 44);
     final saved = dl.recordFor(surah, s.reciterId) != null;
     final job = dl.jobFor(surah, s.reciterId);
     return Tooltip(

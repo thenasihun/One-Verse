@@ -189,6 +189,23 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   /// whose surahs are single files without ayah timings, in Arabic mode.
   bool get ayahWise => ayahWiseWith(reciter);
   bool ayahWiseWith(Reciter r) => settings.listenMode == ListenMode.translation || r.hasAyahSync;
+
+  /// Without ayah timings, where the recording is in the surah is estimated
+  /// from the length of each ayah: close, not exact.
+  bool get estimated => !ayahWise && singleFile && (timing?.ayahs.isNotEmpty ?? false);
+
+  /// Jumps to about where ayah [a] starts in a recording without timings.
+  Future<void> seekToAboutAyah(int a) async {
+    if (!estimated || a < 1 || a > info.ayahs) return;
+    _userNav = true;
+    _expect(_fromMs(a));
+    await player.seek(Duration(milliseconds: _fromMs(a)));
+    _setAyah(a, Phase.arabic);
+    _userNav = false;
+    word.value = -1;
+    if (!player.playing) unawaited(player.play().catchError((Object e) => debugPrint('Play: $e')));
+    saveSession();
+  }
   static String noAyahReason(Reciter r) =>
       '${r.name} is recorded as one file per surah, without ayah timings, so a chosen ayah cannot be played. '
       'Pick a reciter marked Ayah sync or Word sync for that.';

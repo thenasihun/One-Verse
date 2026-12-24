@@ -145,7 +145,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
                     Text(
                         !r.has(s.number)
                             ? stand != null
-                                ? 'Not in ${r.name}${r.alsoReads != null ? ' with ${r.alsoReads}' : ''} · ${stand.name} recites it'
+                                ? '${shortReciterName(stand.name)} ${r.alsoReads != null ? 'only · no ${r.alsoReads}' : 'recites it'} · ${s.ayahs} ayahs'
                                 : 'Not recorded by ${r.name}'
                             : '${s.meaning} · ${s.type} · ${s.ayahs} ayahs',
                         maxLines: 1,
@@ -207,6 +207,13 @@ class _EqState extends State<_Eq> with SingleTickerProviderStateMixin {
       ]),
     );
   }
+}
+
+/// A reciter's name in one word, to fit a list line: "Abdur-Rahman
+/// As-Sudais" is "Sudais".
+String shortReciterName(String name) {
+  final last = name.trim().split(' ').last;
+  return last.replaceFirst(RegExp(r'^(A[lnrstdz]h?)-'), '');
 }
 
 /// Spelling-tolerant form of a surah name for search, so the usual English,

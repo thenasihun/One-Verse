@@ -195,7 +195,10 @@ class OptionRow extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final Widget? trailing;
-  const OptionRow({super.key, this.icon, required this.title, this.subtitle, this.selected = false, required this.onTap, this.trailing});
+
+  /// Off: dimmed and not tappable; the subtitle says why.
+  final bool enabled;
+  const OptionRow({super.key, this.icon, required this.title, this.subtitle, this.selected = false, required this.onTap, this.trailing, this.enabled = true});
 
   @override
   Widget build(BuildContext context) {
@@ -207,23 +210,23 @@ class OptionRow extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: selected ? c.gold : Colors.transparent, width: 1.5)),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
+          onTap: enabled ? onTap : null,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               child: Row(children: [
-                if (icon != null) ...[Icon(icon, color: selected ? c.gold : c.fg2), const SizedBox(width: 14)],
+                if (icon != null) ...[Icon(icon, color: selected ? c.gold : enabled ? c.fg2 : c.fg3), const SizedBox(width: 14)],
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(title, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
+                    Text(title, style: T.ui(15, w: FontWeight.w700, color: enabled ? c.fg : c.fg3)),
                     if (subtitle != null) Text(subtitle!, style: T.ui(12.5, color: c.fg2, height: 1.35)),
                   ]),
                 ),
                 trailing ??
                     (selected
                         ? Icon(Icons.check_circle_rounded, color: c.gold)
-                        : Icon(Icons.radio_button_unchecked_rounded, color: c.fg3)),
+                        : Icon(enabled ? Icons.radio_button_unchecked_rounded : Icons.block_rounded, color: c.fg3)),
               ]),
             ),
           ),
@@ -328,6 +331,54 @@ void showSpeedSheet(BuildContext context) {
   });
 }
 
+/// The listen mode as heard: without ayah timings Arabic + meaning plays as
+/// Arabic.
+ListenMode shownMode(Settings s) =>
+    s.listenMode == ListenMode.arabicTranslation && !s.reciter.hasAyahSync ? ListenMode.arabic : s.listenMode;
+
+/// Why Arabic + meaning is off for [r], in short.
+String pairingOff(Reciter r) => r.alsoReads != null ? 'the ${r.alsoReads} is already in the recording' : '${r.name} has no ayah timings';
+
+/// Like [Segmented], with options that can be off.
+class _ModeSegments extends StatelessWidget {
+  final List<(ListenMode, String)> options;
+  final ListenMode value;
+  final Set<ListenMode> off;
+  final ValueChanged<ListenMode> onChanged;
+  const _ModeSegments({required this.options, required this.value, required this.off, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.line)),
+      child: Row(children: [
+        for (final o in options)
+          Expanded(
+            child: Semantics(
+              button: true,
+              selected: o.$1 == value,
+              enabled: !off.contains(o.$1),
+              child: GestureDetector(
+                onTap: off.contains(o.$1) ? null : () => onChanged(o.$1),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: o.$1 == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(10)),
+                  child: Text(o.$2,
+                      textAlign: TextAlign.center,
+                      style: T.ui(12.5, w: FontWeight.w700, color: o.$1 == value ? c.bg : off.contains(o.$1) ? c.fg3.withValues(alpha: 0.55) : c.fg2, height: 1.1)),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
 void showListenSheet(BuildContext context) {
   final pb = context.read<Playback>();
   showOvSheet(context, title: 'What you hear', builder: (ctx) {
@@ -340,22 +391,23 @@ void showListenSheet(BuildContext context) {
       Navigator.pop(ctx);
     }
 
+    final r = s.reciter;
+    final mode = shownMode(s);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       OptionRow(
         icon: Icons.record_voice_over_rounded,
         title: 'Arabic',
-        subtitle: 'Only the recitation by ${s.reciter.name}',
-        selected: s.listenMode == ListenMode.arabic,
+        subtitle: r.alsoReads != null ? 'Arabic + ${r.alsoReads}, in the recording by ${r.name}' : 'Only the recitation by ${r.name}',
+        selected: mode == ListenMode.arabic,
         onTap: () => pick(ListenMode.arabic),
       ),
       OptionRow(
         icon: Icons.translate_rounded,
         title: 'Arabic + translation',
-        subtitle: s.reciter.hasAyahSync
-            ? 'After each ayah, hear its meaning in ${voice.language ?? 'your language'} (${voice.name})'
-            : 'Not with ${s.reciter.name}: it needs ayah timings. Choose a reciter marked Ayah sync or Word sync.',
-        selected: s.listenMode == ListenMode.arabicTranslation,
-        onTap: () => s.reciter.hasAyahSync ? pick(ListenMode.arabicTranslation) : toast(ctx, Playback.noAyahReason(s.reciter)),
+        subtitle: r.hasAyahSync ? 'After each ayah, hear its meaning in ${voice.language ?? 'your language'} (${voice.name})' : 'Off: ${pairingOff(r)}',
+        selected: mode == ListenMode.arabicTranslation,
+        enabled: r.hasAyahSync,
+        onTap: () => pick(ListenMode.arabicTranslation),
       ),
       OptionRow(
         icon: Icons.headphones_rounded,
@@ -387,8 +439,9 @@ void showTranslationQuickSheet(BuildContext context) {
     final repo = ctx.read<QuranRepository>();
     final on = s.show != ShowMode.arabic;
     final voice = s.translationVoice;
+    final r = s.reciter;
+    final mode = shownMode(s);
     void hear(ListenMode m) {
-      if (m == ListenMode.arabicTranslation && !s.reciter.hasAyahSync) return toast(ctx, Playback.noAyahReason(s.reciter));
       s.update((x) => x.listenMode = m);
       pb.reload();
     }
@@ -396,11 +449,21 @@ void showTranslationQuickSheet(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('YOU HEAR', style: T.label(c.fg3)),
       const SizedBox(height: 10),
-      Segmented<ListenMode>(
-        options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'Arabic +\nmeaning'), (ListenMode.translation, 'Meaning\nonly')],
-        value: s.listenMode,
+      _ModeSegments(
+        options: [
+          (ListenMode.arabic, r.alsoReads != null ? 'Arabic +\n${r.alsoReads}' : 'Arabic'),
+          (ListenMode.arabicTranslation, 'Arabic +\nmeaning'),
+          (ListenMode.translation, 'Meaning\nonly'),
+        ],
+        value: mode,
+        off: r.hasAyahSync ? const {} : const {ListenMode.arabicTranslation},
         onChanged: hear,
       ),
+      if (!r.hasAyahSync)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Arabic + meaning is off: ${pairingOff(r)}', style: T.ui(12, color: c.fg3)),
+        ),
       Padding(
         padding: const EdgeInsets.only(top: 6),
         child: InkWell(
@@ -413,8 +476,10 @@ void showTranslationQuickSheet(BuildContext context) {
             child: Row(children: [
               Expanded(
                 child: Text(
-                    s.listenMode == ListenMode.arabic
-                        ? 'Only the recitation by ${s.reciter.name}'
+                    mode == ListenMode.arabic
+                        ? r.alsoReads != null
+                            ? 'Arabic + ${r.alsoReads}, in the recording by ${r.name}'
+                            : 'Only the recitation by ${r.name}'
                         : 'The meaning is read by ${voice.name} (${(voice.language ?? '').split(' · ').first})',
                     style: T.ui(12.5, color: c.fg2)),
               ),

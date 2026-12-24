@@ -291,6 +291,8 @@ class _SurahSeekState extends State<SurahSeek> {
                   thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
                   overlayShape: SliderComponentShape.noOverlay,
                   trackShape: const RoundedRectSliderTrackShape(),
+                  // Full width, so the track lines up with the text above.
+                  padding: EdgeInsets.zero,
                 ),
                 child: Slider(
                   value: v.clamp(0.0, 1.0),
@@ -305,7 +307,10 @@ class _SurahSeekState extends State<SurahSeek> {
             if (widget.showTimes)
               Row(children: [
                 SizedBox(width: 64, child: Text(fmtDur(shown), style: T.ui(12, w: FontWeight.w600, color: c.fg3))),
-                Expanded(child: Text('Audio only', textAlign: TextAlign.center, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+                Expanded(
+                  child: Text(pb.estimated ? 'About ayah ${pb.ayah} of ${pb.info.ayahs}' : 'Audio only',
+                      textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)),
+                ),
                 SizedBox(
                   width: 64,
                   child: Text('−${fmtDur(len - shown)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),

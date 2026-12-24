@@ -509,10 +509,22 @@ class Segmented<V> extends StatelessWidget {
   }
 }
 
-void toast(BuildContext context, String msg) {
+/// The room a screen on top keeps at the bottom for its own controls (the
+/// listen screen sets it), so toasts float above them rather than over them.
+double Function()? toastClearance;
+
+/// [bottom] lifts the toast that far above the safe area; by default it
+/// clears [toastClearance].
+void toast(BuildContext context, String msg, {double? bottom}) {
+  final lift = bottom ?? toastClearance?.call() ?? 0;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(milliseconds: 2200)));
+    ..showSnackBar(SnackBar(
+      content: Text(msg),
+      duration: const Duration(milliseconds: 2200),
+      behavior: lift > 0 ? SnackBarBehavior.floating : null,
+      margin: lift > 0 ? EdgeInsets.fromLTRB(15, 5, 15, lift) : null,
+    ));
 }
 
 Future<R?> showOvSheet<R>(BuildContext context, {required String title, required WidgetBuilder builder, bool scroll = true}) {

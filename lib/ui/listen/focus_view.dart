@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -41,6 +42,14 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
   int _readAyah = 1;
   int _readSurah = -1;
 
+  /// With an estimated place, a swipe holds the ayah for 8 seconds, then the
+  /// view follows the estimate again.
+  DateTime _swiped = DateTime(2000);
+  Timer? _resume;
+
+  bool _following(Playback pb) => pb.ayahWise || (pb.estimated && DateTime.now().difference(_swiped) >= const Duration(seconds: 8));
+  int _ayahShown(Playback pb) => _following(pb) ? pb.ayah : _readAyah.clamp(1, pb.info.ayahs);
+
   @override
   void initState() {
     super.initState();
@@ -51,6 +60,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
   @override
   void dispose() {
     WakelockPlus.disable().catchError((_) {});
+    _resume?.cancel();
     _ticker.dispose();
     scroll.dispose();
     super.dispose();
@@ -59,13 +69,13 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
   void _tick() {
     final pb = context.read<Playback>();
     if (!scroll.hasClients) return;
-    final a = pb.ayahWise ? pb.ayah : _readAyah;
+    final a = _ayahShown(pb);
     if (_shownAyah != a) {
       _shownAyah = a;
       scroll.jumpTo(0);
       return;
     }
-    if (!pb.ayahWise || !pb.playing || DateTime.now().difference(_manual).inMilliseconds < 2500) return;
+    if (!_following(pb) || !pb.playing || DateTime.now().difference(_manual).inMilliseconds < 2500) return;
     final box = verseKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null) return;
     final room = scroll.position.viewportDimension - 40;
@@ -79,9 +89,17 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
     HapticFeedback.selectionClick();
     if (pb.ayahWise) {
       forward ? pb.next() : pb.previous();
-    } else {
-      setState(() => _readAyah = (_readAyah + (forward ? 1 : -1)).clamp(1, pb.info.ayahs));
+      return;
     }
+    final from = _ayahShown(pb);
+    if (pb.estimated) {
+      _swiped = DateTime.now();
+      _resume?.cancel();
+      _resume = Timer(const Duration(seconds: 8), () {
+        if (mounted) setState(() {});
+      });
+    }
+    setState(() => _readAyah = (from + (forward ? 1 : -1)).clamp(1, pb.info.ayahs));
   }
 
   @override
@@ -96,7 +114,8 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
       _readSurah = pb.surah;
       _readAyah = 1;
     }
-    final a = pb.ayahWise ? pb.ayah : _readAyah.clamp(1, info.ayahs);
+    final a = _ayahShown(pb);
+    final about = pb.estimated && _following(pb);
     final v = a - 1 < pb.verses.length ? pb.verses[a - 1] : null;
     final k = '${pb.surah}|${s.translationId}';
     if (_trKey != k) {
@@ -124,7 +143,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                           style: T.ui(14, w: FontWeight.w800, color: c.fg),
                         ),
                         TextSpan(
-                          text: '  $a',
+                          text: about ? '  ≈$a' : '  $a',
                           style: T.ui(14, w: FontWeight.w800, color: c.gold),
                         ),
                         TextSpan(
@@ -170,9 +189,11 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (!pb.ayahWise)
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 16),
-                            child: NoteBanner('This recording has no ayah timings: swipe to turn the ayahs yourself while it plays.'),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: NoteBanner(pb.estimated
+                                ? 'This recording has no ayah timings: the ayah shown is an estimate of where the recitation is. Swipe to turn the ayahs yourself.'
+                                : 'This recording has no ayah timings: swipe to turn the ayahs yourself while it plays.'),
                           ),
                         if (v == null && pb.error != null)
                           Text(
