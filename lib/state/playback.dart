@@ -219,22 +219,39 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   final Set<String> _toldNoAyah = {};
 
   /// The surah that plays when [surah] ends: the next one this reciter (or a
-  /// voice of a recording by two) recorded, in Translation mode any.
+  /// voice of a recording by two) recorded, in Translation mode the next one
+  /// the translation voice recorded.
   int? get nextSurah {
     final r = settings.reciter;
+    final translation = mode == ListenMode.translation;
     for (var m = surah + 1; m <= 114; m++) {
-      if (mode == ListenMode.translation || r.has(m) || standInFor(r, m) != null) return m;
+      if (translation ? settings.translationVoice.has(m) : r.has(m) || standInFor(r, m) != null) return m;
     }
     return null;
   }
 
   Reciter get leadVoice => mode == ListenMode.translation ? settings.translationVoice : reciter;
 
-  /// What is heard: the chosen listen mode, except that a recording without
-  /// ayah timings cannot be paired ayah by ayah with the meaning, so it plays
-  /// as recorded (Sudais & Shuraim's has the Urdu in it already).
+  /// What is heard: the chosen listen mode, except that Arabic + translation
+  /// plays the recording alone when it already reads the meaning after the
+  /// Arabic (Sudais & Shuraim's Urdu, the Hausa set: the meaning would be
+  /// heard twice), when it has no ayah timings to pair the meaning with, or
+  /// when the translation voice has no recording of this surah.
   ListenMode get mode =>
-      settings.listenMode == ListenMode.arabicTranslation && !reciter.hasAyahSync ? ListenMode.arabic : settings.listenMode;
+      settings.listenMode == ListenMode.arabicTranslation && !_pairs(reciter, surah) ? ListenMode.arabic : settings.listenMode;
+
+  /// Whether the translation voice can follow each ayah of [r] in surah [n].
+  bool _pairs(Reciter r, int n) => r.hasAyahSync && r.alsoReads == null && _voiceHas(n);
+
+  /// Whether the translation voice recorded surah [n]: by its list of surahs,
+  /// and for a voice without one, by the files a load found (none: missing).
+  bool _voiceHas(int n) => settings.translationVoice.has(n) && !_voiceLacks.contains('${settings.translationVoiceId}|$n');
+
+  /// Voice and surah pairs whose ayah files came back empty.
+  final Set<String> _voiceLacks = {};
+
+  /// Voice and surah pairs already told that the Arabic plays alone.
+  final Set<String> _toldNoVoice = {};
 
   /// Reciters already told that the meaning is not read after each ayah.
   final Set<String> _toldNoPairing = {};
@@ -325,7 +342,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       if (gen != _loadGen || e is _Superseded) return;
       loading = false;
       _pendingPosMs = offsetMs; // a retry starts where this one meant to
-      error = loadError(e, reciter);
+      error = loadError(e, leadVoice); // in Translation mode, the voice
       // What was playing before is not this surah: it stops, so the screen
       // and the sound never disagree.
       _loadedKey = null;
@@ -359,7 +376,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       return 'The recitation server did not answer${e.status != null ? ' (${e.status})' : ''}. Try again in a moment.';
     }
     if (e is StateError && e.message == 'no ayah audio') {
-      return '${r.name} has no recording of this surah. Try another reciter.';
+      return '${r.name} has no recording of this surah. Try another ${r.isTranslationVoice ? 'voice' : 'reciter'}.';
     }
     if (e is PlayerException) return 'The recording could not be played (${e.message ?? 'error ${e.code}'}). Try again, or try another reciter.';
     return 'Could not load this recitation. Try again, or try another reciter.';
@@ -367,13 +384,26 @@ class Playback extends ChangeNotifier implements PlayerCommands {
 
   Future<void> _build(int startAyah, int offsetMs, Future<List<VerseText>> wordsF, int loadGen) async {
     final gen = ++_buildGen;
-    final mode = this.mode;
     final r = reciter;
     final voice = settings.translationVoice;
     final n = surah;
     void check() {
       if (loadGen != _loadGen) throw const _Superseded();
     }
+
+    // A voice without a list of its surahs lacks this one when it has no
+    // files of it: known before the plan is made, so the Arabic plays alone
+    // (as one file where there is one) rather than unpaired clips.
+    final pairing = settings.listenMode == ListenMode.arabicTranslation && r.hasAyahSync && r.alsoReads == null;
+    if (pairing && voice.surahs == null && voice.ayahEdition != null) {
+      final urls = await repo.ayahAudio(voice.ayahEdition!, n);
+      check();
+      if (urls.isEmpty) _voiceLacks.add('${voice.id}|$n');
+    }
+    if (pairing && !_voiceHas(n) && _toldNoVoice.add('${voice.id}|$n')) {
+      notice.value = '${voice.name} has no recording of ${repo.surahs.isEmpty ? 'this surah' : repo.surah(n).nameEn}: the Arabic plays alone.';
+    }
+    final mode = this.mode;
 
     // Kept local until this load is known to be the newest: a load that a
     // newer one overtook never leaves its timings under the surah playing.
@@ -414,7 +444,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
 
     Future<List<UriAudioSource>> ayahSources(Reciter who) async {
       final ed = who.ayahEdition;
-      if (ed == null) throw StateError('no ayah audio');
+      if (ed == null || !who.has(n)) throw StateError('no ayah audio');
       final urls = await repo.ayahAudio(ed, n);
       return [
         for (var i = 0; i < urls.length; i++)

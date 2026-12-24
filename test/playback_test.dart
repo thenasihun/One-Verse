@@ -192,6 +192,7 @@ class _Repo extends QuranRepository {
   final timingHolds = <int, Completer<void>>{};
   final failing = <int, Object>{};
   final timings = <String, SurahTiming Function(int n)>{};
+  final noFiles = <String>{}; // 'edition|surah' with no ayah files
 
   @override
   Future<List<VerseText>> words(int n, {bool force = false}) async {
@@ -219,7 +220,8 @@ class _Repo extends QuranRepository {
   }
 
   @override
-  Future<List<String>> ayahAudio(String edition, int n) async => [for (var a = 1; a <= surah(n).ayahs; a++) 'https://example.invalid/$edition/$n/$a.mp3'];
+  Future<List<String>> ayahAudio(String edition, int n) async =>
+      noFiles.contains('$edition|$n') ? const [] : [for (var a = 1; a <= surah(n).ayahs; a++) 'https://example.invalid/$edition/$n/$a.mp3'];
 }
 
 /// One file per surah with exact ayah timings: ayah a runs (a-1)*2 s to a*2 s.
@@ -911,6 +913,70 @@ void main() {
     expect(pb.items.map((i) => i.phase).toSet(), {Phase.arabic, Phase.translation});
     expect(pb.error, isNull);
     expect(notices, hasLength(2));
+  });
+
+  test('the Hausa set in Arabic + translation plays as recorded: the meaning is not read twice', () async {
+    settings.update((s) {
+      s.listenMode = ListenMode.arabicTranslation;
+      s.reciterId = 'ov.hausa';
+    });
+    await pb.play(67);
+    await _settle();
+    expect(pb.reciter.id, 'ov.hausa');
+    expect(pb.mode, ListenMode.arabic);
+    expect(pb.items.map((i) => i.phase).toSet(), {Phase.arabic}, reason: 'its own ayah files, Arabic then Hausa');
+    expect(pb.items, hasLength(5));
+    expect(pb.error, isNull);
+    expect(notices, isEmpty);
+  });
+
+  group('a translation voice without the surah', () {
+    test('Arabic + translation plays the Arabic alone, said once', () async {
+      repo.timings['ar.alafasy'] = _timed;
+      settings.update((s) {
+        s.listenMode = ListenMode.arabicTranslation;
+        s.translationVoiceId = 'bn.mp3quran'; // no As-Saffat
+      });
+      await pb.play(37);
+      await _settle();
+      expect(pb.error, isNull);
+      expect(pb.mode, ListenMode.arabic);
+      expect(pb.singleFile, isTrue, reason: 'the one file, not unpaired clips');
+      expect(pb.player.playing, isTrue);
+      expect(notices, ['Bengali has no recording of Surah 37: the Arabic plays alone.']);
+      await pb.play(37);
+      await _settle();
+      expect(notices, hasLength(1), reason: 'once');
+      await pb.play(36);
+      await _settle();
+      expect(pb.mode, ListenMode.arabicTranslation);
+      expect(pb.items.map((i) => i.phase).toSet(), {Phase.arabic, Phase.translation});
+      expect(notices, hasLength(1));
+    });
+
+    test('a voice with no list of its surahs is missing one when it has no files of it', () async {
+      repo.noFiles.add('en.walk|5');
+      settings.update((s) => s.listenMode = ListenMode.arabicTranslation);
+      await pb.play(5);
+      await _settle();
+      expect(pb.error, isNull);
+      expect(pb.mode, ListenMode.arabic);
+      expect(pb.items.map((i) => i.phase).toSet(), {Phase.arabic});
+      expect(notices, ['Ibrahim Walk has no recording of Surah 5: the Arabic plays alone.']);
+    });
+
+    test('in Translation mode the error names the voice, and the next surah is one it recorded', () async {
+      settings.update((s) {
+        s.listenMode = ListenMode.translation;
+        s.translationVoiceId = 'bn.mp3quran';
+      });
+      await pb.play(37);
+      await _settle();
+      expect(pb.loading, isFalse);
+      expect(pb.error, 'Bengali has no recording of this surah. Try another voice.');
+      pb.surah = 36;
+      expect(pb.nextSurah, 38, reason: 'As-Saffat is left out');
+    });
   });
 
   // ------------------------------------------------------------ playAyah
