@@ -54,6 +54,8 @@ void main() {
       ('post-emerald-ur', CardStyle.emerald, CardSize.post, [5], ur, 'ur.jalandhry', QuranScript.hafs),
       ('square-emerald-en', CardStyle.emerald, CardSize.square, [5, 6], en, 'en.sahih', QuranScript.hafs),
       ('wide-ivory-en', CardStyle.ivory, CardSize.wide, [5], en, 'en.sahih', QuranScript.hafs),
+      // A light style with the pattern: the stars are drawn in dark ink.
+      ('square-goldsand-ur', CardStyle.goldSand, CardSize.square, [5], ur, 'ur.jalandhry', QuranScript.hafs),
     ];
     for (final (name, style, size, ayahs, tr, trId, script) in cases) {
       final key = GlobalKey();

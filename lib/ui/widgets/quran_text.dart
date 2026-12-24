@@ -55,6 +55,15 @@ class QuranText extends StatelessWidget {
 
   /// The text colour; the theme's when null.
   final Color? color;
+
+  /// The word being recited; gold when null.
+  final Color? currentColor;
+
+  /// Words not recited yet; the theme's text at 38% when null.
+  final Color? upcomingColor;
+
+  /// The ayah number; gold when null.
+  final Color? numberColor;
   const QuranText({
     super.key,
     required this.words,
@@ -66,6 +75,9 @@ class QuranText extends StatelessWidget {
     this.align = TextAlign.right,
     this.maxLines,
     this.color,
+    this.currentColor,
+    this.upcomingColor,
+    this.numberColor,
   });
 
   @override
@@ -78,7 +90,8 @@ class QuranText extends StatelessWidget {
       height: script.lineHeight,
       color: color ?? c.fg,
     );
-    final dim = c.fg.withValues(alpha: 0.38);
+    final dim = upcomingColor ?? c.fg.withValues(alpha: 0.38);
+    final now = currentColor ?? c.gold;
     final spans = <InlineSpan>[];
     for (var i = 0; i < words.length; i++) {
       final state = !active || highlight == -2 || highlight >= words.length
@@ -88,7 +101,7 @@ class QuranText extends StatelessWidget {
               : i == highlight
                   ? 2
                   : 0;
-      final color = state == 2 ? c.gold : state == 1 ? null : dim;
+      final color = state == 2 ? now : state == 1 ? null : dim;
       if (script == QuranScript.tajweed) {
         spans.add(TextSpan(children: [
           for (final r in parseTajweed(words[i]))
@@ -96,7 +109,7 @@ class QuranText extends StatelessWidget {
               text: r.text,
               style: TextStyle(
                 color: state == 2
-                    ? c.gold
+                    ? now
                     : r.rule == null
                         ? color
                         : TajweedColors.of(r.rule!, dark).withValues(alpha: state == 0 ? 0.45 : 1),
@@ -111,7 +124,7 @@ class QuranText extends StatelessWidget {
     if (ayahNumber != null) {
       spans.add(TextSpan(
         text: ' ${arNum(ayahNumber!)}',
-        style: TextStyle(fontFamily: 'UthmanicHafs', color: c.gold, fontSize: fontSize * 0.95, height: script.lineHeight),
+        style: TextStyle(fontFamily: 'UthmanicHafs', color: numberColor ?? c.gold, fontSize: fontSize * 0.95, height: script.lineHeight),
       ));
     }
     return Text.rich(

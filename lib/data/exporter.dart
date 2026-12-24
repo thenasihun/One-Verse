@@ -78,6 +78,42 @@ class Exporter {
     return d;
   }
 
+  /// Where finished files go, ready to share.
+  Future<Directory> outDir() => _dir('out');
+
+  /// A fresh folder for one export's working files (video frames).
+  Future<Directory> newWorkDir(String prefix) => _dir('${prefix}_${DateTime.now().microsecondsSinceEpoch}');
+
+  /// Removes what earlier shares left: finished files and work folders older
+  /// than [outAge], downloads in the cache older than [cacheAge].
+  Future<void> clearOld({Duration outAge = const Duration(hours: 1), Duration cacheAge = const Duration(days: 1)}) async {
+    final root = await _workDir();
+    if (!await root.exists()) return;
+    final now = DateTime.now();
+    Future<void> drop(FileSystemEntity e, Duration age) async {
+      try {
+        if (now.difference((await e.stat()).modified) > age) await e.delete(recursive: true);
+      } catch (e) {
+        debugPrint('Share cleanup: $e');
+      }
+    }
+
+    Future<void> sweep(String sub, Duration age) async {
+      final d = Directory('${root.path}/$sub');
+      if (!await d.exists()) return;
+      await for (final e in d.list()) {
+        await drop(e, age);
+      }
+    }
+
+    await sweep('out', outAge);
+    await sweep('cache', cacheAge);
+    await for (final e in root.list()) {
+      final name = e.uri.pathSegments.where((p) => p.isNotEmpty).last;
+      if (e is Directory && (name.startsWith('work_') || name.startsWith('frames_'))) await drop(e, outAge);
+    }
+  }
+
   /// Downloads [url] once into the share cache.
   Future<String> _fetch(String url, String name) async {
     final f = File('${(await _dir('cache')).path}/$name');
@@ -206,20 +242,29 @@ class Exporter {
 
   static String safeName(String s) => s.replaceAll(RegExp(r'[^\w\-:. ]'), '').replaceAll(':', '.').trim();
 
+  /// The shared file's name, without extension: what is in it and who reads.
+  static String fileName(SurahInfo s, ExportRequest r) {
+    final title = fileTitle(s, r);
+    final v = r.voice;
+    if (v == null) return safeName('$title - ${r.reciter.name}');
+    if (!r.arabic) return '${safeName('$title - ${v.name}')} (translation only)';
+    return '${safeName('$title - ${r.reciter.name}')} (with translation)';
+  }
+
   /// One audio file with the request's ayahs (and translation), ready to share.
   Future<File> audio(ExportRequest r) async {
     progress.value = 0;
     try {
       final info = repo.surah(r.surah);
       final title = fileTitle(info, r);
-      final artist = r.voice == null ? r.reciter.name : '${r.reciter.name} · ${r.voice!.name}';
+      final artist = r.voice == null ? r.reciter.name : !r.arabic ? r.voice!.name : '${r.reciter.name} · ${r.voice!.name}';
       final tmp = await _dir('work_${DateTime.now().microsecondsSinceEpoch}');
       final pieces = mergeContiguous([for (final a in await piecesByAyah(r)) ...a]);
       if (pieces.isEmpty) throw const ExportException('Nothing to share for these ayahs.');
       final wav = '${tmp.path}/all.wav';
       await _join(pieces, wav, tmp);
       progress.value = 0.97;
-      final out = '${(await _dir('out')).path}/${safeName('$title - ${r.reciter.name}')}${r.voice != null ? ' (with translation)' : ''}.m4a';
+      final out = '${(await outDir()).path}/${fileName(info, r)}.m4a';
       final ok = await _ffmpeg(['-y', '-hide_banner', '-loglevel', 'error', '-i', wav, '-c:a', 'aac', '-b:a', '160k', ..._meta(title, artist), out]);
       if (!ok) throw const ExportException('Could not make the audio file.');
       unawaited(tmp.delete(recursive: true).catchError((_) => tmp));
@@ -334,9 +379,10 @@ class Exporter {
   /// all of them when [oneCard] is true) and returns its PNG path. With
   /// [wordCardFor], and a recitation with word timings, each word lights up
   /// as it is recited: it draws ayah [ayah] at file time [ms] of timing [t]
-  /// (ms -2: every word lit).
+  /// (ms -2: every word lit). [onNote] hears when words cannot light up and
+  /// each ayah gets one card instead.
   Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor,
-      {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor}) async {
+      {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor, void Function(String note)? onNote}) async {
     if (r.count > maxVideoAyahs) throw const ExportException('A video can hold up to $maxVideoAyahs ayahs. Choose fewer, or share audio.');
     progress.value = 0;
     try {
@@ -363,7 +409,7 @@ class Exporter {
       }
       final all = '${tmp.path}/all.wav';
       await _join([for (final w in wavs) AudioPiece(w, 0)], all, tmp);
-      final out = '${(await _dir('out')).path}/${safeName('${fileTitle(info, r)} - ${r.reciter.name}')}.mp4';
+      final out = '${(await outDir()).path}/${fileName(info, r)}.mp4';
       final seconds = secs.fold(0.0, (a, b) => a + b);
 
       // Word by word, when the recitation is timed and the passage short enough.
@@ -379,7 +425,10 @@ class Exporter {
             plan.add((a, t, ms, s));
           }
         }
-        if (plan.length > maxWordFrames) plan.clear();
+        if (plan.length > maxWordFrames) {
+          plan.clear();
+          onNote?.call('This passage is too long for each word to light up, so every ayah gets one card. Choose fewer ayahs for word by word.');
+        }
       }
       if (plan.isNotEmpty) {
         progress.value = 0.4;
