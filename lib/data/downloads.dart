@@ -102,7 +102,7 @@ class Downloads extends ChangeNotifier {
 
   /// Called with null when the complete-Quran download stops, to tell the
   /// user when it has finished. (Progress is in the downloader's notification.)
-  void Function(int done, String? current)? onQuranProgress;
+  void Function(int done, String? current, int total)? onQuranProgress;
 
   /// Files go through the system downloader on phones (Android WorkManager,
   /// iOS URLSession): they keep going in the background, several at a time.
@@ -202,7 +202,7 @@ class Downloads extends ChangeNotifier {
     final plan = await repo.store.read(_planKey);
     if (supported && plan?.data is Map) {
       quranPlan = QuranPlan.fromJson(plan!.data as Map);
-      quranState = quranDone >= 114 ? QuranState.done : QuranState.paused;
+      quranState = quranDone >= quranTotal ? QuranState.done : QuranState.paused;
       // It was stopped by the app closing, not by the user: carry on.
       if ((plan.data as Map)['active'] == true && quranState != QuranState.done) {
         unawaited(Future.delayed(const Duration(seconds: 6), resumeQuran));
@@ -583,18 +583,21 @@ class Downloads extends ChangeNotifier {
   /// Surahs of the plan's reciter that are fully saved.
   int get quranDone => quranPlan == null ? 0 : _quranRecords(quranPlan!).length;
 
+  /// Surahs the complete Quran download saves: those its reciter recorded.
+  int get quranTotal => quranPlan == null ? 114 : reciterById(quranPlan!.reciterId).surahCount;
+
   int get quranBytes => _quranRecords(quranPlan).fold(0, (t, r) => t + r.bytes);
 
   Iterable<DownloadRecord> _quranRecords(QuranPlan? p) =>
       p == null ? const [] : _records.values.where((r) => r.reciterId == p.reciterId && (p.voiceId == null || r.voiceId == p.voiceId));
 
-  /// Reciters with all 114 surahs saved.
+  /// Reciters with every surah they recorded saved.
   Set<String> get completeReciters {
     final count = <String, int>{};
     for (final r in _records.values) {
       count[r.reciterId] = (count[r.reciterId] ?? 0) + 1;
     }
-    return {for (final e in count.entries) if (e.value >= 114) e.key};
+    return {for (final e in count.entries) if (e.value >= reciterById(e.key).surahCount) e.key};
   }
 
   bool _networkAllows(QuranPlan p) => p.wifiOnly ? net.unmetered : net.online;
@@ -665,6 +668,7 @@ class Downloads extends ChangeNotifier {
     int? take() {
       while (next <= 114) {
         final n = next++;
+        if (!reciter.has(n)) continue; // not recorded by this reciter
         final have = recordFor(n, p.reciterId);
         if (have == null || (voice != null && have.voiceId != voice.id)) return n;
       }
@@ -707,13 +711,13 @@ class Downloads extends ChangeNotifier {
     if (quranState == QuranState.running && !_networkAllows(p)) quranState = QuranState.waitingForNetwork;
     quranCurrent = null;
     if (quranState == QuranState.running) {
-      quranState = _stop ? QuranState.paused : quranDone >= 114 ? QuranState.done : QuranState.paused;
+      quranState = _stop ? QuranState.paused : quranDone >= reciter.surahCount ? QuranState.done : QuranState.paused;
       if (quranState == QuranState.paused && !_stop && quranFailed.isNotEmpty) {
         quranError = '${quranFailed.length} surah${quranFailed.length == 1 ? '' : 's'} could not be downloaded. Tap Resume to try again.';
       }
     }
     await _savePlan(active: quranState == QuranState.waitingForNetwork);
-    onQuranProgress?.call(quranDone, null);
+    onQuranProgress?.call(quranDone, null, reciter.surahCount);
     notifyListeners();
   }
 
@@ -782,6 +786,15 @@ class Downloads extends ChangeNotifier {
   /// Surah Ya-Sin is about 1/101 of the whole Quran's recitation time.
   static const _yasinShare = 101.5;
 
+  /// What surah [n]'s size is multiplied by for every surah [r] recorded.
+  Future<double> _scaleFrom(Reciter r, int n) async {
+    if (n == 36 && r.surahs == null) return _yasinShare;
+    final sizes = await _qdcSizes(7);
+    final part = sizes[n] ?? 0;
+    if (part == 0) return r.surahCount.toDouble();
+    return sizes.entries.where((e) => r.has(e.key)).fold<int>(0, (a, e) => a + e.value) / part;
+  }
+
   final Map<String, Future<int>> _perReciter = {};
 
   /// Whole-Quran bytes for one reciter or voice, worked out once a session.
@@ -801,8 +814,10 @@ class Downloads extends ChangeNotifier {
       return (await _qdcSizes(t.qdcId!)).values.fold<int>(0, (a, b) => a + b);
     }
     if (!ayahOnly && t != null) {
-      final timing = await repo.timing(r, 36);
-      if (timing != null) return ((await _headSize(timing.audioUrl)) * _yasinShare).round();
+      // Measured on Ya-Sin, or on another surah when it was not recorded.
+      final n = r.has(36) ? 36 : r.has(67) ? 67 : r.surahs!.first;
+      final timing = await repo.timing(r, n);
+      if (timing != null) return ((await _headSize(timing.audioUrl)) * await _scaleFrom(r, n)).round();
     }
     final urls = await repo.ayahAudio(r.ayahEdition!, 36);
     var sum = 0, next = 0;

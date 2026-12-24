@@ -854,10 +854,12 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
     final repo = context.read<QuranRepository>();
     final r = s.reciter;
     final v = s.translationVoice;
-    final key = '${r.id}|${voice ? v.id : ''}';
+    final pairs = r.hasAyahSync && r.alsoReads == null;
+    final withVoice = voice && pairs;
+    final key = '${r.id}|${withVoice ? v.id : ''}';
     if (key != _sizeKey) {
       _sizeKey = key;
-      _size = dl.estimateQuranBytes(r, voice: voice ? v : null);
+      _size = dl.estimateQuranBytes(r, voice: withVoice ? v : null);
     }
     final saved = dl.records.where((x) => x.reciterId == r.id).length;
 
@@ -872,9 +874,10 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text('114 surahs · 6,236 ayahs', style: T.display(20, color: Colors.white)),
+                  Text(r.surahs == null ? '114 surahs · 6,236 ayahs' : '${r.surahCount} of 114 surahs', style: T.display(20, color: Colors.white)),
                   const SizedBox(height: 4),
-                  Text('Listen anywhere, with no internet', style: T.ui(13, color: Colors.white.withValues(alpha: 0.85))),
+                  Text(r.surahs == null ? 'Listen anywhere, with no internet' : 'Every surah ${r.name} recorded, with no internet',
+                      style: T.ui(13, color: Colors.white.withValues(alpha: 0.85))),
                 ]),
               ),
               const SizedBox(width: 10),
@@ -897,7 +900,7 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(r.name, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
                 Text(
-                    '${r.timing != null ? 'Full surahs · ${r.syncLabel.toLowerCase()}' : 'Ayah by ayah'}${saved > 0 ? ' · $saved already saved' : ''}',
+                    '${r.timing == null ? 'Ayah by ayah' : r.alsoReads != null ? 'Full surahs with ${r.alsoReads}' : r.hasAyahSync ? 'Full surahs · ${r.syncLabel.toLowerCase()}' : 'Full surahs'}${saved > 0 ? ' · $saved already saved' : ''}',
                     style: T.ui(12.5, color: c.fg3)),
               ]),
             ),
@@ -908,7 +911,9 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
       const SizedBox(height: 4),
       _OptionRow('Quran text', 'All five scripts, so any script works offline', lock: 'Included'),
       _OptionRow(repo.translationById(s.translationId).englishName, 'Translation text, all 114 surahs', lock: 'Included'),
-      _OptionRow('${v.name} · ${v.language}', 'Translation audio after each ayah', on: voice, onTap: () => setState(() => voice = !voice)),
+      // Translation audio plays after each ayah: not for a recording without
+      // ayah timings, nor one that has a translation in it already.
+      if (pairs) _OptionRow('${v.name} · ${v.language}', 'Translation audio after each ayah', on: voice, onTap: () => setState(() => voice = !voice)),
       _OptionRow('Wi-Fi only', 'Pauses on mobile data and carries on when Wi-Fi is back',
           on: wifiOnly, onTap: () => setState(() => wifiOnly = !wifiOnly)),
       const SizedBox(height: 6),
@@ -939,7 +944,7 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
           icon: Icons.download_for_offline_rounded,
           expand: true,
           onTap: () async {
-            await dl.startQuran(QuranPlan(r.id, [s.translationId], voice ? v.id : null, wifiOnly: wifiOnly));
+            await dl.startQuran(QuranPlan(r.id, [s.translationId], withVoice ? v.id : null, wifiOnly: wifiOnly));
             if (!context.mounted) return;
             Navigator.pop(context);
             toast(context, wifiOnly && !net.unmetered ? 'Will download when you are on Wi-Fi' : 'Downloading the complete Quran');

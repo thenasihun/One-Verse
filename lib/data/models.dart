@@ -183,6 +183,9 @@ class Reciter {
   /// Whether there is a recording of surah [n].
   bool has(int n) => surahs == null || surahs!.contains(n);
 
+  /// How many surahs were recorded: 114 unless [surahs] says fewer.
+  int get surahCount => surahs?.length ?? 114;
+
   /// Where the recording of surah [n] and its timings come from.
   TimingSource? timingFor(int n) => replaced[n] ?? timing;
 

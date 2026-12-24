@@ -101,12 +101,12 @@ class Reminders {
 
   /// Progress of the complete Quran download in the notification shade
   /// (Android). [current] is the surah downloading, or null when it stopped.
-  Future<void> showDownloadProgress(int done, String? current) async {
+  Future<void> showDownloadProgress(int done, String? current, [int total = 114]) async {
     if (!_ready) return;
     if (current == null) {
       await _plugin.cancel(id: _downloadId);
-      if (done >= 114) {
-        await _plugin.show(id: _downloadId, title: 'The complete Quran is saved', body: 'All 114 surahs now play without internet.',
+      if (done >= total) {
+        await _plugin.show(id: _downloadId, title: 'The complete Quran is saved', body: 'All $total surahs now play without internet.',
             notificationDetails: const NotificationDetails(
               android: AndroidNotificationDetails('ov_downloads', 'Downloads',
                   channelDescription: 'Progress of the complete Quran download', importance: Importance.low, color: Color(0xFFE2BE4F)),
@@ -118,7 +118,7 @@ class Reminders {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     await _plugin.show(
       id: _downloadId,
-      title: 'Downloading the Quran · $done of 114',
+      title: 'Downloading the Quran · $done of $total',
       body: current,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails('ov_downloads', 'Downloads',
@@ -126,7 +126,7 @@ class Reminders {
             importance: Importance.low,
             priority: Priority.low,
             showProgress: true,
-            maxProgress: 114,
+            maxProgress: total,
             progress: done,
             onlyAlertOnce: true,
             ongoing: true,

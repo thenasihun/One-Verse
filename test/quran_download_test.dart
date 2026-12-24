@@ -65,6 +65,17 @@ void main() {
     expect(dl.completeReciters, {'ar.alafasy'});
   });
 
+  test('a recording of fewer surahs: only those are fetched, and it is complete', () async {
+    await dl.startQuran(const QuranPlan('ov.sudaisshuraimurdu', ['ur.jalandhry'], null));
+    await dl.quranIdle;
+    expect(dl.calls, isNot(contains(36)), reason: 'Ya-Sin was not recorded');
+    expect(dl.calls.length, 95);
+    expect(dl.quranTotal, 95);
+    expect(dl.quranState, QuranState.done);
+    expect(dl.quranError, isNull);
+    expect(dl.completeReciters, {'ov.sudaisshuraimurdu'});
+  });
+
   test('pause keeps what is saved and resume carries on from there', () async {
     dl.holdAt = 5;
     await dl.startQuran(plan);
