@@ -207,15 +207,32 @@ class QuranRepository extends ChangeNotifier {
 
   static String ayahAudioKey(String ed, int n) => 'audio_${ed}_$n';
 
-  /// Ayah-by-ayah audio URLs (alquran.cloud) for an edition.
-  Future<List<String>> ayahAudio(String edition, int n) => _cached(
-        ayahAudioKey(edition, n),
-        () async {
-          final d = await api.getJson('${Endpoints.alquran}/surah/$n/$edition');
-          return [for (final a in d['data']['ayahs'] as List) a['audio'] as String];
-        },
-        (j) => List<String>.from(j as List),
-      );
+  /// Ayah-by-ayah audio URLs for an edition: from alquran.cloud, or built from
+  /// the edition's pattern in [ayahFilePatterns] with no request.
+  Future<List<String>> ayahAudio(String edition, int n) async {
+    if (ayahFilePatterns.containsKey(edition)) return patternAyahUrls(edition, n);
+    return _cached(
+      ayahAudioKey(edition, n),
+      () async {
+        final d = await api.getJson('${Endpoints.alquran}/surah/$n/$edition');
+        return [for (final a in d['data']['ayahs'] as List) a['audio'] as String];
+      },
+      (j) => List<String>.from(j as List),
+    );
+  }
+
+  /// The file of every ayah of surah [n] for an edition in
+  /// [ayahFilePatterns]. Empty when the recording that plays it lacks surah
+  /// [n] ([Reciter.surahs]), so no ayah is asked for that is not there.
+  static List<String> patternAyahUrls(String edition, int n) {
+    final pattern = ayahFilePatterns[edition]!;
+    for (final r in [...reciters, ...translationVoices]) {
+      if (r.ayahEdition == edition && !r.has(n)) return const [];
+    }
+    String pad(int x) => x.toString().padLeft(3, '0');
+    final s = pattern.replaceAll('{s}', pad(n));
+    return [for (var a = 1; a <= ayahCounts[n - 1]; a++) s.replaceAll('{a}', pad(a))];
+  }
 
   static String timingKey(Reciter r, int n) => 'timing_${r.id}_${r.recordingName(n)}';
 

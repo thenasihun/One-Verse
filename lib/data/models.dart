@@ -145,7 +145,7 @@ class TimingSource {
 @immutable
 class Reciter {
   final String id, name, initials, style;
-  final String? ayahEdition; // alquran.cloud ayah-by-ayah edition
+  final String? ayahEdition; // alquran.cloud ayah-by-ayah edition, or a key of ayahFilePatterns
   final TimingSource? timing;
   final String? quranHubId;
   final String? language; // set for translation voices
