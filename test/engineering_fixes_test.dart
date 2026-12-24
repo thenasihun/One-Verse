@@ -92,6 +92,101 @@ void main() {
     });
   });
 
+  group('replaced recordings', () {
+    final sudais = reciterById('ar.abdurrahmaansudais');
+
+    test('a surah whose Quran.com file changed plays the recording its timings belong to', () async {
+      final api = _FakeApi((url, _) async => url.contains('mp3quran')
+          ? [
+              {'ayah': 0, 'start_time': 0, 'end_time': 5000},
+              for (var a = 1; a <= 200; a++) {'ayah': a, 'start_time': a * 5000, 'end_time': a * 5000 + 5000},
+            ]
+          : {
+              'audio_files': [
+                {
+                  'audio_url': 'https://download.quranicaudio.com/2.mp3',
+                  'verse_timings': [
+                    {'timestamp_from': 0, 'timestamp_to': 900, 'segments': const []},
+                  ],
+                },
+              ],
+            });
+      final repo = QuranRepository(store: MemoryCacheStore(), api: api);
+      final t = (await repo.timing(sudais, 3))!;
+      expect(t.audioUrl, 'https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/003.mp3');
+      expect(t.ayahs[143].from, 720000, reason: '3:144 starts where that recording has it');
+      expect((await repo.timing(sudais, 2))!.audioUrl, contains('quranicaudio'), reason: 'other surahs are unchanged');
+    });
+
+    test('Al-Baqarah by Abdul Basit plays from ayah files', () async {
+      final basit = reciterById('ar.abdulbasitmurattal');
+      final repo = QuranRepository(store: MemoryCacheStore(), api: _FakeApi((_, _) async => fail('no request is needed')));
+      expect(await repo.timing(basit, 2), isNull);
+      expect(basit.ayahEdition, isNotNull);
+    });
+
+    test('ayah times kept in the app follow each other and cover the surah', () async {
+      final repo = QuranRepository(store: MemoryCacheStore(), api: _FakeApi((_, _) async => fail('no request is needed')));
+      for (final (surah, ayahs) in [(63, 11), (65, 12)]) {
+        final t = (await repo.timing(reciterById('ov.idreesabkar'), surah))!;
+        expect(t.audioUrl, contains('quranicaudio.com'));
+        expect(t.ayahs, hasLength(ayahs));
+        for (var i = 0; i < ayahs; i++) {
+          expect(t.ayahs[i].to, greaterThan(t.ayahs[i].from));
+          if (i > 0) expect(t.ayahs[i].from, t.ayahs[i - 1].to);
+        }
+      }
+    });
+
+    test('every replaced surah can be played', () {
+      for (final r in reciters) {
+        for (final e in r.replaced.entries) {
+          expect(e.key, inInclusiveRange(1, 114));
+          if (e.value.kind == TimingKind.ayahFiles) expect(r.ayahEdition, isNotNull, reason: '${r.id} ${e.key}');
+          if (e.value.kind == TimingKind.mp3quran) expect(e.value.read, isNotNull, reason: '${r.id} ${e.key}');
+        }
+      }
+    });
+
+    test('timings saved for the old recording are not reused', () async {
+      final store = MemoryCacheStore();
+      await store.write('timing_${sudais.id}_3', SurahTiming('https://old/3.mp3', const [AyahTiming(0, 1, [])]).toJson());
+      final repo = QuranRepository(
+          store: store,
+          api: _FakeApi((_, _) async => [
+                {'ayah': 1, 'start_time': 10, 'end_time': 20},
+              ]));
+      expect((await repo.timing(sudais, 3))!.audioUrl, startsWith('https://cdn.mp3quran.net/'));
+    });
+
+    test('a saved copy of the old recording is removed, everything else is kept', () async {
+      final dir = Directory.systemTemp.createTempSync('ov_old');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final audio = Directory('${dir.path}/audio/${sudais.id}')..createSync(recursive: true);
+      for (final n in [2, 3]) {
+        File('${audio.path}/$n.mp3').writeAsBytesSync(List.filled(10, 1));
+      }
+      final store = _FilesStore(dir.path);
+      await store.write('downloads_index', {
+        for (final n in [2, 3]) '${n}_${sudais.id}': DownloadRecord(n, sudais.id, const [], null, 10, DateTime(2026)).toJson(),
+      });
+      final dl = Downloads(QuranRepository(store: store))..useNativeDownloader = false;
+      await dl.init();
+      expect(dl.recordFor(2, sudais.id), isNotNull);
+      expect(dl.chapterFile(sudais.id, 2), isNotNull);
+      expect(dl.recordFor(3, sudais.id), isNull);
+      expect(dl.chapterFile(sudais.id, 3), isNull);
+      expect(File('${audio.path}/3.mp3').existsSync(), isFalse);
+
+      // The new recording is saved under its own name and survives a restart.
+      File('${audio.path}/3_r2.mp3').writeAsBytesSync(List.filled(10, 1));
+      dl.debugAddRecord(DownloadRecord(3, sudais.id, const [], null, 10, DateTime(2026)));
+      final again = Downloads(QuranRepository(store: store))..useNativeDownloader = false;
+      await again.init();
+      expect(again.chapterFile(sudais.id, 3), isNotNull);
+    });
+  });
+
   group('settings', () {
     test('a bad stored value falls back to its default instead of stopping the app', () async {
       SharedPreferences.setMockInitialValues({'listenMode': 9, 'theme': -3, 'reminders': '{broken', 'dailyTime': 99999, 'bookmarks': 'nope'});

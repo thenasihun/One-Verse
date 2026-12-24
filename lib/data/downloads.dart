@@ -149,7 +149,7 @@ class Downloads extends ChangeNotifier {
       return n >= count;
     }
 
-    final chapter = File('${_audioDir(reciter.id)}/${r.surah}.mp3');
+    final chapter = File(_chapterPath(reciter.id, r.surah));
     final arabicOk = (await chapter.exists() && await chapter.length() > 0) || (reciter.ayahEdition != null && await ayahs(reciter.ayahEdition!));
     final voice = r.voiceId == null ? null : reciterById(r.voiceId).ayahEdition;
     return arabicOk && (voice == null || await ayahs(voice));
@@ -198,6 +198,7 @@ class Downloads extends ChangeNotifier {
         _records['${r.surah}_${r.reciterId}'] = r;
       }
     }
+    if (supported) await _dropReplaced();
     final plan = await repo.store.read(_planKey);
     if (supported && plan?.data is Map) {
       quranPlan = QuranPlan.fromJson(plan!.data as Map);
@@ -211,6 +212,27 @@ class Downloads extends ChangeNotifier {
     if (_native) await _configureNative();
     if (supported) unawaited(_indexFiles());
     notifyListeners();
+  }
+
+  /// Forgets saved copies of recordings that have since been replaced (see
+  /// [Reciter.replaced]): their sound does not match any timings. The surah
+  /// shows as not downloaded and can be saved again.
+  Future<void> _dropReplaced() async {
+    var changed = false;
+    for (final r in reciters) {
+      for (final n in r.replaced.keys) {
+        final old = File('${_audioDir(r.id)}/$n.mp3');
+        try {
+          if (!await old.exists()) continue;
+          await old.delete();
+        } catch (e) {
+          debugPrint('Replaced recording ${r.id} $n: $e');
+          continue;
+        }
+        if (_records.remove('${n}_${r.id}') != null) changed = true;
+      }
+    }
+    if (changed) await _saveIndex();
   }
 
   Future<void> _configureNative() async {
@@ -244,10 +266,13 @@ class Downloads extends ChangeNotifier {
 
   String _audioDir(String folder) => '${repo.store.filesRoot}/audio/$folder';
 
+  String _chapterPath(String reciterId, int n) =>
+      '${_audioDir(reciterId)}/${reciterById(reciterId).recordingName(n)}.mp3';
+
   /// Local file for a full-surah recording, if downloaded.
   String? chapterFile(String reciterId, int n) {
     if (!supported) return null;
-    final p = '${_audioDir(reciterId)}/$n.mp3';
+    final p = _chapterPath(reciterId, n);
     return _has(p) ? p : null;
   }
 
@@ -265,7 +290,7 @@ class Downloads extends ChangeNotifier {
   /// is trimmed to [streamCacheLimit].
   String? streamCacheFile(String reciterId, int n) {
     final root = repo.store.filesRoot;
-    return root == null ? null : '$root/stream/${reciterId}_$n.mp3';
+    return root == null ? null : '$root/stream/${reciterId}_${reciterById(reciterId).recordingName(n)}.mp3';
   }
 
   /// The cached copy of a streamed file, once it is complete.
@@ -353,7 +378,7 @@ class Downloads extends ChangeNotifier {
       var audio = 0;
       if (timing != null) {
         job.step.value = 'Recitation · full surah';
-        audio += await _fetch(timing.audioUrl, '${_audioDir(reciter.id)}/$surah.mp3', job, 0.15, voice == null ? 1 : 0.7);
+        audio += await _fetch(timing.audioUrl, _chapterPath(reciter.id, surah), job, 0.15, voice == null ? 1 : 0.7);
       } else if (arabicUrlsF != null) {
         audio += await _fetchAyahs(await arabicUrlsF, _audioDir(reciter.ayahEdition!), surah, job, 0.15, voice == null ? 1 : 0.7,
             (i) => 'Recitation · ayah $i of $count');
@@ -717,7 +742,7 @@ class Downloads extends ChangeNotifier {
   Future<int?> estimateSurahBytes(Reciter r, int n, {Reciter? voice}) async {
     try {
       var total = 0;
-      final t = r.timing;
+      final t = r.timingFor(n);
       if (t != null && t.kind == TimingKind.qdc) {
         total += (await _qdcSizes(t.qdcId!))[n] ?? 0;
       } else if (t != null) {
@@ -815,7 +840,7 @@ class Downloads extends ChangeNotifier {
   Future<void> remove(DownloadRecord r) async {
     final reciter = reciterById(r.reciterId);
     for (final dir in [
-      '${_audioDir(reciter.id)}/${r.surah}.mp3',
+      _chapterPath(reciter.id, r.surah),
       if (reciter.ayahEdition != null) '${_audioDir(reciter.ayahEdition!)}/${r.surah}',
       if (r.voiceId != null) '${_audioDir(reciterById(r.voiceId).ayahEdition!)}/${r.surah}',
     ]) {

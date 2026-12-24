@@ -217,14 +217,20 @@ class QuranRepository extends ChangeNotifier {
         (j) => List<String>.from(j as List),
       );
 
-  static String timingKey(String reciter, int n) => 'timing_${reciter}_$n';
+  static String timingKey(Reciter r, int n) => 'timing_${r.id}_${r.recordingName(n)}';
 
   /// Full-surah audio with word timings, or null when this reciter has none
   /// for surah [n]. A server that times out or fails (5xx) is not "none": the
   /// [NetworkException] is passed on so the player can say what happened.
   Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
-    final t = r.timing;
-    if (t == null) return null;
+    final t = r.timingFor(n);
+    if (t == null || t.kind == TimingKind.ayahFiles) return null;
+    if (t.kind == TimingKind.measured) {
+      final ends = t.ends!;
+      return SurahTiming(t.server!, [
+        for (var i = 0; i < ends.length; i++) AyahTiming(i == 0 ? t.startMs : ends[i - 1], ends[i], const []),
+      ]);
+    }
     if (t.kind == TimingKind.mp3quran && t.read == null) {
       // No timings published: the player estimates them once it knows the length.
       return SurahTiming(mp3quranUrl(t, n), const []);
@@ -234,7 +240,7 @@ class QuranRepository extends ChangeNotifier {
       if (chapters != null && !chapters.contains(n)) return null;
     }
     try {
-      return await _cached(timingKey(r.id, n), () => fetchTiming(t, n), (j) => SurahTiming.fromJson(Map<String, dynamic>.from(j as Map)),
+      return await _cached(timingKey(r, n), () => fetchTiming(t, n), (j) => SurahTiming.fromJson(Map<String, dynamic>.from(j as Map)),
           force: force);
     } on NetworkException catch (e) {
       if (e.missing) return null;

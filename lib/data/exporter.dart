@@ -114,7 +114,7 @@ class Exporter {
       if (t.ayahs.isEmpty && !whole) {
         throw ExportException('${r.reciter.name} has no ayah timings, so only the whole surah can be shared. Choose the whole surah or another reciter.');
       }
-      final file = downloads.chapterFile(r.reciter.id, r.surah) ?? await _fetch(t.audioUrl, '${r.reciter.id}_${r.surah}.mp3');
+      final file = downloads.chapterFile(r.reciter.id, r.surah) ?? await _fetch(t.audioUrl, '${r.reciter.id}_${r.reciter.recordingName(r.surah)}.mp3');
       for (var a = r.from; a <= r.to; a++) {
         if (t.ayahs.isEmpty) {
           out[0].add(AudioPiece(file, a));

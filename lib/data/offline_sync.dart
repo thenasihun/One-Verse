@@ -95,7 +95,7 @@ class OfflineSync extends ChangeNotifier {
       if (tr != null) tasks.add(() => _ensure(QuranRepository.trKey(tr, n), () => repo.translation(tr, n, force: true)));
       final r = reciterById(reciterId);
       if (r.timing != null) {
-        tasks.add(() => _ensure(QuranRepository.timingKey(r.id, n), () => repo.timing(r, n, force: true)));
+        tasks.add(() => _ensure(QuranRepository.timingKey(r, n), () => repo.timing(r, n, force: true)));
       }
     }
     for (final r in reciters) {
