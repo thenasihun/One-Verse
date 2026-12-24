@@ -253,6 +253,19 @@ class _Ring extends CustomPainter {
   bool shouldRepaint(_Ring o) => o.v != v || o.color != color;
 }
 
+/// Whether the chart's axis counts hours: only the year chart, and only once
+/// its tallest bar reaches two hours. Below that, "0h 1h 1h" says nothing.
+@visibleForTesting
+bool chartInHours({required bool yearly, required double peakMinutes}) => yearly && peakMinutes >= 120;
+
+/// A value on the chart's axis: minutes, or hours such as "2h" or "1.5h".
+@visibleForTesting
+String chartAxisLabel(double minutes, {required bool hours}) {
+  if (!hours) return '${minutes.round()}';
+  final h = minutes / 60;
+  return h == h.roundToDouble() ? '${h.round()}h' : '${h.toStringAsFixed(1)}h';
+}
+
 class _BarChart extends StatefulWidget {
   final List<ChartBar> data;
   final bool hours;
@@ -273,7 +286,9 @@ class _BarChartState extends State<_BarChart> {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    final max = _niceMax(widget.data.fold<double>(10, (m, b) => math.max(m, b.minutes)));
+    final peak = widget.data.fold<double>(0, (m, b) => math.max(m, b.minutes));
+    final max = _niceMax(math.max(10.0, peak));
+    final hours = chartInHours(yearly: widget.hours, peakMinutes: peak);
     return LayoutBuilder(builder: (context, box) {
       const padL = 30.0;
       final w = box.maxWidth;
@@ -295,7 +310,7 @@ class _BarChartState extends State<_BarChart> {
             child: Stack(clipBehavior: Clip.none, children: [
               Positioned.fill(
                 child: CustomPaint(
-                  painter: _BarsPainter(widget.data, max, hover, c, padL, widget.hours),
+                  painter: _BarsPainter(widget.data, max, hover, c, padL, hours),
                 ),
               ),
               if (hover != null)
@@ -344,7 +359,7 @@ class _BarsPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (final t in [0.0, max / 2, max]) {
       canvas.drawLine(Offset(padL, y(t)), Offset(size.width, y(t)), grid);
-      _text(canvas, hours ? '${(t / 60).round()}h' : '${t.round()}', Offset(padL - 6, y(t) - 7), right: true);
+      _text(canvas, chartAxisLabel(t, hours: hours), Offset(padL - 6, y(t) - 7), right: true);
     }
     final every = data.length > 24 ? 5 : data.length > 12 ? 6 : 1;
     for (var i = 0; i < data.length; i++) {
@@ -370,7 +385,7 @@ class _BarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarsPainter o) => o.data != data || o.hover != hover || o.max != max || o.c != c;
+  bool shouldRepaint(_BarsPainter o) => o.data != data || o.hover != hover || o.max != max || o.c != c || o.hours != hours;
 }
 
 class _Calendar extends StatelessWidget {

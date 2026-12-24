@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oneverse/core/theme.dart';
+import 'package:oneverse/data/cache_store.dart';
+import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/data/catalog.dart';
+import 'package:oneverse/data/downloads.dart';
+import 'package:oneverse/data/models.dart';
+import 'package:oneverse/data/network.dart';
+import 'package:oneverse/data/offline_sync.dart';
+import 'package:oneverse/data/repository.dart';
+import 'package:oneverse/state/settings.dart';
+import 'package:oneverse/ui/screens/downloads_screen.dart';
+import 'package:oneverse/ui/screens/progress_screen.dart';
+import 'package:oneverse/ui/widgets/common.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FilesStore extends MemoryCacheStore {
+  @override
+  String? get filesRoot => '/nonexistent/oneverse-test';
+}
+
+/// Downloads with no files: recitation bytes are the records' sizes, and
+/// removing a reciter is only noted.
+class _FakeDownloads extends Downloads {
+  _FakeDownloads(super.repo) : super(net: NetworkStatus.instance);
+  final removed = <String>[];
+
+  void add(DownloadRecord r) {
+    debugAddRecord(r);
+    notifyListeners();
+  }
+
+  @override
+  Future<int> audioBytes() async => records.fold<int>(0, (t, r) => t + r.bytes);
+
+  @override
+  Future<void> removeReciter(String reciterId) async => removed.add(reciterId);
+}
+
+DownloadRecord _rec(int surah, String reciterId) => DownloadRecord(surah, reciterId, const ['en.sahih'], null, 15 << 20, DateTime(2026));
+
+void main() {
+  group('progress chart axis', () {
+    test('the year chart counts minutes until its tallest bar reaches two hours', () {
+      expect(chartInHours(yearly: true, peakMinutes: 45), isFalse);
+      expect(chartInHours(yearly: true, peakMinutes: 119.9), isFalse);
+      expect(chartInHours(yearly: true, peakMinutes: 120), isTrue);
+      expect(chartInHours(yearly: false, peakMinutes: 600), isFalse, reason: 'day, week and month always count minutes');
+    });
+
+    test('labels', () {
+      expect(chartAxisLabel(30, hours: false), '30');
+      expect(chartAxisLabel(0, hours: true), '0h');
+      expect(chartAxisLabel(120, hours: true), '2h');
+      expect(chartAxisLabel(90, hours: true), '1.5h', reason: 'not "2h" halfway up a 3h axis');
+    });
+  });
+
+  group('SectionTitle', () {
+    Widget host(Widget child) => MaterialApp(theme: AppTheme.build(Brightness.dark), home: Scaffold(body: child));
+
+    testWidgets('a section that leads to a list has a gold "See all" link', (t) async {
+      var opened = 0;
+      await t.pumpWidget(host(SectionTitle('Reciters', action: 'See all', onAction: () => opened++)));
+      final gold = t.element(find.byType(SectionTitle)).ov.gold;
+      expect(t.widget<Text>(find.text('See all')).style!.color, gold);
+      expect(t.widget<Text>(find.text('Reciters')).style!.fontSize, 17);
+      expect(t.getTopLeft(find.text('Reciters')).dx, 20);
+      final screen = t.view.physicalSize.width / t.view.devicePixelRatio;
+      expect(screen - t.getTopRight(find.text('See all')).dx, 20);
+      await t.tap(find.text('See all'));
+      expect(opened, 1);
+    });
+
+    testWidgets('a count without an action is not a link', (t) async {
+      await t.pumpWidget(host(const SectionTitle('Downloaded', action: '12')));
+      expect(find.byType(TextButton), findsNothing);
+      expect(t.widget<Text>(find.text('12')).style!.color, isNot(t.element(find.byType(SectionTitle)).ov.gold));
+    });
+  });
+
+  group('Downloads screen', () {
+    late _FakeDownloads dl;
+    late Settings settings;
+    late Widget app;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      NetworkStatus.instance.debugSet(NetKind.unmetered);
+      final store = _FilesStore();
+      CacheStore.instance = store;
+      settings = Settings();
+      await settings.load();
+      final repo = QuranRepository(store: store)
+        ..surahs = [for (var i = 1; i <= 114; i++) SurahInfo(i, '', 'Surah $i', '', 7, true)];
+      dl = _FakeDownloads(repo);
+      await dl.init();
+      app = MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: repo),
+          ChangeNotifierProvider<Downloads>.value(value: dl),
+          ChangeNotifierProvider.value(value: OfflineSync(repo)),
+          ChangeNotifierProvider.value(value: NetworkStatus.instance),
+        ],
+        child: MaterialApp(theme: AppTheme.build(Brightness.dark), home: const Scaffold(body: DownloadsScreen())),
+      );
+    });
+
+    void phone(WidgetTester t) {
+      t.view.physicalSize = const Size(1179, 4500);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+    }
+
+    testWidgets('a partial recording is counted as it is: all 95 recorded surahs', (t) async {
+      phone(t);
+      const id = 'ov.sudaisshuraimurdu';
+      final r = reciterById(id);
+      expect(r.surahCount, 95);
+      settings.update((x) => x.reciterId = id);
+      await t.pumpWidget(app);
+      expect(find.text('Download all 95 recorded surahs'), findsOneWidget);
+
+      for (var n = 1; n <= 114; n++) {
+        if (r.has(n)) dl.add(_rec(n, id));
+      }
+      await t.pumpAndSettle();
+      expect(find.text('All recorded surahs saved'), findsOneWidget);
+      expect(find.textContaining('All 95 recorded surahs play without internet'), findsOneWidget);
+      expect(find.textContaining('95 recorded surahs · '), findsWidgets);
+
+      await t.tap(find.text('Complete Quran'));
+      await t.pump();
+      expect(find.text('${r.name} chosen · all 95 recorded surahs play offline'), findsOneWidget);
+    });
+
+    testWidgets('storage used follows the download records', (t) async {
+      phone(t);
+      await t.pumpWidget(app);
+      await t.pumpAndSettle();
+      expect(find.text('Recitations 0 KB'), findsOneWidget);
+      dl.add(_rec(1, 'ar.alafasy'));
+      await t.pumpAndSettle();
+      expect(find.text('Recitations 15.0 MB'), findsOneWidget);
+      dl.add(_rec(2, 'ar.alafasy'));
+      await t.pumpAndSettle();
+      expect(find.text('Recitations 30.0 MB'), findsOneWidget);
+    });
+
+    testWidgets('"Remove all" asks first', (t) async {
+      phone(t);
+      for (final n in [1, 2, 3]) {
+        dl.add(_rec(n, 'ar.alafasy'));
+      }
+      await t.pumpWidget(app);
+      await t.pumpAndSettle();
+      await t.tap(find.text('By reciter'));
+      await t.pumpAndSettle();
+      final name = reciterById('ar.alafasy').name;
+      await t.tap(find.descendant(of: find.byType(ExpansionTile), matching: find.text(name)));
+      await t.pumpAndSettle();
+
+      final removeAll = find.text('Remove all of $name');
+      await t.ensureVisible(removeAll);
+      await t.pumpAndSettle();
+      await t.tap(removeAll);
+      await t.pumpAndSettle();
+      expect(find.text('Remove all of $name?'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(dl.removed, isEmpty);
+
+      await t.tap(removeAll);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Remove'));
+      await t.pumpAndSettle();
+      expect(dl.removed, ['ar.alafasy']);
+    });
+  });
+}

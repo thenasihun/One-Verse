@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/downloads.dart';
+import '../../data/models.dart';
 import '../../data/network.dart';
 import '../../data/offline_sync.dart';
 import '../../data/repository.dart';
@@ -23,6 +24,8 @@ class DownloadsScreen extends StatefulWidget {
 
 class _DownloadsScreenState extends State<DownloadsScreen> {
   Future<(int, int)>? _sizes;
+  /// The download records [_sizes] was measured for.
+  int? _sizesFor;
   bool _byReciter = false;
   bool _checking = false;
 
@@ -46,7 +49,13 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     final net = context.watch<NetworkStatus>();
     final s = context.watch<Settings>();
     final repo = context.read<QuranRepository>();
-    _sizes ??= _loadSizes(dl);
+    // Measured again whenever a download finishes or is removed, wherever
+    // that happens, not only from this screen.
+    final recordsKey = Object.hash(dl.records.length, dl.records.fold<int>(0, (t, r) => t + r.bytes));
+    if (_sizes == null || _sizesFor != recordsKey) {
+      _sizesFor = recordsKey;
+      _sizes = _loadSizes(dl);
+    }
     final complete = dl.completeReciters;
     final records = dl.records.where((r) => !complete.contains(r.reciterId)).toList()..sort((a, b) => a.surah.compareTo(b.surah));
     final until = sync.validUntil;
@@ -287,9 +296,10 @@ class _QuranCard extends StatelessWidget {
     final complete = done >= total;
     final job = dl.quranCurrent == null ? null : dl.jobFor(dl.quranCurrent!, plan?.reciterId);
 
+    final partial = total < 114;
     final String status;
     if (complete) {
-      status = 'All $total surahs play without internet · ${fmtBytes(dl.records.where((r) => r.reciterId == reciter.id).fold(0, (t, r) => t + r.bytes))}';
+      status = '${_allSurahs(reciter)} play without internet · ${fmtBytes(dl.records.where((r) => r.reciterId == reciter.id).fold(0, (t, r) => t + r.bytes))}';
     } else if (state == QuranState.running) {
       status = dl.quranCurrent != null ? 'Now: ${repo.surah(dl.quranCurrent!).nameEn} · ${fmtBytes(dl.quranBytes)} saved' : 'Starting…';
     } else if (state == QuranState.waitingForNetwork) {
@@ -321,7 +331,8 @@ class _QuranCard extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(complete ? 'Complete Quran saved' : 'Complete Quran', style: T.ui(16, w: FontWeight.w700, color: c.fg)),
+              Text(complete ? (partial ? 'All recorded surahs saved' : 'Complete Quran saved') : 'Complete Quran',
+                  style: T.ui(16, w: FontWeight.w700, color: c.fg)),
               Text(reciter.name, style: T.ui(12.5, color: c.fg3)),
             ]),
           ),
@@ -343,7 +354,8 @@ class _QuranCard extends StatelessWidget {
         Text(status, style: T.ui(12.5, color: dl.quranError != null && state == QuranState.paused ? c.gold : c.fg2, height: 1.4)),
         const SizedBox(height: 12),
         if (!active && !complete)
-          GoldButton('Download complete Quran', icon: Icons.download_rounded, expand: true, onTap: () => showQuranDownloadSheet(context))
+          GoldButton(partial ? 'Download ${_allSurahs(reciter).toLowerCase()}' : 'Download complete Quran',
+              icon: Icons.download_rounded, expand: true, onTap: () => showQuranDownloadSheet(context))
         else if (complete)
           GhostButton('Download for another reciter', icon: Icons.person_add_alt_1_rounded, expand: true, onTap: () => showQuranDownloadSheet(context))
         else
@@ -377,6 +389,10 @@ void _playSaved(BuildContext context, String reciterId, int surah) {
   Nav.surah(context, surah);
 }
 
+/// "All 114 surahs", or "All 95 recorded surahs" for a reciter who did not
+/// record the whole Quran.
+String _allSurahs(Reciter r) => r.surahCount < 114 ? 'All ${r.surahCount} recorded surahs' : 'All 114 surahs';
+
 /// One row for a reciter whose whole Quran is saved.
 class _CompleteRow extends StatelessWidget {
   final String reciterId;
@@ -393,7 +409,7 @@ class _CompleteRow extends StatelessWidget {
     return InkWell(
       onTap: () {
         context.read<Settings>().update((x) => x.reciterId = reciterId);
-        toast(context, '${r.name} chosen · every surah plays offline');
+        toast(context, '${r.name} chosen · ${_allSurahs(r).toLowerCase()} play offline');
         goToTab(1);
       },
       child: Padding(
@@ -408,7 +424,8 @@ class _CompleteRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('Complete Quran', style: T.ui(15, w: FontWeight.w600, color: c.fg)),
-              Text('${r.surahCount} surahs · ${fmtBytes(bytes)}${current ? ' · in use' : ' · tap to use'}', style: T.ui(12.5, color: c.fg3)),
+              Text('${r.surahCount}${r.surahCount < 114 ? ' recorded' : ''} surahs · ${fmtBytes(bytes)}${current ? ' · in use' : ' · tap to use'}',
+                  style: T.ui(12.5, color: c.fg3)),
               const SizedBox(height: 6),
               _Tag(r.name, c.raised, c.fg3),
             ]),
@@ -556,6 +573,19 @@ class _ReciterGroup extends StatelessWidget {
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
                   onPressed: () async {
+                    final yes = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: Text('Remove all of ${r.name}?'),
+                        content: Text('This deletes $count saved ${count == 1 ? 'surah' : 'surahs'} (${fmtBytes(bytes)}) in this voice from this phone. '
+                            'The Quran text stays.'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+                          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+                        ],
+                      ),
+                    );
+                    if (yes != true) return;
                     await dl.removeReciter(reciterId);
                     onChanged();
                   },
