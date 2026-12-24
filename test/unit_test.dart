@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
@@ -230,8 +233,61 @@ void main() {
       expect(exactVoiceFor('ur.maududi'), isNull);
       expect(voiceFor('ur.maududi')!.id, 'ur.khan', reason: 'same language when no exact match');
       expect(voiceFor('hi.hindi'), isNull);
+      expect(voiceFor('bn.bengali')!.id, 'bn.mp3quran');
+      expect(voiceFor('bn.hoque')!.id, 'bn.mp3quran', reason: 'same language when no exact match');
       for (final v in translationVoices) {
         expect(exactVoiceFor(v.textEdition!), v, reason: v.id);
+      }
+    });
+  });
+
+  group('ayah files from mp3quran.net spoken translations', () {
+    test('Bengali: one file per ayah, the two surahs the server lacks are left out', () {
+      final v = reciterById('bn.mp3quran');
+      expect(v.isTranslationVoice, isTrue);
+      expect(v.surahCount, 112);
+      expect(v.has(37), isFalse);
+      expect(v.has(43), isFalse);
+      final urls = QuranRepository.patternAyahUrls('bn.mp3quran', 2);
+      expect(urls.length, 286);
+      expect(urls.first, 'https://cdn.mp3quran.net/translation/bn/002/002-001.mp3');
+      expect(urls[254], 'https://cdn.mp3quran.net/translation/bn/002/002-255.mp3');
+      expect(QuranRepository.patternAyahUrls('bn.mp3quran', 37), isEmpty);
+    });
+
+    test('Hausa: Arabic and then Hausa in each ayah file, all 114 surahs, ayah sync', () {
+      final r = reciterById('ov.hausa');
+      expect(r.alsoReads, 'Hausa');
+      expect(r.surahCount, 114);
+      expect(r.hasAyahSync, isTrue);
+      expect(r.syncLabel, 'Ayah sync');
+      expect(r.voices, isEmpty, reason: 'the source does not name the reciter');
+      final nas = QuranRepository.patternAyahUrls('ha.mp3quran', 114);
+      expect(nas.length, 6);
+      expect(nas.last, 'https://cdn.mp3quran.net/translation/ha/114006.mp3');
+    });
+
+    test('the repository builds them without a request, even offline and before init', () async {
+      NetworkStatus.instance.debugSet(NetKind.offline);
+      final repo = QuranRepository(store: MemoryCacheStore());
+      final mulk = await repo.ayahAudio('ha.mp3quran', 67);
+      expect(mulk.length, 30);
+      expect(mulk[29], 'https://cdn.mp3quran.net/translation/ha/067030.mp3');
+      expect(await repo.ayahAudio('bn.mp3quran', 43), isEmpty);
+      NetworkStatus.instance.debugSet(NetKind.unmetered);
+    });
+
+    test('ayah counts match the bundled surah list', () {
+      final bundled = jsonDecode(File('assets/data/surahs.json').readAsStringSync()) as List;
+      expect(ayahCounts, [for (final s in bundled) s['numberOfAyahs']]);
+      expect(ayahCounts.reduce((a, b) => a + b), 6236);
+    });
+
+    test('every pattern is played by a reciter or voice and has both numbers', () {
+      final editions = {for (final r in [...reciters, ...translationVoices]) r.ayahEdition};
+      for (final e in ayahFilePatterns.keys) {
+        expect(editions, contains(e));
+        expect(ayahFilePatterns[e], allOf(contains('{s}'), contains('{a}')));
       }
     });
   });

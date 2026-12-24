@@ -36,8 +36,41 @@ const _sudaisShuraimUrdu = <int>{
   92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
 };
 
+/// Ayah-by-ayah audio that alquran.cloud does not have, by the
+/// [Reciter.ayahEdition] that plays it: the address of each ayah's file, with
+/// `{s}` for the surah and `{a}` for the ayah, each three digits. Both are
+/// mp3quran.net spoken translations (api.mp3quran.net/v4/spoken-translations,
+/// free, no key); every ayah of all 114 surahs was checked on 2026-12-25.
+const ayahFilePatterns = <String, String>{
+  // The meaning in Bengali alone, 128 kbps.
+  'bn.mp3quran': 'https://cdn.mp3quran.net/translation/bn/{s}/{s}-{a}.mp3',
+  // Each ayah recited in Arabic and then read in Hausa, 192 kbps.
+  'ha.mp3quran': 'https://cdn.mp3quran.net/translation/ha/{s}{a}.mp3',
+};
+
+/// Ayahs in each surah (6,236, as in assets/data/surahs.json), so the files of
+/// [ayahFilePatterns] are known before the surah list is loaded.
+const ayahCounts = <int>[
+  7, 286, 200, 176, 120, 165, 206, 75, 129, 109, 123, 111, 43, 52, 99, 128, 111, 110, 98, 135,
+  112, 78, 118, 64, 77, 227, 93, 88, 69, 60, 34, 30, 73, 54, 45, 83, 182, 88, 75, 85,
+  54, 53, 89, 59, 37, 35, 38, 29, 18, 45, 60, 49, 62, 55, 78, 96, 29, 22, 24, 13,
+  14, 11, 11, 18, 12, 12, 30, 52, 52, 44, 28, 28, 20, 56, 40, 31, 50, 40, 46, 42,
+  29, 19, 36, 25, 22, 17, 19, 26, 30, 20, 15, 21, 11, 8, 8, 19, 5, 8, 8, 11,
+  11, 8, 3, 9, 5, 4, 7, 3, 6, 3, 5, 4, 5, 6,
+];
+
+/// Surahs of the Bengali voice: the server lacks 37:126 and 43:51, so those
+/// two surahs are left out rather than stopping midway (checked 2026-12-25).
+const _bengaliVoice = <int>{
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+  31, 32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60,
+  61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88,
+  89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114,
+};
+
 /// Reciters shown in the app. Reciters with a [TimingSource] play a full-surah
-/// file (with word or ayah timings); the rest play alquran.cloud ayah files.
+/// file (with word or ayah timings); the rest play ayah files (alquran.cloud's,
+/// or those in [ayahFilePatterns]).
 const reciters = <Reciter>[
   Reciter(id: 'ar.alafasy', name: 'Mishary Alafasy', initials: 'MA', ayahEdition: 'ar.alafasy', timing: TimingSource.qdc(7), quranHubId: 'ar.alafasy.hafs'),
   Reciter(id: 'ar.mahermuaiqly', name: 'Maher Al-Muaiqly', initials: 'MM', ayahEdition: 'ar.mahermuaiqly', timing: TimingSource.github('maher-muaiqly'), quranHubId: 'ar.mahermuaiqly.hafs'),
@@ -75,6 +108,9 @@ const reciters = <Reciter>[
     alsoReads: 'Urdu',
     surahs: _sudaisShuraimUrdu,
   ),
+  // mp3quran.net's Hausa translation of the meanings: one file per ayah, the
+  // Arabic and then the Hausa. The source does not name the reciter.
+  Reciter(id: 'ov.hausa', name: 'Hausa Translation', initials: 'HA', style: 'With Hausa', ayahEdition: 'ha.mp3quran', alsoReads: 'Hausa'),
   Reciter(id: 'ar.husary', name: 'Mahmoud Al-Husary', initials: 'MH', ayahEdition: 'ar.husary', timing: TimingSource.qdc(6), quranHubId: 'ar.husary.hafs'),
   Reciter(id: 'ov.husarymuallim', name: 'Al-Husary', initials: 'HT', style: 'Teaching', timing: TimingSource.qdc(12), quranHubId: 'ar.husary.hafs'),
   Reciter(id: 'ar.minshawi', name: 'Siddiq Al-Minshawi', initials: 'SM', ayahEdition: 'ar.minshawi', timing: TimingSource.qdc(9), quranHubId: 'ar.minshawi.hafs'),
@@ -103,7 +139,7 @@ const reciters = <Reciter>[
   Reciter(id: 'ov.haneef', name: 'Abdulwadud Haneef', initials: 'AH', timing: TimingSource.mp3quran('https://cdn.mp3quran.net/audio/abdulwadood-haneef/r1/', read: 71), quranHubId: 'ar.abdulwadoodhaneef.hafs'),
 ];
 
-/// Translation voices (alquran.cloud ayah-by-ayah).
+/// Translation voices, ayah by ayah (alquran.cloud, or [ayahFilePatterns]).
 const translationVoices = <Reciter>[
   Reciter(id: 'en.walk', name: 'Ibrahim Walk', initials: 'EN', style: 'Translation', ayahEdition: 'en.walk', language: 'English · Saheeh Intl.', textEdition: 'en.sahih'),
   Reciter(id: 'ur.khan', name: 'Shamshad Ali Khan', initials: 'UR', style: 'Translation', ayahEdition: 'ur.khan', language: 'Urdu', textEdition: 'ur.jalandhry'),
@@ -113,6 +149,8 @@ const translationVoices = <Reciter>[
   Reciter(id: 'zh.chinese', name: 'Chinese', initials: 'ZH', style: 'Translation', ayahEdition: 'zh.chinese', language: 'Chinese', textEdition: 'zh.jian'),
   Reciter(id: 'uz.sodik-audio', name: 'Muhammad Sodik', initials: 'UZ', style: 'Translation', ayahEdition: 'uz.sodik-audio', language: 'Uzbek', textEdition: 'uz.sodik'),
   Reciter(id: 'tr.vakfi-audio', name: 'Diyanet Vakfı', initials: 'TR', style: 'Translation', ayahEdition: 'tr.vakfi-audio', language: 'Turkish', textEdition: 'tr.vakfi'),
+  // mp3quran.net; the source does not name the speaker.
+  Reciter(id: 'bn.mp3quran', name: 'Bengali', initials: 'BN', style: 'Translation', ayahEdition: 'bn.mp3quran', language: 'Bengali', textEdition: 'bn.bengali', surahs: _bengaliVoice),
 ];
 
 /// Language code of a translation id such as `ur.jalandhry`.
