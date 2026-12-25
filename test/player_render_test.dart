@@ -503,6 +503,12 @@ void main() {
         near('${makki ? 'Makki' : 'Madani'} top', top, placeInkTop[makki]!);
         near('${makki ? 'Makki' : 'Madani'} foot', foot, placeInkFoot[makki]!);
       }
+      final (l, r, top, foot) = await ink('ع', AppFonts.urdu, FontWeight.w700);
+      const a = SurahBandPainter.ainInk;
+      near('ain left', l, a.left);
+      near('ain right', r, a.right);
+      near('ain top', top, a.top);
+      near('ain foot', foot, a.bottom);
     });
     expect(off, isEmpty);
   });

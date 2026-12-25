@@ -212,21 +212,41 @@ class _ArtCard extends StatelessWidget {
             child: Opacity(
               opacity: openOpacity,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 34, 20, 20),
+                // The band sits high in the card (Farhan, 26 Dec).
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   SurahBand(info: info),
-                  // Who is heard, and how closely the screen follows it. The
-                  // reciter is changed from the dock below, not here.
-                  Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  // Who is heard, and how closely the screen follows it: a
+                  // small tag on the photo, so no row of pills takes the
+                  // room. The reciter is changed from the dock below.
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Expanded(
                         child: Row(children: [
-                          RecordingAvatar(r),
+                          Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
+                            RecordingAvatar(r),
+                            Positioned(bottom: -7, child: _SyncTag(sync, strong: pb.mode != ListenMode.translation && rec.hasWordSync, lit: pb.mode != ListenMode.translation && rec.hasAyahSync)),
+                          ]),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                               Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(15.5, w: FontWeight.w800, color: Colors.white).copyWith(height: 1.15)),
-                              if (meaning != null) ...[
+                              if (rec.alsoReads != null && pb.mode != ListenMode.translation) ...[
+                                // What else the recording reads, where the
+                                // meaning's voice goes for other reciters.
+                                const SizedBox(height: 3),
+                                Text.rich(
+                                  TextSpan(children: [
+                                    const TextSpan(text: 'Arabic + '),
+                                    TextSpan(
+                                      text: rec.alsoReads == 'Urdu' ? 'اردو' : rec.alsoReads,
+                                      style: rec.alsoReads == 'Urdu' ? const TextStyle(fontFamily: AppFonts.urdu, fontSize: 12.5, height: 1) : null,
+                                    ),
+                                  ]),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.ui(12, w: FontWeight.w600, color: white82, height: 1.2),
+                                ),
+                              ] else if (meaning != null) ...[
                                 const SizedBox(height: 3),
                                 Text(meaning, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, w: FontWeight.w600, color: white82)),
                               ],
@@ -245,14 +265,6 @@ class _ArtCard extends StatelessWidget {
                             style: T.display(pb.ayah >= 100 ? 50 : pb.ayah >= 10 ? 68 : 84, color: Colors.white).copyWith(height: 0.85)),
                       ],
                     ]),
-                    const SizedBox(height: 12),
-                    // How closely the screen follows the recording, and what
-                    // else it reads, on a line of their own.
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      _CardPill(child: Text(sync, maxLines: 1, style: _CardPill.style)),
-                      if (rec.alsoReads != null && pb.mode != ListenMode.translation) _CardPill.lang(rec.alsoReads!),
-                    ]),
-                  ]),
                 ]),
               ),
             ),
@@ -297,52 +309,27 @@ class _ArtCard extends StatelessWidget {
   }
 }
 
-/// A small glass pill on the surah card: "Word sync", "Ayah sync", "Full
-/// surah" or "Meaning only", or the language the recording also reads.
-class _CardPill extends StatelessWidget {
-  final Widget child;
-  const _CardPill({required this.child});
-
-  static final style = T.ui(13, w: FontWeight.w800, color: Colors.white, height: 1);
-
-  /// "Arabic + اردو": the two scripts on one baseline, where their ink
-  /// centres in the pill.
-  factory _CardPill.lang(String lang) {
-    final native = lang == 'Urdu' ? 'اردو' : lang;
-    return _CardPill(
-      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        Text('Arabic +', style: style),
-        const SizedBox(width: 6),
-        Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 14, height: 1, color: Colors.white)),
-      ]),
-    );
-  }
-
-  /// Where every pill's baseline sits in its 28-high inside: there the
-  /// Latin capitals centre. The baseline is placed from the top, never by
-  /// centring the text's box, because the Urdu font's tall box would push
-  /// "Arabic +" low (it sat about 4 px under "Full surah" on the phone).
-  static const _baseline = 18.5;
+/// How closely the screen follows the recording ("Word sync", "Ayah sync",
+/// "Full surah" or "Meaning only"), as a small tag over the foot of the
+/// reciter's photo: green where the ayah is followed, glass where it is not.
+class _SyncTag extends StatelessWidget {
+  final String label;
+  final bool strong, lit;
+  const _SyncTag(this.label, {required this.strong, required this.lit});
 
   @override
   Widget build(BuildContext context) {
-    // Shrinks a little, rather than overflow, when a large text size makes
-    // it wider than the card.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      alignment: AlignmentDirectional.centerStart,
+    final c = context.ov;
+    // A label on a picture: it keeps its size whatever the text size.
+    return MediaQuery.withNoTextScaling(
       child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.fromLTRB(7, 2.5, 7, 2.5),
         decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.28),
-          borderRadius: BorderRadius.circular(15),
+          color: strong ? c.emerald : lit ? c.emerald.withValues(alpha: 0.6) : Colors.black.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(99),
           border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
         ),
-        // A Row of its own size: an aligned box would take the whole line.
-        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Baseline(baseline: _baseline, baselineType: TextBaseline.alphabetic, child: child),
-        ]),
+        child: Text(label.toUpperCase(), maxLines: 1, style: T.ui(8, w: FontWeight.w800, color: Colors.white, height: 1).copyWith(letterSpacing: 0.4)),
       ),
     );
   }

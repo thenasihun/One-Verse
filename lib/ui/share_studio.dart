@@ -692,9 +692,8 @@ class _ShareStudioState extends State<ShareStudio> {
               size: size,
               pattern: pattern,
               highlight: _cardAyah != null ? _cardWord : -2,
-              reciter: format == ShareFormat.image || format == ShareFormat.video
-                  ? (hear == ListenMode.translation && format == ShareFormat.video ? voice?.name : _reciter.name)
-                  : null,
+              // Only a video is heard: an image names no reciter.
+              reciter: format == ShareFormat.video ? (hear == ListenMode.translation ? voice?.name : _reciter.name) : null,
             ),
           );
     final bottom = MediaQuery.paddingOf(context).bottom;

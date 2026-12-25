@@ -265,7 +265,12 @@ class _MomentCard extends StatelessWidget {
             Row(children: [
               Icon(icon, size: 14, color: _tileMuted),
               const SizedBox(width: 6),
-              Text(m.kicker.toUpperCase(), style: T.label(_tileMuted).copyWith(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              // Some days' kickers are long: at a large text size one ends in
+              // "…" rather than run past the tile.
+              Flexible(
+                child: Text(m.kicker.toUpperCase(),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: T.label(_tileMuted).copyWith(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              ),
             ]),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(15, w: FontWeight.w700, color: Colors.white, height: 1.2)),

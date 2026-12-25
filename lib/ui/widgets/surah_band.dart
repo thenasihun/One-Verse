@@ -91,10 +91,19 @@ class SurahBandPainter extends CustomPainter {
   /// The band's middle line, the centre of the cartouche and both circles.
   static const mid = 38.0;
 
-  /// The middle of the open belly of the ع, where the ruku count sits: the
-  /// centre of the room inside its bowl, as far from the bowl's inner edge
-  /// above, below and on the left as from the line closing its mouth.
-  static const rukuAt = Offset(246 + 29.4, 8 + 34.6);
+  /// The ink of ع in Noto Nastaliq Urdu Bold, in ems from the pen on the
+  /// baseline (up is positive): left, top, right, foot. Measured from the
+  /// font at 400 px, as are the other ink tables here.
+  static const ainInk = Rect.fromLTRB(0.0175, 0.8266, 0.9025, -0.3709);
+
+  /// The ع's size: its ink 44 high, inside the circle's inner line.
+  static const ainSize = 44 / (0.8266 + 0.3709);
+
+  /// The ruku count's badge: a small gold disc on the right circle's ring,
+  /// low on its outer side, so the bold ع keeps the whole circle (inside
+  /// it no room is left clear of its strokes for a number).
+  static const rukuAt = Offset(276 + 21.2, mid + 21.2);
+  static const rukuBadge = 9.5;
 
   /// The widest the name, the diamond and مكية may run together inside the
   /// cartouche's inner line, at the height of the name.
@@ -149,34 +158,18 @@ class SurahBandPainter extends CustomPainter {
           ..strokeWidth = 0.8
           ..color = gold.withValues(alpha: 0.55));
 
-    // The ruku sign ع, its head and its bowl, in a 60 × 60 box on the
-    // right circle; one layer, so the two strokes join without a seam.
-    canvas.saveLayer(const Rect.fromLTWH(246, 8, 60, 60), Paint()..color = const Color.fromRGBO(0, 0, 0, 0.62));
-    canvas.translate(246, 8);
-    final ain = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = gold;
-    canvas.drawPath(
-        Path()
-          ..moveTo(37.5, 12.5)
-          ..cubicTo(33, 8.5, 25.5, 9.5, 25.5, 14.5)
-          ..cubicTo(25.5, 18.5, 30, 20, 35.5, 18.5),
-        ain..strokeWidth = 2.8);
-    canvas.drawPath(
-        Path()
-          ..moveTo(35.5, 18.5)
-          ..cubicTo(24, 19, 16.5, 26, 16.5, 34.5)
-          ..cubicTo(16.5, 44, 25, 50.5, 34.5, 50.5)
-          ..cubicTo(39, 50.5, 42.5, 49, 44.5, 47),
-        ain..strokeWidth = 3.4);
-    canvas.restore();
+    // The ruku sign ع, in Noto Nastaliq Urdu Bold as a calligrapher writes
+    // it in the margin of a mushaf, its ink centred in the right circle.
+    final ain = _text('ع', AppFonts.urdu, ainSize, FontWeight.w700, gold);
+    _paintAt(canvas, ain, right.dx - (ainInk.left + ainInk.right) / 2 * ainSize, mid + (ainInk.top + ainInk.bottom) / 2 * ainSize);
+    // The badge, ringed in the card's dark so it stands off the circle.
+    canvas.drawCircle(rukuAt, rukuBadge + 1.6, Paint()..color = const Color(0xFF2A0C16));
+    canvas.drawCircle(rukuAt, rukuBadge, Paint()..color = gold);
 
     // The counts: their ink centred in the star and in the belly of the ع.
     // Long numbers get smaller to stay clear of the lines around them.
     _digits(canvas, info.ayahs, left, fit: (w, h) => math.min(1, math.min(28 / w, 39.6 / (w + h))));
-    _digits(canvas, info.rukus, rukuAt, fit: (w, h) => math.min(1, 15 / w));
+    _digits(canvas, info.rukus, rukuAt, color: const Color(0xFF2A0C16), fit: (w, h) => math.min(0.62, math.min(12.5 / w, 9.5 / h)));
 
     // The name · مكية, centred in the cartouche (right to left).
     final makki = info.meccan;
@@ -226,14 +219,14 @@ class SurahBandPainter extends CustomPainter {
 
   /// [n] in Arabic digits, gold, with its ink centred on [at]: 21 high, or
   /// smaller by [fit] (given the ink's width and height at 21).
-  static void _digits(Canvas canvas, int n, Offset at, {required double Function(double w, double h) fit}) {
+  static void _digits(Canvas canvas, int n, Offset at, {Color color = gold, required double Function(double w, double h) fit}) {
     final text = arNum(n);
     final ink = [for (final ch in text.split('')) digitInk['٠١٢٣٤٥٦٧٨٩'.indexOf(ch)]];
     // Digits run left to right, even in Arabic.
     final l = ink.first.$1 / 1000, r = (ink.length - 1) * digitCell + ink.last.$2 / 1000;
     final top = ink.map((d) => d.$3).reduce(math.max) / 1000, foot = ink.map((d) => d.$4).reduce(math.min) / 1000;
     final size = 21 * fit((r - l) * 21, (top - foot) * 21);
-    final tp = _text(text, 'AmiriQuran', size, FontWeight.w400, gold);
+    final tp = _text(text, 'AmiriQuran', size, FontWeight.w400, color);
     _paintAt(canvas, tp, at.dx - (l + r) / 2 * size, at.dy + (top + foot) / 2 * size);
   }
 
