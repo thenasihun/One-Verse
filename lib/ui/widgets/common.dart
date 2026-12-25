@@ -42,37 +42,61 @@ class Art extends StatelessWidget {
 
   /// How strongly the star lattice shows; 0 hides it.
   final double pattern;
-  const Art({super.key, required this.seed, this.child, this.radius = const BorderRadius.all(Radius.circular(22)), this.padding = EdgeInsets.zero, this.colors, this.pattern = 0.09});
+
+  /// The lattice: one star every [cell] px, each two squares of side
+  /// 2×[star], drawn [stroke] px wide.
+  final double cell, star, stroke;
+
+  /// A hairline drawn over the edge, or none.
+  final Color? border;
+  const Art({
+    super.key,
+    required this.seed,
+    this.child,
+    this.radius = const BorderRadius.all(Radius.circular(22)),
+    this.padding = EdgeInsets.zero,
+    this.colors,
+    this.pattern = 0.09,
+    this.cell = 56,
+    this.star = 12,
+    this.stroke = 1,
+    this.border,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = colors ?? artFor(seed);
-    return ClipRRect(
+    final art = ClipRRect(
       borderRadius: radius,
       child: DecoratedBox(
         decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c)),
         child: CustomPaint(
-          painter: pattern <= 0 ? null : _StarLattice(pattern),
+          painter: pattern <= 0 ? null : _StarLattice(pattern, cell, star, stroke),
           child: Padding(padding: padding, child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child ?? const SizedBox())),
         ),
       ),
+    );
+    if (border == null) return art;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(borderRadius: radius, border: Border.all(color: border!)),
+      child: art,
     );
   }
 }
 
 class _StarLattice extends CustomPainter {
-  final double alpha;
-  _StarLattice(this.alpha);
+  final double alpha, step, r, stroke;
+  _StarLattice(this.alpha, this.step, this.r, this.stroke);
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      ..strokeWidth = stroke
       ..color = Colors.white.withValues(alpha: alpha);
-    const step = 56.0;
     for (var y = 0.0; y < size.height + step; y += step) {
       for (var x = 0.0; x < size.width + step; x += step) {
-        _star(canvas, Offset(x + 28, y + 28), 12, p);
+        _star(canvas, Offset(x + step / 2, y + step / 2), r, p);
       }
     }
   }
@@ -88,7 +112,7 @@ class _StarLattice extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StarLattice oldDelegate) => oldDelegate.alpha != alpha;
+  bool shouldRepaint(covariant _StarLattice old) => old.alpha != alpha || old.step != step || old.r != r || old.stroke != stroke;
 }
 
 /// Ayah or surah number inside an eight-pointed star.
@@ -358,12 +382,15 @@ class RoundIcon extends StatelessWidget {
   final String tooltip;
   final double size;
   final Color? color;
-  const RoundIcon(this.icon, {super.key, required this.tooltip, this.onTap, this.size = 40, this.color});
+
+  /// The glyph's size; 55% of [size] when null.
+  final double? iconSize;
+  const RoundIcon(this.icon, {super.key, required this.tooltip, this.onTap, this.size = 40, this.color, this.iconSize});
   @override
   Widget build(BuildContext context) => IconButton(
         onPressed: onTap,
         tooltip: tooltip,
-        iconSize: size * 0.55,
+        iconSize: iconSize ?? size * 0.55,
         style: IconButton.styleFrom(minimumSize: Size(size, size), foregroundColor: color ?? context.ov.fg),
         icon: Icon(icon),
       );
@@ -435,40 +462,51 @@ class SyncBadge extends StatelessWidget {
   }
 }
 
-/// A section heading, 20px in from both edges. With [onAction] the action is
-/// a gold link (such as "See all"); without it, a quiet note such as a count.
+/// A section heading, 20px in from both edges: 20px above the title, 10px
+/// below it. With [onAction] the action is a gold link (such as "See all");
+/// without it, a quiet note such as a count.
 class SectionTitle extends StatelessWidget {
   final String title;
   final String? action;
   final VoidCallback? onAction;
-  const SectionTitle(this.title, {super.key, this.action, this.onAction});
+
+  /// What a screen reader says for the link; "[action]: [title]" when null.
+  final String? actionLabel;
+  const SectionTitle(this.title, {super.key, this.action, this.onAction, this.actionLabel});
+
+  static const _above = 20.0, _below = 10.0;
+
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    // The link's own 12px padding brings its text to 20px from the edge,
-    // while its tap area stays 44px tall.
+    final link = action != null && onAction != null;
+    // The link takes the heading's whole height, the space above and below
+    // the title included, so its tap area stays about 48px tall; its own 12px
+    // side padding brings its text to 20px from the edge.
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, action != null && onAction != null ? 8 : 20, 6),
-      child: SizedBox(
-        height: 44,
-        child: Row(children: [
-          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(17, w: FontWeight.w700, color: c.fg))),
-          if (action != null)
-            onAction == null
-                ? Text(action!, style: T.ui(13, w: FontWeight.w600, color: c.fg3))
-                : TextButton(
-                    onPressed: onAction,
-                    style: TextButton.styleFrom(
-                      foregroundColor: c.gold,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      minimumSize: const Size(48, 44),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    // "See all" alone does not say which list it opens.
-                    child: Text(action!, semanticsLabel: '${action!}: $title', style: T.ui(13.5, w: FontWeight.w700, color: c.gold)),
+      padding: EdgeInsets.only(left: 20, right: link ? 8 : 20),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: _above, bottom: _below),
+            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(17, w: FontWeight.w700, color: c.fg).copyWith(height: 1.2)),
+          ),
+        ),
+        if (action != null)
+          onAction == null
+              ? Text(action!, style: T.ui(13, w: FontWeight.w600, color: c.fg3))
+              : TextButton(
+                  onPressed: onAction,
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.gold,
+                    padding: const EdgeInsets.fromLTRB(12, _above, 12, _below),
+                    minimumSize: const Size(48, 0),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-        ]),
-      ),
+                  // "See all" alone does not say which list it opens.
+                  child: Text(action!, semanticsLabel: actionLabel ?? '${action!}: $title', style: T.ui(13, w: FontWeight.w700, color: c.gold)),
+                ),
+      ]),
     );
   }
 }
