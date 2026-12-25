@@ -46,9 +46,17 @@ class SurahInfo {
 
   /// The Arabic name as a title shows it, without harakat, Quranic marks or
   /// tatweel, and with a plain alif for alif wasla: ٱلْمُلْك becomes الملك.
+  /// An alif carrying a maddah sign is the letter alif madda: آل عمران.
   String get nameArPlain {
     final out = StringBuffer();
-    for (final r in nameAr.runes) {
+    final runes = nameAr.runes.toList();
+    for (var i = 0; i < runes.length; i++) {
+      final r = runes[i];
+      if (r == 0x0627 && i + 1 < runes.length && runes[i + 1] == 0x0653) {
+        out.writeCharCode(0x0622);
+        i++;
+        continue;
+      }
       if ((r >= 0x064B && r <= 0x065F) || r == 0x0670 || r == 0x0640 || (r >= 0x06D6 && r <= 0x06ED)) continue;
       out.writeCharCode(r == 0x0671 ? 0x0627 : r);
     }
