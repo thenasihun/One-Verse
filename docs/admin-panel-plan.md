@@ -1,6 +1,8 @@
 # Admin panel: plan
 
-Not built. Farhan approved the mockup on 25 December 2026; the card (Blaze) comes later. One private web page that
+Built: the update reminder, the panel with its login, and the notice board; how they work and how to set them up is in
+[admin-panel.md](admin-panel.md). The rest is not built. Farhan approved the mockup on 25 December 2026; the card (Blaze)
+comes later. One private web page that
 controls the notice board, push notifications, the update reminder, data deletion and (item 4 in `future-features.md`)
 the video backgrounds.
 Checked against Google's own pages on 25 December 2026; the links are the pages that decide each point.
@@ -88,7 +90,7 @@ People can still refuse it.
 It works on [Android 5 and later](https://developer.android.com/guide/playcore/in-app-updates), for copies from Google
 Play. Play says that there is a new version, not its name or what is new, so the card does not say either.
 
-**In the app** (built, without "important update"): `lib/state/app_update.dart` decides what is shown and when,
+**In the app** (built, with "important update"): `lib/state/app_update.dart` decides what is shown and when,
 `lib/ui/widgets/update_card.dart` is the card, and `PlayUpdates.kt` talks to Google's own library. The package
 `in_app_update` was not used: it gives no answer when a download is cancelled.
 
@@ -159,8 +161,8 @@ automation and uploading videos from the panel need a card.
 
 ## Order
 
-1. Update reminder: built, in the next release. No panel needed, and every release after it benefits. "Important update" comes with step 2.
-2. Panel with login and the notice board.
+1. Update reminder: built, in the next release. No panel needed, and every release after it benefits. "Important update": built with step 2.
+2. Panel with login and the notice board: built.
 3. Push notifications. The app needs Firebase Messaging in a release first, also for Firebase's own page.
 4. Automatic data deletion.
 5. Video backgrounds. The list and the app's part do not need the card.

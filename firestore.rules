@@ -1,0 +1,107 @@
+rules_version = '2';
+
+// Who may read and write what. Anything not named here is refused.
+// The shape of board/live is the one lib/data/board.dart reads: change them together, then run tool/rules_test/.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Signed in with Google, with an email Google has checked. Plain letters only: lower() below knows A to Z and no
+    // others, and a "/" would point to another document.
+    function signedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.matches('[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+');
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(myEmail()));
+    }
+
+    function isWhole(n, low, high) {
+      return n is int && n >= low && n <= high;
+    }
+
+    function isText(s, longest) {
+      return s is string && s.size() <= longest;
+    }
+
+    // "2.4.0", or empty for none.
+    function isVersion(v) {
+      return v is string && (v == '' || v.matches('[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,4}'));
+    }
+
+    function isId(s) {
+      return s is string && s.matches('[A-Za-z0-9_-]{1,64}');
+    }
+
+    // A field that is missing is an error, and an error is a refusal.
+    function isBoard(b) {
+      return b.keys().hasOnly(['every', 'importantBelow', 'notice'])
+        && isWhole(b.every, 15, 1440)
+        && isVersion(b.importantBelow)
+        // Missing until the first notice is written.
+        && (!('notice' in b) || isNotice(b.notice));
+    }
+
+    function isNotice(n) {
+      return n.keys().hasOnly(['id', 'on', 'en', 'ur', 'picture', 'opens', 'from', 'until', 'below', 'closable'])
+        && isId(n.id)
+        && n.on is bool
+        && isWords(n.en)
+        && n.ur is map && (n.ur.size() == 0 || isWords(n.ur))
+        && (n.picture == '' || isId(n.picture))
+        && isTarget(n.opens)
+        // Until 2100: a time too large for a date would be an error in the app.
+        && isWhole(n.from, 1, 4102444800000) && isWhole(n.until, 1, 4102444800000) && n.until > n.from
+        && isVersion(n.below)
+        && n.closable is bool;
+    }
+
+    function isWords(w) {
+      return w.keys().hasOnly(['title', 'subtitle', 'button'])
+        && isText(w.title, 40) && w.title.trim() != ''
+        && isText(w.subtitle, 120)
+        && isText(w.button, 24);
+    }
+
+    // What the button opens, with the fields of its kind and no others.
+    function isTarget(o) {
+      return (o.kind == 'none' && o.keys().hasOnly(['kind']))
+        || (o.kind == 'screen' && o.keys().hasOnly(['kind', 'screen'])
+          && o.screen in ['surahs', 'progress', 'library', 'playlists', 'bookmarks'])
+        || (o.kind == 'surah' && o.keys().hasOnly(['kind', 'surah', 'ayah'])
+          && isWhole(o.surah, 1, 114) && isWhole(o.ayah, 1, 286))
+        || (o.kind == 'web' && o.keys().hasOnly(['kind', 'url'])
+          && isText(o.url, 500) && o.url.matches('https://[^/\\s]+[.]\\S+'));
+    }
+
+    // The app reads this without a sign-in or a key.
+    match /board/live {
+      allow get: if true;
+      allow create, update: if isAdmin() && isBoard(request.resource.data);
+    }
+
+    // Never changed: a new picture is a new document, because phones keep the one they have.
+    match /pictures/{id} {
+      allow get: if true;
+      allow create: if isAdmin()
+        && isId(id)
+        && request.resource.data.keys().hasOnly(['type', 'data'])
+        && request.resource.data.type in ['image/jpeg', 'image/webp']
+        && request.resource.data.data is bytes
+        && request.resource.data.data.size() > 0
+        && request.resource.data.data.size() <= 100 * 1024;
+      allow delete: if isAdmin();
+    }
+
+    // Written by hand in the Firebase console, so a stolen sign-in cannot add another.
+    match /admins/{email} {
+      allow get: if signedIn() && myEmail() == email;
+    }
+  }
+}

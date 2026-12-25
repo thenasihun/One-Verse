@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>One Verse admin</title>
+<link rel="icon" href="/gen/logo.png">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+
+<!-- Material Icons, by Google (Apache 2.0) -->
+<svg hidden>
+<symbol id="i-campaign" viewBox="0 0 24 24"><path d="M18 11v2h4v-2h-4zM16 17.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6C20 5.07 19.6 4.53 19.2 4c-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm5.03 1.71L11 9.53v4.94l-1.97-1.18-.48-.29H4v-2h4.55l.48-.29zM15.5 12c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z"/></symbol>
+<symbol id="i-update" viewBox="0 0 24 24"><path d="M17 1.01L7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14zm-2.21-6H13V9c0-.55-.45-1-1-1s-1 .45-1 1v4H9.21c-.45 0-.67.54-.35.85l2.79 2.79c.2.2.51.2.71 0l2.79-2.79c.31-.31.09-.85-.36-.85z"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M5 5h6c.55 0 1-.45 1-1s-.45-1-1-1H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h6c.55 0 1-.45 1-1s-.45-1-1-1H5V5z"/><path d="M20.65 11.65l-2.79-2.79c-.32-.32-.86-.1-.86.35V11h-7c-.55 0-1 .45-1 1s.45 1 1 1h7v1.79c0 .45.54.67.85.35l2.79-2.79c.2-.19.2-.51.01-.7z"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10zm-6-3c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2z"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M18.3 5.71c-.39-.39-1.02-.39-1.41 0L12 10.59 7.11 5.7c-.39-.39-1.02-.39-1.41 0-.39.39-.39 1.02 0 1.41L10.59 12 5.7 16.89c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L12 13.41l4.89 4.89c.39.39 1.02.39 1.41 0 .39-.39.39-1.02 0-1.41L13.41 12l4.89-4.89c.38-.38.38-1.02 0-1.4z"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4.86 8.86l-3 3.87L9 13.14 6 17h12l-3.86-5.14z"/></symbol>
+<symbol id="i-web" viewBox="0 0 24 24"><path d="M18 19H6c-.55 0-1-.45-1-1V6c0-.55.45-1 1-1h5c.55 0 1-.45 1-1s-.45-1-1-1H5c-1.11 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-6c0-.55-.45-1-1-1s-1 .45-1 1v5c0 .55-.45 1-1 1zM14 4c0 .55.45 1 1 1h2.59l-9.13 9.13c-.39.39-.39 1.02 0 1.41.39.39 1.02.39 1.41 0L19 6.41V9c0 .55.45 1 1 1s1-.45 1-1V4c0-.55-.45-1-1-1h-5c-.55 0-1 .45-1 1z"/></symbol>
+<symbol id="i-surahs" viewBox="0 0 24 24"><path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/><path d="M17.5 10.5c.88 0 1.73.09 2.5.26V9.24c-.79-.15-1.64-.24-2.5-.24-1.7 0-3.24.29-4.5.83v1.66c1.13-.64 2.7-.99 4.5-.99zM13 12.49v1.66c1.13-.64 2.7-.99 4.5-.99.88 0 1.73.09 2.5.26V11.9c-.79-.15-1.64-.24-2.5-.24-1.7 0-3.24.3-4.5.83zM17.5 14.33c-1.7 0-3.24.29-4.5.83v1.66c1.13-.64 2.7-.99 4.5-.99.88 0 1.73.09 2.5.26v-1.52c-.79-.16-1.64-.24-2.5-.24z"/></symbol>
+<symbol id="i-progress" viewBox="0 0 24 24"><path d="M21 8c-1.45 0-2.26 1.44-1.93 2.51l-3.55 3.56c-.3-.09-.74-.09-1.04 0l-2.55-2.55C12.27 10.45 11.46 9 10 9c-1.45 0-2.27 1.44-1.93 2.52l-4.56 4.55C2.44 15.74 1 16.55 1 18c0 1.1.9 2 2 2 1.45 0 2.26-1.44 1.93-2.51l4.55-4.56c.3.09.74.09 1.04 0l2.55 2.55C12.73 16.55 13.54 18 15 18c1.45 0 2.27-1.44 1.93-2.52l3.56-3.55c1.07.33 2.51-.48 2.51-1.93 0-1.1-.9-2-2-2z"/><path d="M15 9l.94-2.07L18 6l-2.06-.93L15 3l-.92 2.07L12 6l2.08.93zM3.5 11L4 9l2-.5L4 8l-.5-2L3 8l-2 .5L3 9z"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path d="M12 2C6.49 2 2 6.49 2 12s4.49 10 10 10 10-4.49 10-10S17.51 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm2.59-11.41L16 10l-4 4-4-4 1.41-1.41L11 10.17V6h2v4.17l1.59-1.58zM17 17H7v-2h10v2z"/></symbol>
+<symbol id="i-playlists" viewBox="0 0 24 24"><path d="M14 6H4c-.55 0-1 .45-1 1s.45 1 1 1h10c.55 0 1-.45 1-1s-.45-1-1-1zm0 4H4c-.55 0-1 .45-1 1s.45 1 1 1h10c.55 0 1-.45 1-1s-.45-1-1-1zM4 16h6c.55 0 1-.45 1-1s-.45-1-1-1H4c-.55 0-1 .45-1 1s.45 1 1 1zM19 6c-1.1 0-2 .9-2 2v6.18c-.31-.11-.65-.18-1-.18-1.84 0-3.28 1.64-2.95 3.54.21 1.21 1.2 2.2 2.41 2.41 1.9.33 3.54-1.11 3.54-2.95V8h2c.55 0 1-.45 1-1s-.45-1-1-1h-2z"/></symbol>
+<symbol id="i-bookmarks" viewBox="0 0 24 24"><path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V6c0-.55.45-1 1-1h8c.55 0 1 .45 1 1v12z"/></symbol>
+</svg>
+
+<div class="login" id="login">
+<div class="lcard" id="sign-in"><img class="logo" src="/gen/logo.png" alt=""><h1>One Verse admin</h1><p>Only the Google accounts on the list can open this page.</p>
+<p class="say" role="status">One moment…</p><button type="button" class="btn gold2 wide" data-sign-in hidden>Sign in with Google</button></div>
+<div class="lcard" id="not-listed" hidden><div class="warn"><svg class="i"><use href="#i-lock"/></svg></div><h1 tabindex="-1">This account is not on the list</h1><p>You signed in as <span id="not-listed-email"></span>. Ask the main account to add it, or use another one.</p>
+<p class="say" role="status"></p><button type="button" class="btn line wide" data-sign-in>Use another account</button></div>
+</div>
+
+<div class="app" id="app" hidden>
+<aside>
+<div class="brand"><img class="logo" src="/gen/logo.png" alt=""><b>One Verse</b><small>Admin</small></div>
+<nav aria-label="Pages">
+<a href="/notice"><svg class="i" aria-hidden="true"><use href="#i-campaign"/></svg>Notice board</a>
+<a href="/update"><svg class="i" aria-hidden="true"><use href="#i-update"/></svg>App update</a>
+</nav>
+<div class="me"><span id="email"></span><button type="button" class="lnk" id="sign-out"><svg class="i s16" aria-hidden="true"><use href="#i-logout"/></svg>Sign out</button></div>
+</aside>
+<main>
+
+<section id="notice" hidden>
+<div class="ph"><div><h1 tabindex="-1">Notice board</h1><p id="n-state" hidden><span class="pill"></span><span></span></p></div>
+<div class="pa"><button type="button" class="btn line" id="take-down" hidden>Take down</button><button type="submit" form="n-form" class="btn gold2" id="publish" hidden>Publish</button></div></div>
+<div class="told"><p class="say" role="status"></p><button type="button" class="btn line sm" data-reload hidden></button></div>
+<div class="two" id="n-body" hidden>
+<form id="n-form" novalidate autocomplete="off">
+<div class="seg" role="group" aria-label="Language of the text"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ur" aria-pressed="false" aria-label="Urdu"><svg viewBox="0 -90 138 100" aria-hidden="true"><path d="M2 7L2 5C5 3 8 1 10-1C13-2 15-4 17-6C21-9 24-12 26-14C28-17 29-19 29-20C29-20 29-20 29-21C28-20 27-20 26-19C25-19 23-19 22-19C21-19 19-19 18-20C17-20 16-21 15-22C14-24 14-25 14-26C14-27 14-29 14-30C14-31 15-32 16-34L19-40C21-43 23-45 26-45C28-45 29-44 31-43C32-42 33-40 34-37C34-35 35-32 35-28C35-26 34-24 34-22C34-20 33-18 33-15C32-13 31-11 30-8C28-6 27-4 25-2C24-2 23-1 22 0C20 1 18 1 16 2C14 3 12 4 9 5C7 6 5 6 2 7ZM38 7L38 5C39 4 41 3 43 1C46 0 48-1 50-3C52-4 54-6 56-7C58-9 60-10 61-12C62-13 63-15 63-16C63-17 62-18 61-19C61-21 59-22 57-24C55-26 52-27 49-29C49-30 50-31 50-32C51-34 52-36 53-37C54-39 55-41 55-42C56-44 57-45 58-46L59-46C60-45 62-43 64-41C66-40 67-38 68-35C69-33 70-30 70-27C70-24 69-21 69-19C68-16 67-13 66-11C65-8 63-6 62-4C60-2 59 0 57 1C55 2 53 3 49 4C46 5 42 6 38 7ZM68 4L68 1C69 0 71-1 73-2C75-4 77-5 79-7C82-9 84-10 86-12C88-14 89-16 91-17C92-19 94-20 95-21C95-22 96-23 97-25C98-26 99-28 100-30C100-32 101-34 102-36C103-38 104-40 105-42L108-42C106-36 105-32 103-27C102-23 101-19 99-16C98-13 96-10 95-8C93-6 91-4 90-3C89-2 88-2 87-2C86-1 85-1 84 0C83 0 81 0 79 1C78 1 76 2 74 2C72 3 70 3 68 4ZM125-10L123-11C123-12 124-15 124-18C124-21 124-25 125-30L126-54C126-57 126-60 126-62C126-64 127-66 127-69C128-71 128-73 130-76C131-79 132-83 134-87L136-86C136-85 135-82 135-79C134-76 134-71 134-66L132-38C132-33 131-29 130-24C129-20 127-15 125-10Z"/></svg></button></div>
+<p class="hint" id="no-urdu" hidden><svg class="i s18" aria-hidden="true"><use href="#i-info"/></svg><span>No Urdu yet, so everyone sees the English. Write a title here to show Urdu to people who read an Urdu translation.</span></p>
+<div><label class="f">Title<span class="cnt" id="c-title"></span><input id="f-title" maxlength="40" aria-describedby="e-title"></label><p class="err" id="e-title"></p></div>
+<label class="f">Subtitle<span class="cnt" id="c-subtitle"></span><textarea id="f-subtitle" maxlength="120" rows="2"></textarea></label>
+<div><div class="f" role="group" aria-labelledby="l-picture"><span id="l-picture">Picture, optional</span><div class="up"><div class="th"><svg class="i"><use href="#i-image"/></svg><img id="p-thumb" alt="" hidden></div><div><b id="p-name"></b><small id="p-note" role="status"></small></div><button type="button" class="btn line sm" id="p-button"></button><input type="file" id="p-file" accept="image/*" hidden></div></div><p class="err" id="e-picture" role="alert"></p></div>
+<div class="link">
+<div class="g2"><label class="f">The button opens<select id="f-kind"><option value="screen">A screen of the app</option><option value="surah">A surah and ayah</option><option value="web">A web link</option><option value="none">Nothing, no button</option></select></label>
+<label class="f" data-for="screen surah web">Text on the button<input id="f-button" maxlength="24"></label></div>
+<div class="g3" data-for="surah"><label class="f">Surah<select id="f-surah"></select></label><label class="f">Ayah<span class="cnt" id="c-ayah"></span><input id="f-ayah" type="number" inputmode="numeric" min="1" aria-describedby="e-ayah"></label></div>
+<p class="err" id="e-ayah"></p>
+<label class="f" data-for="screen">Screen<select id="f-screen"><option value="surahs">Surahs</option><option value="progress">Progress</option><option value="library">Library</option><option value="playlists">Playlists</option><option value="bookmarks">Bookmarks</option></select></label>
+<label class="f" data-for="web">Link<input id="f-url" type="url" inputmode="url" maxlength="500" placeholder="https://" aria-describedby="e-url"></label>
+<p class="err" id="e-url"></p>
+</div>
+<div class="g2"><div><label class="f">From<input id="f-from" type="datetime-local" max="2099-12-31T23:59" aria-describedby="e-from"></label><p class="err" id="e-from"></p></div><div><label class="f">Until<input id="f-until" type="datetime-local" max="2099-12-31T23:59" aria-describedby="e-until"></label><p class="err" id="e-until"></p></div></div>
+<div class="g2"><label class="f">Who sees it<select id="f-who"><option value="all">Everyone</option><option value="older">Versions older than…</option></select></label>
+<div data-who><label class="f">Older than version<input id="f-below" maxlength="14" placeholder="2.4.0" aria-describedby="e-below"></label><p class="err" id="e-below"></p></div>
+<label class="f chk"><input type="checkbox" id="f-closable"><span>People can close it</span></label></div>
+<label class="f chk" id="again" hidden><input type="checkbox" id="f-again"><span>Show it again to people who closed it</span></label>
+<label class="f half">How often the app looks for news<select id="f-every"></select></label>
+<p class="hint"><svg class="i s18" aria-hidden="true"><use href="#i-info"/></svg><span>Everyone sees a change the next time they open the app. Not in steps, and without an app update. Look less often only when more than about 16,000 people use the app each day. The times above are in your own time zone<span id="zone"></span>.</span></p>
+</form>
+<div class="pv"><small>Preview, as you type</small><div class="tile">
+<article class="notice" id="card"><div class="pic" id="v-pic"><img alt="" id="v-img"></div><span class="x" id="v-x"><svg class="i s18" aria-hidden="true"><use href="#i-close"/></svg></span>
+<div class="body"><h2 id="v-title"></h2><p id="v-subtitle"></p><span class="gold" id="v-button"></span></div></article>
+<div class="dest" id="dest"><small>The button opens</small><div class="drow"><span class="dn"><svg class="i s22" aria-hidden="true" id="d-svg"><use id="d-icon"/></svg><span id="d-number"></span></span><div><b id="d-title"></b><span id="d-text"></span></div><span class="kufi" lang="ar" dir="rtl" id="d-arabic"></span></div></div>
+</div></div>
+</div>
+</section>
+
+<section id="update" hidden>
+<div class="ph"><div><h1 tabindex="-1">App update</h1><p id="u-state" hidden><span class="pill"></span><span></span></p></div></div>
+<div class="told"><p class="say" role="status"></p><button type="button" class="btn line sm" data-reload hidden></button></div>
+<form id="u-form" novalidate autocomplete="off" hidden>
+<div class="setrow"><div><b id="l-important">Important update</b><p id="t-important">For a serious bug only. People on an older version see Google Play's full-screen update instead of the card.</p></div><button type="button" class="sw" role="switch" aria-checked="false" aria-labelledby="l-important" aria-describedby="t-important" id="u-switch"><i></i></button></div>
+<div class="setrow sub" id="u-row"><div><label class="f">For versions older than<input id="f-important" maxlength="14" placeholder="2.4.1" aria-describedby="e-important"></label><p class="err" id="e-important"></p></div><button type="submit" class="btn gold2" id="u-save" hidden></button></div>
+</form>
+</section>
+
+</main>
+</div>
+
+<dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-text"><form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p><div class="acts"><button class="btn line" value="">Cancel</button><button class="btn gold2" value="yes" id="ask-yes"></button></div></form></dialog>
+</body>
+</html>

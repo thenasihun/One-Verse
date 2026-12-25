@@ -14,8 +14,9 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Google Play's in-app updates, the "flexible" kind: Play asks in its own window, then downloads while the app is
- * used. What is shown and when is decided in lib/state/app_update.dart.
+ * Google Play's in-app updates. The "flexible" kind: Play asks in its own window, then downloads while the app is
+ * used. The "immediate" kind, for an important update: Play covers the app until it is installed. What is shown and
+ * when is decided in lib/state/app_update.dart.
  */
 class PlayUpdates(
     private val activity: Activity,
@@ -30,7 +31,8 @@ class PlayUpdates(
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "check" -> check(result)
-                "start" -> start(result)
+                "start" -> start(AppUpdateType.FLEXIBLE, result)
+                "important" -> start(AppUpdateType.IMMEDIATE, result)
                 "install" -> play.completeUpdate()
                     .addOnSuccessListener { result.success(null) }
                     .addOnFailureListener { result.error("play", it.message, null) }
@@ -58,12 +60,19 @@ class PlayUpdates(
         else -> "store" // a newer version, but only Google Play's own page can install it
     }
 
-    /** Opens Play's window; answers when the person has. An AppUpdateInfo works once, so a new one is asked for. */
-    private fun start(result: MethodChannel.Result) {
+    /**
+     * Opens Play's window; answers when the person has. An AppUpdateInfo works once, so a new one is asked for.
+     * Fails, with no window, when Play does not allow this type now. An immediate update left half way goes on.
+     */
+    private fun start(type: Int, result: MethodChannel.Result) {
         play.appUpdateInfo
             .onSuccessTask { info ->
-                listen()
-                play.startUpdateFlow(info, activity, AppUpdateOptions.defaultOptions(AppUpdateType.FLEXIBLE))
+                if (type == AppUpdateType.FLEXIBLE) {
+                    listen()
+                } else if (info.isUpdateTypeAllowed(type)) {
+                    stop() // Play shows the progress itself, and refusing it is not cancelling a download
+                }
+                play.startUpdateFlow(info, activity, AppUpdateOptions.defaultOptions(type))
             }
             .addOnSuccessListener { code ->
                 result.success(

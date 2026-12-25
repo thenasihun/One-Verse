@@ -18,6 +18,7 @@ import 'data/network.dart';
 import 'data/offline_sync.dart';
 import 'data/repository.dart';
 import 'state/analytics.dart';
+import 'state/app_update.dart';
 import 'state/audio_handler.dart';
 import 'state/listening_log.dart';
 import 'state/playback.dart';
@@ -124,6 +125,7 @@ class AppServices {
     });
     unawaited(Reminders.instance.init());
     Analytics.instance.watch(settings: settings, playback: playback, downloads: downloads, log: log);
+    AppUpdate.instance = AppUpdate(playing: () => playback.playing);
     Api.instance.dio.interceptors.add(Analytics.instance.interceptor);
     return AppServices._(settings, repo, downloads, sync, log, playback);
   }

@@ -1,0 +1,7 @@
+{
+  "emulators": {
+    "firestore": { "port": 8186 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

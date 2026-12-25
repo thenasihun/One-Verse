@@ -1,0 +1,17 @@
+// Makes admin/public/gen/: what the page takes from the app's own files. Runs by itself before each deploy (firebase.json).
+import {copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+
+const root = new URL('../', import.meta.url), gen = new URL('admin/public/gen/', root);
+rmSync(gen, {recursive: true, force: true});
+mkdirSync(gen, {recursive: true});
+
+// A browser loads a font when a text needs it, so the large Urdu ones cost nothing until Urdu is opened.
+const FONTS = ['Figtree-500', 'Figtree-600', 'Figtree-700', 'BricolageGrotesque-700', 'ReemKufi-700', 'NotoNastaliqUrdu-Regular', 'NotoNastaliqUrdu-Bold'];
+for (const f of FONTS) copyFileSync(new URL(`assets/fonts/${f}.ttf`, root), new URL(`${f}.ttf`, gen));
+
+// The app's icon: assets/images/logo.png is the same picture and five times as heavy.
+copyFileSync(new URL('android/app/src/main/res/mipmap-xxxhdpi/launcher_icon.png', root), new URL('logo.png', gen));
+
+// [number, English name, Arabic name without "surah", ayahs]
+const surahs = JSON.parse(readFileSync(new URL('assets/data/surahs.json', root), 'utf8'));
+writeFileSync(new URL('surahs.json', gen), JSON.stringify(surahs.map(s => [s.number, s.englishName, s.name.replace(/^سُورَةُ\s+/, ''), s.numberOfAyahs])));

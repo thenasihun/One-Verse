@@ -81,10 +81,10 @@
                         codes stand for your install of the app. They are not linked to your name.
                     </li>
                     <li>
-                        <strong>Your choice:</strong> Nothing is sent before the app has shown you a notice. If
+                        <strong>Your choice:</strong> No statistics are sent before the app has asked or told you. If
                         your phone's time zone is in the European Economic Area, the United Kingdom or
-                        Switzerland, or if the app cannot read it, the app asks you, and nothing is sent unless
-                        you tap “Allow”. Elsewhere, the app tells you, and counting starts when you close the
+                        Switzerland, or if the app cannot read it, the app asks you, and no statistics are sent
+                        unless you tap “Allow”. Elsewhere, the app tells you, and counting starts when you close the
                         notice, unless you tap “Turn off”. Everywhere, you can turn it off at any time in
                         Settings › Privacy and statistics. Older versions of the app, without this notice, send
                         no statistics.
@@ -127,9 +127,9 @@
                 <ul class="space-y-4 text-gray-600 leading-relaxed list-disc list-inside">
                     <li>
                         <strong>Internet Access:</strong> Required to stream audio recitations and fetch Quranic
-                        text, translations, word timings and reciter photos from third-party APIs, and to send the
-                        statistics described in section 2. Downloads are saved in the app's private storage; the app
-                        does not read your photos, music or files.
+                        text, translations, word timings and reciter photos from third-party APIs, to look for
+                        our notices, and to send the statistics described in section 2. Downloads are saved in the
+                        app's private storage; the app does not read your photos, music or files.
                     </li>
                     <li>
                         <strong>Notifications:</strong> Used for the playback controls while recitation plays in
@@ -155,6 +155,12 @@
                     and Security in Firebase</a> and
                     <a href="https://policies.google.com/technologies/partner-sites" class="text-emerald-700 font-medium">How
                     Google uses information from sites or apps that use our services</a>.
+                </p>
+                <p class="text-gray-600 leading-relaxed mb-4">
+                    <strong>Notices:</strong> When you open the app, it asks Google's Cloud Firestore whether we have
+                    published a notice or an important update, and downloads the notice's picture if there is one.
+                    This happens whether the statistics are on or off. Like every website, Google sees your IP
+                    address and what is requested. The app sends nothing else about you with this request.
                 </p>
                 <p class="text-gray-600 leading-relaxed">
                     <strong>Quran content:</strong> One Verse fetches public Quran content from Quran.com /

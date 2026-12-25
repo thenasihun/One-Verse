@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/core/theme.dart';
 import 'package:oneverse/state/app_update.dart';
 import 'package:oneverse/state/listening_log.dart';
+import 'package:oneverse/state/notice_board.dart';
 import 'package:oneverse/state/playback.dart';
 import 'package:oneverse/ui/widgets/update_card.dart';
 import 'package:provider/provider.dart';
@@ -19,7 +20,7 @@ const _channel = MethodChannel('oneverse/update');
 /// Google Play: what it finds, what the person answers, what it was asked.
 class _Play {
   String? found = 'available';
-  FutureOr<String?> Function() answer = () => 'accepted';
+  FutureOr<String?> Function() answer = () => 'accepted', fullAnswer = () => 'declined';
   bool installs = true;
   final calls = <String>[];
 
@@ -29,6 +30,7 @@ class _Play {
       return switch (call.method) {
         'check' => found ?? (throw PlatformException(code: 'play', message: 'not from Google Play')),
         'start' => await answer(),
+        'important' => await fullAnswer(),
         _ => installs ? null : throw PlatformException(code: 'play'),
       };
     });
@@ -40,6 +42,14 @@ class _Play {
         _channel.codec.encodeMethodCall(MethodCall('progress', {'state': state, 'done': done, 'total': total})),
         (_) {},
       );
+}
+
+class _FakeBoard extends Fake with ChangeNotifier implements NoticeBoard {
+  bool looked = false;
+  @override
+  Future<void> check() async => looked = true;
+  @override
+  String get importantBelow => looked ? '2.4.0' : '';
 }
 
 class _FakePlayback extends Fake with ChangeNotifier implements Playback {
@@ -59,11 +69,21 @@ void main() {
   late _Play play;
   late DateTime now;
   late int storeOpened;
+  late bool listening;
+  late FutureOr<String> Function() importantBelow;
 
-  AppUpdate start() => AppUpdate.instance = AppUpdate(now: () => now, openStore: () async {
-        storeOpened++;
-        return true;
-      });
+  Future<bool> openStore() async {
+    storeOpened++;
+    return true;
+  }
+
+  AppUpdate start() => AppUpdate.instance = AppUpdate(
+        now: () => now,
+        openStore: openStore,
+        playing: () => listening,
+        version: () async => '2.3.0',
+        importantBelow: () async => await importantBelow(),
+      );
 
   /// The app is closed and opened again, some time later.
   Future<AppUpdate> open([Duration later = Duration.zero]) async {
@@ -78,6 +98,8 @@ void main() {
     play = _Play(messenger);
     now = DateTime(2026, 12, 25, 9);
     storeOpened = 0;
+    listening = false;
+    importantBelow = () => '';
   });
 
   group('once a day', () {
@@ -247,6 +269,235 @@ void main() {
       await u.later();
       expect((await open(const Duration(hours: 1))).visible, isFalse);
       expect((await open(const Duration(days: 1))).visible, isTrue);
+    });
+  });
+
+  group('important update', () {
+    int opened() => play.calls.where((c) => c == 'important').length;
+    setUp(() => importantBelow = () => '2.4.0');
+
+    test('an older version: the full screen, and the card as usual when it is refused', () async {
+      final u = await open();
+      expect(opened(), 1);
+      expect((u.state, u.visible), (UpdateState.available, true));
+      await u.update(); // the card still works, in the usual way
+      expect(play.calls.last, 'start');
+    });
+
+    test('once in each start of the app', () async {
+      final u = await open();
+      for (var i = 0; i < 3; i++) {
+        now = now.add(const Duration(hours: 1));
+        await u.check();
+      }
+      expect(opened(), 1);
+      await open(const Duration(hours: 1));
+      expect(opened(), 2);
+    });
+
+    for (final below in ['', '2.3.0', '2.2.9', 'x']) {
+      test('not for this version when it is for those below "$below"', () async {
+        importantBelow = () => below;
+        expect((await open()).visible, isTrue);
+        expect(opened(), 0);
+      });
+    }
+
+    test('no newer version: nothing opens', () async {
+      play.found = 'none';
+      expect((await open()).visible, isFalse);
+      expect(opened(), 0);
+    });
+
+    test('the panel gives no answer: the card as usual', () async {
+      importantBelow = () => throw Exception('offline');
+      expect((await open()).visible, isTrue);
+      expect(opened(), 0);
+    });
+
+    test('someone who listens gets the card, and the full screen when nothing plays', () async {
+      listening = true;
+      final u = await open();
+      expect((u.visible, opened()), (true, 0));
+      listening = false;
+      now = now.add(const Duration(minutes: 1));
+      await u.check();
+      expect(opened(), 1);
+    });
+
+    test('a recitation that starts while the panel is asked is not interrupted', () async {
+      importantBelow = () {
+        listening = true;
+        return '2.4.0';
+      };
+      await open();
+      expect(opened(), 0);
+    });
+
+    test('nobody said how to know that something plays: only the card', () async {
+      final u = AppUpdate(now: () => now, openStore: openStore, version: () async => '2.3.0', importantBelow: () async => '2.4.0');
+      await u.check();
+      expect((u.visible, opened()), (true, 0));
+    });
+
+    test('Google Play does not allow this kind: the card as usual', () async {
+      play.fullAnswer = () => throw PlatformException(code: 'play');
+      var u = await open();
+      expect((u.state, u.visible), (UpdateState.available, true));
+      await u.update();
+      play.found = 'downloading';
+      u = await open(const Duration(minutes: 1)); // that is the usual kind
+      expect((u.state, opened()), (UpdateState.downloading, 1));
+    });
+
+    test('only the store page can do the usual kind: the full screen still opens', () async {
+      play.found = 'store';
+      final u = await open();
+      expect(opened(), 1);
+      await u.update();
+      expect(storeOpened, 1);
+    });
+
+    test('left before the panel answered: not over another app, but at the next opening', () async {
+      final binding = TestWidgetsFlutterBinding.instance;
+      addTearDown(() => binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      final u = await open();
+      expect(opened(), 0);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await u.check();
+      expect(opened(), 1);
+    });
+
+    test('two checks at once, refused quickly: it opens once', () async {
+      final panel = [Completer<String>(), Completer<String>()];
+      var asked = 0;
+      importantBelow = () => panel[asked++].future;
+      final u = start();
+      final checks = [u.check(), u.check()];
+      await pumpEventQueue();
+      panel[0].complete('2.4.0');
+      await pumpEventQueue();
+      expect(opened(), 1);
+      now = now.add(const Duration(seconds: 10));
+      panel[1].complete('2.4.0');
+      await Future.wait(checks);
+      expect((asked, opened()), (2, 1));
+    });
+
+    test('"Update" or "No thanks" while the panel is asked: no second window', () async {
+      for (final answer in ['accepted', 'declined']) {
+        SharedPreferences.setMockInitialValues({});
+        final panel = Completer<String>();
+        importantBelow = () => panel.future;
+        play.answer = () => answer;
+        final u = start();
+        final check = u.check();
+        await pumpEventQueue();
+        expect(u.visible, isTrue, reason: 'the card does not wait for the panel');
+        await u.update();
+        panel.complete('2.4.0');
+        await check;
+        expect(opened(), 0, reason: answer);
+      }
+    });
+
+    test('the panel is the notice board, which looks for news first', () async {
+      NoticeBoard.instance = _FakeBoard();
+      addTearDown(() => NoticeBoard.instance = NoticeBoard());
+      await AppUpdate(now: () => now, playing: () => false, version: () async => '2.3.0').check();
+      expect(opened(), 1);
+    });
+  });
+
+  group('important update, left half way', () {
+    int opened() => play.calls.where((c) => c == 'important').length;
+
+    /// The person accepts, and the app is closed before Play has finished.
+    Future<void> leave() async {
+      importantBelow = () => '2.4.0';
+      play
+        ..found = 'available'
+        ..fullAnswer = () => Completer<String>().future;
+      unawaited(start().check());
+      await pumpEventQueue();
+      expect(opened(), 1);
+      play
+        ..found = 'downloading'
+        ..fullAnswer = () => 'accepted';
+      importantBelow = () => ''; // no longer matters
+    }
+
+    for (final found in ['downloading', 'ready']) {
+      test('the next opening goes on with it ($found)', () async {
+        await leave();
+        play.found = found;
+        final u = await open(const Duration(minutes: 1));
+        expect(opened(), 2);
+        // And again, as long as it is not finished. Not at once: closing
+        // Play's screen brings the app to the front too.
+        await u.check();
+        expect(opened(), 2);
+        now = now.add(const Duration(minutes: 1));
+        await u.check();
+        expect(opened(), 3);
+      });
+    }
+
+    test('not over a recitation: the card shows the progress', () async {
+      await leave();
+      listening = true;
+      final u = await open(const Duration(minutes: 1));
+      expect((u.state, u.visible, opened()), (UpdateState.downloading, true, 1));
+      listening = false;
+      now = now.add(const Duration(minutes: 1));
+      await u.check();
+      expect(opened(), 2);
+    });
+
+    test('refused then: the card offers it, and nothing opens by itself any more', () async {
+      await leave();
+      play.fullAnswer = () => 'declined';
+      final u = await open(const Duration(minutes: 1));
+      expect((u.state, u.visible, opened()), (UpdateState.available, true, 2));
+      now = now.add(const Duration(minutes: 1));
+      await u.check(); // Play is still busy with it
+      expect(opened(), 2);
+    });
+
+    test('finished, or given up by Play: a later download of the usual kind is not taken for it', () async {
+      for (final then in ['none', 'available']) {
+        play.calls.clear();
+        await leave();
+        play.found = then;
+        await open(const Duration(minutes: 1));
+        play.found = 'downloading';
+        expect((await open(const Duration(minutes: 1))).state, UpdateState.downloading);
+        expect(opened(), 1, reason: then);
+      }
+    });
+
+    test('the usual kind is never taken for it', () async {
+      final u = await open();
+      await u.update();
+      importantBelow = () => '2.4.0';
+      for (final found in ['downloading', 'ready']) {
+        play.found = found;
+        now = now.add(const Duration(minutes: 1));
+        await u.check();
+        await open(const Duration(minutes: 1));
+      }
+      expect(opened(), 0);
+    });
+
+    test('accepted, but the card is used before Play begins: the usual kind from then on', () async {
+      importantBelow = () => '2.4.0';
+      play.fullAnswer = () => 'accepted';
+      final u = await open();
+      await u.update();
+      play.found = 'downloading';
+      await open(const Duration(minutes: 1));
+      expect(opened(), 1);
     });
   });
 
