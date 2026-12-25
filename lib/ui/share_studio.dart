@@ -23,6 +23,7 @@ import '../state/settings.dart';
 import 'ayah_picker.dart';
 import 'sheets.dart';
 import 'widgets/common.dart';
+import 'widgets/line_icon.dart';
 import 'widgets/quran_text.dart';
 
 const _storeLink = 'https://play.google.com/store/apps/details?id=com.nasihun.oneverse';
@@ -714,7 +715,7 @@ class _ShareStudioState extends State<ShareStudio> {
                 const SizedBox(width: 8),
               ],
               if (_statusOn) ...[
-                _Pill('Status', icon: Icons.motion_photos_on_outlined, color: _onPhone(context), onTap: _busy == null ? () => _go('status') : null),
+                _Pill('Status', icon: Icons.motion_photos_on_outlined, line: LineIcons.status, color: _onPhone(context), onTap: _busy == null ? () => _go('status') : null),
                 const SizedBox(width: 8),
               ],
               _SharePill(progress: ex.progress, busy: _busy != null, onTap: () => _go('share')),
@@ -1087,9 +1088,11 @@ Color _onPhone(BuildContext context) => context.isDark ? _mint : context.ov.emer
 class _Pill extends StatelessWidget {
   final String label;
   final IconData icon;
+  /// A line icon from the boards, drawn in place of [icon].
+  final String? line;
   final Color? color;
   final VoidCallback? onTap;
-  const _Pill(this.label, {required this.icon, this.color, this.onTap});
+  const _Pill(this.label, {required this.icon, this.line, this.color, this.onTap});
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
@@ -1105,7 +1108,7 @@ class _Pill extends StatelessWidget {
           child: SizedBox(
             height: 40,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 18, color: fg),
+              if (line != null) LineIcon(line!, size: 18, color: fg) else Icon(icon, size: 18, color: fg),
               const SizedBox(width: 6),
               Text(label, style: T.ui(14, w: FontWeight.w700, color: fg)),
             ]),

@@ -237,10 +237,12 @@ class _ArtCard extends StatelessWidget {
                       if (pb.ayahWise) ...[
                         const SizedBox(width: 8),
                         // Already display size: growing it with the text size
-                        // would squeeze the reciter's name.
+                        // would squeeze the reciter's name. Two and three
+                        // digits are set smaller, so that on a 360-wide phone
+                        // "Mishary Alafasy" still fits on one line.
                         Text('${pb.ayah}',
                             textScaler: TextScaler.noScaling,
-                            style: T.display(pb.ayah >= 100 ? 60 : 84, color: Colors.white).copyWith(height: 0.85)),
+                            style: T.display(pb.ayah >= 100 ? 50 : pb.ayah >= 10 ? 68 : 84, color: Colors.white).copyWith(height: 0.85)),
                       ],
                     ]),
                     const SizedBox(height: 12),
@@ -308,19 +310,18 @@ class _CardPill extends StatelessWidget {
   factory _CardPill.lang(String lang) {
     final native = lang == 'Urdu' ? 'اردو' : lang;
     return _CardPill(
-      child: Baseline(
-        baseline: _baseline,
-        baselineType: TextBaseline.alphabetic,
-        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('Arabic +', style: style),
-          const SizedBox(width: 6),
-          Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 14, height: 1, color: Colors.white)),
-        ]),
-      ),
+      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Text('Arabic +', style: style),
+        const SizedBox(width: 6),
+        Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 14, height: 1, color: Colors.white)),
+      ]),
     );
   }
 
-  /// Where the baseline sits in the 28-high inside of the pill.
+  /// Where every pill's baseline sits in its 28-high inside: there the
+  /// Latin capitals centre. The baseline is placed from the top, never by
+  /// centring the text's box, because the Urdu font's tall box would push
+  /// "Arabic +" low (it sat about 4 px under "Full surah" on the phone).
   static const _baseline = 18.5;
 
   @override
@@ -339,7 +340,9 @@ class _CardPill extends StatelessWidget {
           border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
         ),
         // A Row of its own size: an aligned box would take the whole line.
-        child: Row(mainAxisSize: MainAxisSize.min, children: [child]),
+        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Baseline(baseline: _baseline, baselineType: TextBaseline.alphabetic, child: child),
+        ]),
       ),
     );
   }

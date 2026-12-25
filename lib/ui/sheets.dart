@@ -553,12 +553,21 @@ void showSleepSheet(BuildContext context) {
       ('1 hour', const Duration(hours: 1), false),
       ('End of surah', null, true),
     ];
-    return Column(children: [
+    // The choice in force is ticked: a timer that runs says when it stops.
+    final at = pb.sleepAt;
+    final running = at != null && at.isAfter(DateTime.now());
+    final off = !running && !pb.sleepEndOfSurah;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (running)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('Stops at ${TimeOfDay.fromDateTime(at).format(ctx)}', style: T.ui(13, w: FontWeight.w600, color: c.gold)),
+        ),
       for (final o in opts)
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(o.$1, style: T.ui(15, w: FontWeight.w600, color: c.fg)),
-          trailing: Icon(Icons.chevron_right_rounded, color: c.fg3),
+          trailing: (o.$3 ? pb.sleepEndOfSurah : (o.$2 == null && off)) ? Icon(Icons.check_rounded, color: c.gold) : null,
           onTap: () {
             pb.setSleep(after: o.$2, endOfSurah: o.$3);
             Navigator.pop(ctx);
