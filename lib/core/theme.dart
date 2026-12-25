@@ -36,7 +36,7 @@ class OvColors extends ThemeExtension<OvColors> {
     line2: Color(0x29D6ECE2),
     fg: Color(0xFFEAF2EE),
     fg2: Color(0xFF9BB1A8),
-    fg3: Color(0xFF6B8279),
+    fg3: Color(0xFF7F958C),
     gold: Color(0xFFE2BE4F),
     goldInk: Color(0xFF1A1404),
     goldWash: Color(0x24E2BE4F),
