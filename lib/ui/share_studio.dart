@@ -64,8 +64,8 @@ enum CardSize {
 /// The star lattice behind the text.
 enum CardPattern {
   off('Off', 0),
-  faint('Faint', 0.045),
-  classic('Classic', 0.09);
+  faint('Faint', 0.035),
+  classic('Classic', 0.06);
 
   final String label;
   final double alpha;
@@ -179,7 +179,7 @@ class ShareCard extends StatelessWidget {
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   diamond(6),
                   SizedBox(width: wide ? 8 : 12),
-                  Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: accent).copyWith(height: 1.25)),
+                  Text(info.nameArPlain, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: accent).copyWith(height: 1.25)),
                   SizedBox(width: wide ? 8 : 12),
                   diamond(6),
                 ]),
@@ -278,12 +278,12 @@ class _CardLattice extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      ..strokeWidth = 1.2
       ..color = ink;
-    const step = 56.0, r = 12.0;
+    const step = 64.0, r = 14.0;
     for (var y = 0.0; y < size.height + step; y += step) {
       for (var x = 0.0; x < size.width + step; x += step) {
-        final o = Offset(x + 28, y + 28);
+        final o = Offset(x + step / 2, y + step / 2);
         canvas.drawRect(Rect.fromCenter(center: o, width: r * 2, height: r * 2), p);
         canvas
           ..save()
