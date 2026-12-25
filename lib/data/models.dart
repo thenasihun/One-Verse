@@ -44,6 +44,17 @@ class SurahInfo {
   /// Rukus (sections) in this surah.
   int get rukus => rukuCounts[number - 1];
 
+  /// The Arabic name as a title shows it, without harakat, Quranic marks or
+  /// tatweel, and with a plain alif for alif wasla: ٱلْمُلْك becomes الملك.
+  String get nameArPlain {
+    final out = StringBuffer();
+    for (final r in nameAr.runes) {
+      if ((r >= 0x064B && r <= 0x065F) || r == 0x0670 || r == 0x0640 || (r >= 0x06D6 && r <= 0x06ED)) continue;
+      out.writeCharCode(r == 0x0671 ? 0x0627 : r);
+    }
+    return out.toString().trim();
+  }
+
   factory SurahInfo.fromJson(Map<String, dynamic> j) => SurahInfo(
         j['number'] as int,
         (j['name'] as String).replaceAll('سُورَةُ ', '').replaceAll('سورة ', ''),
