@@ -24,7 +24,6 @@ class LineIcons {
   static const next = 'M5.5 4.5L15 12l-9.5 7.5zM17.4 5h.6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z';
   static const pause = 'M7.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 7.7 5z'
       'M14.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2h-1.6a1.2 1.2 0 0 1-1.2-1.2V6.2a1.2 1.2 0 0 1 1.2-1.2z';
-  static const play = 'M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z';
 }
 
 class LineIcon extends StatelessWidget {
