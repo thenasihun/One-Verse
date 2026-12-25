@@ -50,26 +50,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Cases that fail because of a reported bug: every case whose name starts
 /// with the first text and ends with the second is skipped with the reason.
 /// Remove a line once its bug is fixed.
-const _known = <(String, String, String)>[
-  (
-    'Home',
-    '· 1.3x',
-    'QA #1: at text scale 1.3 the fixed-height rows on Home overflow: reciters 8 px (home_screen.dart:128 / 146), '
-        'Start here tiles 12 px and favourites 3 px (178, 86 / 279), playlists 4 px (98 / 466), bookmarks 13 px (115 / 420)',
-  ),
-  (
-    'Memorise sheet',
-    '',
-    'QA #2: six OvChips across the Memorise sheet are narrower than their labels: overflow of 2.4–4.4 px at 1.0 '
-        'and up to 12 px at 1.3 (common.dart:279, chips from study.dart:493 and :501)',
-  ),
-  (
-    'Shell · a disposed Shell',
-    '',
-    'QA #3: Shell adds a tab-index listener and never removes it; a later tab change calls setState on the '
-        'disposed Shell (shell.dart:84, dispose at :168)',
-  ),
-];
+const _known = <(String, String, String)>[];
 
 String? _knownIssue(String name) {
   for (final (start, end, reason) in _known) {

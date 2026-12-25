@@ -276,14 +276,18 @@ class OvChip extends StatelessWidget {
         child: Container(
           height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 6)],
-            Text(label,
-                style: urdu
-                    ? TextStyle(fontFamily: AppFonts.urdu, fontSize: 13, color: fg, height: 1.2)
-                    : T.ui(13, w: FontWeight.w600, color: fg)),
-            if (trailing != null) ...[const SizedBox(width: 4), trailing!],
-          ]),
+          // A chip in a crowded row shrinks its label rather than overflow.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 6)],
+              Text(label,
+                  style: urdu
+                      ? TextStyle(fontFamily: AppFonts.urdu, fontSize: 13, color: fg, height: 1.2)
+                      : T.ui(13, w: FontWeight.w600, color: fg)),
+              if (trailing != null) ...[const SizedBox(width: 4), trailing!],
+            ]),
+          ),
         ),
       ),
     );
