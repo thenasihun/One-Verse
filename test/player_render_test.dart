@@ -351,6 +351,8 @@ void _case(
     final old = FlutterError.onError;
     FlutterError.onError = (d) => errors.add(d.exceptionAsString().trim().split('\n').first);
     final key = GlobalKey();
+    // Real, blurred shadows, as on a phone; tests draw them hard by default.
+    debugDisableShadows = false;
     try {
       await t.pumpWidget(w.app(const ListenScreen(), key));
       await t.pump();
@@ -363,6 +365,7 @@ void _case(
       if (act != null) await act(t, w, key);
       await t.pumpWidget(const SizedBox());
     } finally {
+      debugDisableShadows = true;
       FlutterError.onError = old;
       await t.runAsync(w.dispose);
     }
@@ -384,31 +387,41 @@ void main() {
   const alafasy = 'ar.alafasy', sudais = 'ov.sudaisshuraimurdu';
 
   _case('mulk-alafasy', reciter: alafasy, mode: ListenMode.arabicTranslation, act: (t, w, key) async {
-    // The slider held on ayah 5: its bubble above the finger.
-    final strip = find.byType(AyahSeek);
-    final box = t.getRect(strip);
-    final g = await t.startGesture(Offset(box.left + 4, box.top + 15));
-    await g.moveBy(const Offset(30, 0));
-    await t.pump();
-    final total = w.pb.ayahSpans.fold<int>(0, (a, b) => a + b);
-    final upTo5 = w.pb.ayahSpans.take(5).fold<int>(0, (a, b) => a + b) - w.pb.ayahSpans[4] / 2;
-    await g.moveTo(Offset(box.left + box.width * upTo5 / total, box.top + 15));
-    await t.pump();
-    await _shot(t, key, 'mulk-alafasy-drag');
-    await g.cancel();
-    await t.pump();
-    // Scrolled up: the card folds into the small tile.
+    // The slider held on ayah 5: its bubble above the finger. Let go back
+    // on ayah 2, so nothing is sought (a lost pointer would seek too).
+    Future<void> holdOn5(String name) async {
+      final box = t.getRect(find.byType(AyahSeek));
+      final total = w.pb.ayahSpans.fold<int>(0, (a, b) => a + b);
+      Offset middleOf(int a) => Offset(box.left + box.width * (w.pb.ayahSpans.take(a).fold<int>(0, (x, y) => x + y) - w.pb.ayahSpans[a - 1] / 2) / total, box.top + 15);
+      final g = await t.startGesture(middleOf(2));
+      await g.moveBy(const Offset(30, 0));
+      await t.pump();
+      await g.moveTo(middleOf(5));
+      await t.pump();
+      await _shot(t, key, name);
+      await g.moveTo(middleOf(2));
+      await g.up();
+      await t.pump();
+      expect(w.pb.ayah, 2);
+    }
+
+    await holdOn5('mulk-alafasy-drag');
+    // Scrolled up: the card folds into the small tile, and the ayah grows.
     await t.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await t.pumpAndSettle(const Duration(milliseconds: 50));
     await _shot(t, key, 'mulk-alafasy-folded');
+    // Held there too, as on the PlayerMini board.
+    await holdOn5('mulk-alafasy-folded-drag');
   });
   _case('mulk-alafasy-menu', reciter: alafasy, act: (t, w, key) async {
     // Folded first, as on the board, so the menu opens under the ayah.
     await t.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await t.pumpAndSettle(const Duration(milliseconds: 50));
     await t.tap(find.byTooltip('Ayah 2 actions'));
-    await t.pump();
-    await t.pump(const Duration(milliseconds: 300));
+    // Open, and the tap's ink faded.
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await _shot(t, key, 'mulk-alafasy-menu-open');
   });
   _case('mulk-sudais', reciter: sudais, translation: 'ur.jalandhry', act: (t, w, key) async {
@@ -430,6 +443,69 @@ void main() {
   _case('mutaffifin-360-1.3x', reciter: alafasy, surah: 83, ayah: 2, width: 360, height: 640, scale: 1.3);
   _case('imran-430-1.3x', reciter: sudais, translation: 'ur.jalandhry', surah: 3, ayah: 2, width: 430, height: 932, scale: 1.3);
   _case('mulk-sudais-360-1.3x', reciter: sudais, translation: 'ur.jalandhry', width: 360, height: 640, scale: 1.3);
+
+  // The band centres each word on its ink, from tables measured once: they
+  // must still be what the bundled fonts draw.
+  testWidgets("the band's ink tables match the fonts", (t) async {
+    // Where the ink of [s] reaches, in units of the font size: left and
+    // right from the box's left, top and foot above the drawn baseline.
+    Future<(double, double, double, double)> ink(String s, String family, FontWeight w) async {
+      // Hamzas and descenders reach far outside the line box.
+      const size = 400.0, padX = 120.0, padY = 200.0;
+      final tp = TextPainter(
+        text: TextSpan(text: s, style: TextStyle(fontFamily: family, fontSize: size, height: 1, fontWeight: w, color: Colors.white)),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      final rec = ui.PictureRecorder();
+      tp.paint(Canvas(rec), const Offset(padX, padY));
+      final W = (tp.width + 2 * padX).ceil(), H = (tp.height + 2 * padY).ceil();
+      final img = await rec.endRecording().toImage(W, H);
+      final px = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!.buffer.asUint8List();
+      var minX = W, minY = H, maxX = -1, maxY = -1;
+      for (var y = 0; y < H; y++) {
+        for (var x = 0; x < W; x++) {
+          if (px[(y * W + x) * 4 + 3] > 100) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      final base = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic).roundToDouble();
+      expect(minY > 0 && minX > 0 && maxY < H - 1 && maxX < W - 1, isTrue, reason: '$s: ink clipped');
+      return ((minX - padX) / size, (maxX + 1 - padX) / size, (base - (minY - padY)) / size, (base - (maxY + 1 - padY)) / size);
+    }
+
+    // Within a pixel and a half at 400 px.
+    const tol = 0.004;
+    final off = <String>[];
+    void near(String what, double got, double want) {
+      if ((got - want).abs() > tol) off.add('$what: ${got.toStringAsFixed(4)}, table ${want.toStringAsFixed(4)}');
+    }
+
+    await t.runAsync(() async {
+      for (final s in _surahs) {
+        final (_, _, top, foot) = await ink(s.nameArPlain, AppFonts.kufi, FontWeight.w700);
+        near('${s.number} top', top, surahNameInkTop[s.number - 1] / 1000);
+        near('${s.number} foot', foot, surahNameInkFoot[s.number - 1] / 1000);
+      }
+      for (var d = 0; d < 10; d++) {
+        final (l, r, top, foot) = await ink('٠١٢٣٤٥٦٧٨٩'[d], 'AmiriQuran', FontWeight.w400);
+        final (wl, wr, wt, wf) = digitInk[d];
+        near('digit $d left', l, wl / 1000);
+        near('digit $d right', r, wr / 1000);
+        near('digit $d top', top, wt / 1000);
+        near('digit $d foot', foot, wf / 1000);
+      }
+      for (final makki in [true, false]) {
+        final (_, _, top, foot) = await ink(makki ? 'مكية' : 'مدنية', 'AmiriQuran', FontWeight.w400);
+        near('${makki ? 'Makki' : 'Madani'} top', top, placeInkTop[makki]!);
+        near('${makki ? 'Makki' : 'Madani'} foot', foot, placeInkFoot[makki]!);
+      }
+    });
+    expect(off, isEmpty);
+  });
 
   testWidgets('the band keeps its proportions from 280 to 400 wide', (t) async {
     for (final w in [280.0, 310.0, 330.0, 390.0]) {
