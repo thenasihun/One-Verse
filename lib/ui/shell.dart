@@ -80,15 +80,17 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     return false;
   }
 
+  void _onTab() => setState(() {
+        tab = tabIndex.value;
+        showedTab(tab);
+        _scrolled.value = _scrolledTabs[tab] ?? false;
+      });
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    tabIndex.addListener(() => setState(() {
-          tab = tabIndex.value;
-          showedTab(tab);
-          _scrolled.value = _scrolledTabs[tab] ?? false;
-        }));
+    tabIndex.addListener(_onTab);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterLaunch());
     _notice = context.read<Playback>().notice..addListener(_showNotice);
   }
@@ -175,6 +177,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    tabIndex.removeListener(_onTab);
     _notice.removeListener(_showNotice);
     _scrolled.dispose();
     super.dispose();

@@ -33,6 +33,8 @@ class HomeScreen extends StatelessWidget {
     final log = context.watch<ListeningLog>();
     if (repo.surahs.isEmpty) return const SizedBox();
     final top = MediaQuery.paddingOf(context).top;
+    // Rows of fixed height grow with the phone's text size.
+    final grow = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     final shown = [
       for (final id in settings.favReciters.reversed) reciterById(id),
       ...reciters.where((r) => !settings.isFavReciter(r.id)),
@@ -84,7 +86,7 @@ class HomeScreen extends StatelessWidget {
           goToTab(1);
         }),
         SizedBox(
-          height: 112,
+          height: 28 + 84 * grow,
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             scrollDirection: Axis.horizontal,
@@ -96,7 +98,7 @@ class HomeScreen extends StatelessWidget {
       ],
       SectionTitle('Your playlists', action: settings.playlists.isEmpty ? 'Create' : 'See all', onAction: () => PlaylistsScreen.open(context)),
       SizedBox(
-        height: 84,
+        height: 20 + 64 * grow,
         child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
@@ -113,7 +115,7 @@ class HomeScreen extends StatelessWidget {
       if (settings.bookmarks.isNotEmpty) ...[
         SectionTitle('Bookmarks', action: 'See all', onAction: () => BookmarksScreen.open(context)),
         SizedBox(
-          height: 84,
+          height: 24 + 60 * grow,
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             scrollDirection: Axis.horizontal,
@@ -126,7 +128,7 @@ class HomeScreen extends StatelessWidget {
       SectionTitle('Reciters', action: 'See all', onAction: () => showReciterSheet(context)),
       // Favourite reciters first, then the best known.
       SizedBox(
-        height: 144,
+        height: 92 + 52 * grow,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
@@ -176,7 +178,7 @@ class HomeScreen extends StatelessWidget {
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 1.5,
+          childAspectRatio: 1.5 / grow,
           children: [
             for (final n in [1, 18, 36, 55, 67, 2])
               _SurahTile(repo.surah(n)),
