@@ -15,8 +15,9 @@ import '../widgets/line_icon.dart';
 /// The menu for one ayah: Bookmark, Tafseer, Share and Memorise (and, with
 /// an estimated place, Play from here), in a card that points at the ayah,
 /// which gets a faint gold ring while it is open. It opens under the ayah,
-/// or above it when there is no room below.
-void showAyahMenu(BuildContext context, {required int surah, required int ayah, required GlobalKey anchor}) {
+/// or above it when there is no room below. [clearBelow] is what the
+/// screen keeps at its foot (its dock, say), which the menu does not cover.
+void showAyahMenu(BuildContext context, {required int surah, required int ayah, required GlobalKey anchor, double clearBelow = 150}) {
   final box = anchor.currentContext?.findRenderObject() as RenderBox?;
   final overlay = Overlay.of(context);
   final overlayBox = overlay.context.findRenderObject() as RenderBox?;
@@ -33,6 +34,7 @@ void showAyahMenu(BuildContext context, {required int surah, required int ayah, 
     pageBuilder: (ctx, _, _) => _AyahMenuLayer(
       anchor: rect,
       area: Offset.zero & overlayBox.size,
+      clearBelow: clearBelow,
       surah: surah,
       ayah: ayah,
       host: context,
@@ -45,10 +47,12 @@ void showAyahMenu(BuildContext context, {required int surah, required int ayah, 
 
 class _AyahMenuLayer extends StatefulWidget {
   final Rect anchor, area;
+  final double clearBelow;
   final int surah, ayah;
   final BuildContext host;
   final VoidCallback onClose;
-  const _AyahMenuLayer({required this.anchor, required this.area, required this.surah, required this.ayah, required this.host, required this.onClose});
+  const _AyahMenuLayer(
+      {required this.anchor, required this.area, required this.clearBelow, required this.surah, required this.ayah, required this.host, required this.onClose});
 
   @override
   State<_AyahMenuLayer> createState() => _AyahMenuLayerState();
@@ -85,7 +89,7 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
     final pb = widget.host.read<Playback>();
     final about = pb.estimated && pb.surah == widget.surah;
     final h = _h + (about ? _playH : 0);
-    final below = widget.anchor.bottom + 12 + h < widget.area.bottom - pad.bottom - 150;
+    final below = widget.anchor.bottom + 12 + h < widget.area.bottom - pad.bottom - widget.clearBelow;
     final top = below ? widget.anchor.bottom + 10 : math.max(pad.top + 8, widget.anchor.top - 10 - h);
     final left = (widget.anchor.center.dx - _w / 2).clamp(12.0, widget.area.width - _w - 12);
     final arrowX = (widget.anchor.center.dx - left).clamp(24.0, _w - 24);
@@ -161,8 +165,9 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
                           ]),
                         ),
                       ),
+                    // The border is drawn inside the padding: 1 more for it.
                     Padding(
-                      padding: const EdgeInsets.all(_pad),
+                      padding: const EdgeInsets.all(_pad + 1),
                       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                         for (final (icon, label, act) in items)
                           Semantics(
