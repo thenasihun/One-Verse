@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -478,6 +479,50 @@ class Label extends StatelessWidget {
   const Label(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(0, 18, 0, 10)});
   @override
   Widget build(BuildContext context) => Padding(padding: padding, child: Text(text.toUpperCase(), style: T.label(context.ov.fg3)));
+}
+
+/// A spinner that, after a few seconds, says it is still working. On some
+/// networks the first request waits half a minute for an address.
+class LoadingSpinner extends StatefulWidget {
+  final Color? color;
+  final double strokeWidth;
+  const LoadingSpinner({super.key, this.color, this.strokeWidth = 2});
+  @override
+  State<LoadingSpinner> createState() => _LoadingSpinnerState();
+}
+
+class _LoadingSpinnerState extends State<LoadingSpinner> {
+  static const _after = Duration(seconds: 8);
+  bool _slow = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_after, () {
+      if (mounted) setState(() => _slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      CircularProgressIndicator(color: widget.color, strokeWidth: widget.strokeWidth),
+      if (_slow)
+        Padding(
+          padding: const EdgeInsets.only(top: 14),
+          child: Text('Still loading · the connection is slow',
+              textAlign: TextAlign.center, style: T.ui(12.5, color: c.fg3)),
+        ),
+    ]);
+  }
 }
 
 /// Segmented control.

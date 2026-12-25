@@ -13,6 +13,7 @@ import '../../data/repository.dart';
 import '../../state/playback.dart';
 import '../../state/settings.dart';
 import '../sheets.dart';
+import '../widgets/common.dart' show LoadingSpinner;
 import '../widgets/quran_text.dart';
 import 'ayah_list_view.dart';
 import 'ayah_menu.dart';
@@ -204,7 +205,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                         else if (v == null)
                           const Padding(
                             padding: EdgeInsets.all(40),
-                            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                            child: Center(child: LoadingSpinner()),
                           )
                         else
                           InkWell(

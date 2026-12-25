@@ -249,7 +249,7 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
                   if (snap.hasError)
                     SliverToBoxAdapter(child: _Offline(onRetry: () => setState(() => _future = _load(repo, settings))))
                   else if (!snap.hasData)
-                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(60), child: Center(child: CircularProgressIndicator(strokeWidth: 2))))
+                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(60), child: Center(child: LoadingSpinner())))
                   else ...[
                     if (widget.surah != 1 && widget.surah != 9)
                       SliverToBoxAdapter(

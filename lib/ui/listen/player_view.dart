@@ -204,7 +204,11 @@ class _ArtCard extends StatelessWidget {
                     ),
                     if (pb.ayahWise) ...[
                       const SizedBox(width: 8),
-                      Text('${pb.ayah}', style: T.display(pb.ayah >= 100 ? 60 : 84, color: Colors.white).copyWith(height: 0.85)),
+                      // Already display size: growing it with the text size
+                      // would squeeze the reciter's name and pills.
+                      Text('${pb.ayah}',
+                          textScaler: TextScaler.noScaling,
+                          style: T.display(pb.ayah >= 100 ? 60 : 84, color: Colors.white).copyWith(height: 0.85)),
                     ],
                   ]),
                 ]),
@@ -294,18 +298,23 @@ class _CardPill extends StatelessWidget {
   const _CardPill(this.label);
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+    // Shrinks a little, rather than overflow, when a large text size makes
+    // it wider than the space beside the photo.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        ),
+        // A Row of its own size: an aligned box would take the whole line.
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label, maxLines: 1, style: T.ui(12, w: FontWeight.w700, color: Colors.white, height: 1)),
+        ]),
       ),
-      // A Row of its own size: an aligned box would take the whole line.
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(label, maxLines: 1, style: T.ui(12, w: FontWeight.w700, color: Colors.white, height: 1)),
-      ]),
     );
   }
 }
@@ -316,24 +325,27 @@ class _LangChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final native = lang == 'Urdu' ? 'اردو' : lang;
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-      ),
-      // One baseline for both scripts, placed where their ink centres
-      // (measured with the real fonts: 3.5 below the middle).
-      child: Baseline(
-        baseline: 17.5,
-        baselineType: TextBaseline.alphabetic,
-        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('Arabic +', style: T.ui(12, w: FontWeight.w700, color: Colors.white, height: 1)),
-          const SizedBox(width: 5),
-          Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 13, height: 1, color: Colors.white)),
-        ]),
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+        ),
+        // One baseline for both scripts, placed where their ink centres
+        // (measured with the real fonts: 3.5 below the middle).
+        child: Baseline(
+          baseline: 17.5,
+          baselineType: TextBaseline.alphabetic,
+          child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+            Text('Arabic +', style: T.ui(12, w: FontWeight.w700, color: Colors.white, height: 1)),
+            const SizedBox(width: 5),
+            Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 13, height: 1, color: Colors.white)),
+          ]),
+        ),
       ),
     );
   }
@@ -432,7 +444,7 @@ class _NowAyahState extends State<_NowAyah> {
       _tr = repo.translation(s.translationId, pb.surah);
     }
     if (v == null) {
-      return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+      return const SizedBox(height: 120, child: Center(child: LoadingSpinner()));
     }
     void menu() => showAyahMenu(context, surah: pb.surah, ayah: pb.ayah, anchor: _key);
     return Material(
