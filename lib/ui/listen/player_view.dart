@@ -302,8 +302,10 @@ class _CardPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
       ),
-      alignment: Alignment.center,
-      child: Text(label, maxLines: 1, style: T.ui(12, w: FontWeight.w700, color: Colors.white, height: 1)),
+      // A Row of its own size: an aligned box would take the whole line.
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(label, maxLines: 1, style: T.ui(12, w: FontWeight.w700, color: Colors.white, height: 1)),
+      ]),
     );
   }
 }
