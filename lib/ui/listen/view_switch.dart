@@ -5,15 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/theme.dart';
+import '../widgets/line_icon.dart';
 
 /// The three ways to follow a recitation, one screen each.
 enum ListenView {
-  player('Player', Icons.play_circle_outline_rounded),
-  list('Ayah list', Icons.format_list_bulleted_rounded),
-  focus('Focus window', Icons.fit_screen_outlined);
+  player('Player', LineIcons.player),
+  list('Ayah list', LineIcons.list),
+  focus('Focus window', LineIcons.focus);
 
   final String label;
-  final IconData icon;
+
+  /// Line icon path data (see [LineIcons]).
+  final String icon;
   const ListenView(this.label, this.icon);
 }
 
@@ -115,7 +118,17 @@ class _ViewSwitchState extends State<ViewSwitch> with SingleTickerProviderStateM
           decoration: BoxDecoration(
             color: c.bg.withValues(alpha: 0.55),
             borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: c.fg.withValues(alpha: 0.16)),
+            border: Border.all(color: c.fg.withValues(alpha: 0.18)),
+          ),
+          // A faint light along the inside of the top edge.
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              stops: const [0, 1 / 44, 2 / 44, 3 / 44],
+              colors: [Colors.transparent, Colors.white.withValues(alpha: 0.06), Colors.white.withValues(alpha: 0.06), Colors.transparent],
+            ),
           ),
           child: SizedBox(
             width: _tab * 3,
@@ -123,7 +136,7 @@ class _ViewSwitchState extends State<ViewSwitch> with SingleTickerProviderStateM
               // The cuts between icons, hidden next to the thumb.
               for (final at in [1, 2])
                 Positioned(
-                  left: _tab * at - 0.5,
+                  left: _tab * at - 1,
                   top: 9,
                   child: AnimatedOpacity(
                     duration: const Duration(milliseconds: 200),
@@ -132,7 +145,7 @@ class _ViewSwitchState extends State<ViewSwitch> with SingleTickerProviderStateM
                   ),
                 ),
               Positioned(
-                left: p * _tab - 1,
+                left: p * _tab - 2,
                 top: -1,
                 child: Transform.scale(
                   scaleX: squash,
@@ -163,15 +176,16 @@ class _ViewSwitchState extends State<ViewSwitch> with SingleTickerProviderStateM
                       child: SizedBox(
                         width: _tab,
                         height: 34,
-                        child: Icon(v.icon, size: 22, color: Color.lerp(c.fg2, c.bg, (1 - (p - v.index).abs()).clamp(0.0, 1.0))),
+                        child: Center(child: LineIcon(v.icon, size: 21, color: Color.lerp(c.fg2, c.bg, (1 - (p - v.index).abs()).clamp(0.0, 1.0)))),
                       ),
                     ),
                   ),
               ]),
               if (_tip != null)
+                // Its point just under the switch.
                 Positioned(
                   left: _tab * _tip! + _tab / 2 - 60,
-                  top: 44,
+                  top: 46,
                   width: 120,
                   child: IgnorePointer(child: Center(child: _Tip(ListenView.values[_tip!].label))),
                 ),
@@ -189,11 +203,7 @@ class _Tip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Transform.translate(
-        offset: const Offset(0, 5),
-        child: Transform.rotate(angle: math.pi / 4, child: Container(width: 10, height: 10, color: c.fg)),
-      ),
+    return Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
       Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
@@ -203,6 +213,8 @@ class _Tip extends StatelessWidget {
         ),
         child: Text(text, style: T.ui(12.5, w: FontWeight.w800, color: c.bg)),
       ),
+      // The point, centred on the top edge.
+      Positioned(top: -5, child: Transform.rotate(angle: math.pi / 4, child: Container(width: 10, height: 10, color: c.fg))),
     ]);
   }
 }
