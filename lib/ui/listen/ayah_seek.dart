@@ -118,26 +118,30 @@ class _AyahSeekState extends State<AyahSeek> {
           if (widget.showTimes)
             ValueListenableBuilder<Duration>(
               valueListenable: pb.surahPosition,
-              builder: (_, pos, _) => Row(children: [
-                SizedBox(width: 64, child: Text(fmtDur(pos), style: T.ui(12, w: FontWeight.w600, color: c.fg3))),
-                Expanded(
-                  child: Center(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => showJumpSheet(context, pb.surah, (a) => pb.seekToAyah(a, autoplay: true)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        child: Text('Ayah ${_drag ?? pb.ayah} of ${spans.length}',
-                            style: T.ui(12.5, w: FontWeight.w700, color: _drag != null ? c.gold : c.fg)),
+              // 24 high at least, the times centred on the "Ayah N of M" button.
+              builder: (_, pos, _) => ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 24),
+                child: Row(children: [
+                  SizedBox(width: 64, child: Text(fmtDur(pos), style: T.ui(12, w: FontWeight.w600, color: c.fg3))),
+                  Expanded(
+                    child: Center(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => showJumpSheet(context, pb.surah, (a) => pb.seekToAyah(a, autoplay: true)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          child: Text('Ayah ${_drag ?? pb.ayah} of ${spans.length}',
+                              style: T.ui(12.5, w: FontWeight.w700, color: _drag != null ? c.gold : c.fg)),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  width: 64,
-                  child: Text('−${fmtDur(len - pos)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
-                ),
-              ]),
+                  SizedBox(
+                    width: 64,
+                    child: Text('−${fmtDur(len - pos)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                  ),
+                ]),
+              ),
             ),
         ]);
       },
