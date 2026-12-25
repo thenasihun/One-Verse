@@ -36,29 +36,6 @@ class SurahBand extends StatelessWidget {
   }
 }
 
-/// The surah's name without vowel marks or Quranic signs, as a mushaf
-/// header writes it: "سُورَةُ المُلۡكِ" is shown as "الملك".
-String plainArabic(String s) {
-  final out = StringBuffer();
-  final runes = s.runes.toList();
-  for (var i = 0; i < runes.length; i++) {
-    final r = runes[i];
-    // Alef with a maddah sign is the letter alef madda.
-    if (r == 0x0627 && i + 1 < runes.length && runes[i + 1] == 0x0653) {
-      out.writeCharCode(0x0622);
-      i++;
-      continue;
-    }
-    if (r == 0x0671) {
-      out.writeCharCode(0x0627); // alef wasla
-      continue;
-    }
-    final mark = (r >= 0x064B && r <= 0x065F) || r == 0x0670 || r == 0x0640 || (r >= 0x06D6 && r <= 0x06ED);
-    if (!mark) out.writeCharCode(r);
-  }
-  return out.toString().trim();
-}
-
 /// Where the ink of each surah's plain name reaches in Reem Kufi Bold, above
 /// the baseline, in thousandths of the font size: the top of its letters and
 /// the foot of its lowest letter (negative below the baseline). Measured
@@ -83,7 +60,7 @@ const surahNameInkFoot = [
 /// The ink of each Arabic digit in Amiri Quran, in thousandths of the font
 /// size: left and right edge in its cell (each digit is 585 wide), top and
 /// foot above the baseline.
-const _digitInk = [
+const digitInk = [
   (210, 375, 325, 118), // ٠
   (210, 378, 542, -92),
   (110, 475, 542, -92),
@@ -95,10 +72,10 @@ const _digitInk = [
   (78, 507, 542, -92),
   (122, 462, 542, -92), // ٩
 ];
-const _digitCell = 0.585;
+const digitCell = 0.585;
 
 /// The ink of مكية and مدنية in Amiri Quran, as above.
-const _placeInkTop = {true: 0.815, false: 0.6125}, _placeInkFoot = {true: -0.205, false: -0.185};
+const placeInkTop = {true: 0.815, false: 0.6125}, placeInkFoot = {true: -0.205, false: -0.185};
 
 /// How far above the baseline the eye puts the middle of a word whose ink
 /// reaches [top] and [foot]: a hamza above an alef does not lift the word,
@@ -204,7 +181,7 @@ class SurahBandPainter extends CustomPainter {
     // The name · مكية, centred in the cartouche (right to left).
     final makki = info.meccan;
     final place = _text(makki ? 'مكية' : 'مدنية', 'AmiriQuran', 19, FontWeight.w400, gold);
-    final name = plainArabic(info.nameAr);
+    final name = info.nameArPlain;
     const gap = 10.0, diamond = 5.0;
     var nameSize = 36.0;
     var nameTp = _text(name, AppFonts.kufi, nameSize, FontWeight.w700, Colors.white);
@@ -216,7 +193,7 @@ class SurahBandPainter extends CustomPainter {
     final total = place.width + gap + diamond + gap + nameTp.width;
     final x0 = 155 - total / 2;
     final i = (info.number - 1).clamp(0, surahNameInkTop.length - 1);
-    _paintAt(canvas, place, x0, mid + opticalMiddle(_placeInkTop[makki]!, _placeInkFoot[makki]!) * 19);
+    _paintAt(canvas, place, x0, mid + opticalMiddle(placeInkTop[makki]!, placeInkFoot[makki]!) * 19);
     final dx = x0 + place.width + gap + diamond / 2;
     canvas.save();
     canvas.translate(dx, mid);
@@ -251,9 +228,9 @@ class SurahBandPainter extends CustomPainter {
   /// smaller by [fit] (given the ink's width and height at 21).
   static void _digits(Canvas canvas, int n, Offset at, {required double Function(double w, double h) fit}) {
     final text = arNum(n);
-    final ink = [for (final ch in text.split('')) _digitInk['٠١٢٣٤٥٦٧٨٩'.indexOf(ch)]];
+    final ink = [for (final ch in text.split('')) digitInk['٠١٢٣٤٥٦٧٨٩'.indexOf(ch)]];
     // Digits run left to right, even in Arabic.
-    final l = ink.first.$1 / 1000, r = (ink.length - 1) * _digitCell + ink.last.$2 / 1000;
+    final l = ink.first.$1 / 1000, r = (ink.length - 1) * digitCell + ink.last.$2 / 1000;
     final top = ink.map((d) => d.$3).reduce(math.max) / 1000, foot = ink.map((d) => d.$4).reduce(math.min) / 1000;
     final size = 21 * fit((r - l) * 21, (top - foot) * 21);
     final tp = _text(text, 'AmiriQuran', size, FontWeight.w400, gold);

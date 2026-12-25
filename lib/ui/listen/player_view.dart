@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,10 +26,11 @@ class RecordingAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget ring(Reciter r) => Container(
-          padding: const EdgeInsets.all(2),
+    // A picture: the initials standing in for a photo keep to its size
+    // whatever the text size, or they run under the next photo.
+    Widget ring(Reciter r) => DecoratedBox(
           decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: ReciterAvatar(r, size: size - 4),
+          child: Padding(padding: const EdgeInsets.all(2), child: MediaQuery.withNoTextScaling(child: ReciterAvatar(r, size: size - 4))),
         );
     if (reciter.voices.isEmpty) return ring(reciter);
     final step = size * 0.72;
@@ -72,14 +74,28 @@ class _PlayerViewState extends State<PlayerView> {
   static const _bigAyah = 338.0, _bigFull = 280.0, _small = 84.0;
   double _big = _bigAyah;
 
+  /// Folded, the page goes on this much further, so the faded title passes
+  /// under the tile and the strip sits just below it.
+  static const _tuck = 16.0;
+
+  /// Whether the card is folded all the way: the ayah then grows.
+  final _folded = ValueNotifier(false);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() => _folded.value = _scroll.offset >= _big - _small - 0.5);
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
+    _folded.dispose();
     super.dispose();
   }
 
   bool _onEnd(ScrollEndNotification n) {
-    final range = _big - _small;
+    final range = _big - _small + _tuck;
     final o = _scroll.hasClients ? _scroll.offset : 0.0;
     if (o > 0.5 && o < range - 0.5) {
       // Never stop half folded.
@@ -104,8 +120,8 @@ class _PlayerViewState extends State<PlayerView> {
             SliverToBoxAdapter(
               child: ConstrainedBox(
                 // Always room to fold the card, and no blank screen after it.
-                constraints: BoxConstraints(minHeight: box.maxHeight - _small),
-                child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 110), child: _PlayerBody(scroll: _scroll, foldRange: _big - _small)),
+                constraints: BoxConstraints(minHeight: box.maxHeight - _small + _tuck),
+                child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 110), child: _PlayerBody(scroll: _scroll, foldRange: _big - _small, folded: _folded)),
               ),
             ),
           ]),
@@ -257,7 +273,7 @@ class _ArtCard extends StatelessWidget {
                       Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
                         Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(19, w: FontWeight.w700, color: Colors.white).copyWith(height: 1.1))),
                         const SizedBox(width: 8),
-                        Text(plainArabic(info.nameAr), textDirection: TextDirection.rtl, style: T.kufi(17, color: Colors.white.withValues(alpha: 0.85)).copyWith(height: 1)),
+                        Text(info.nameArPlain, textDirection: TextDirection.rtl, style: T.kufi(17, color: Colors.white.withValues(alpha: 0.85)).copyWith(height: 1)),
                       ]),
                       const SizedBox(height: 3),
                       Text('${r.name} · ${info.place} · ${info.ayahs} Ayahs', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w600, color: white82)),
@@ -332,7 +348,8 @@ class _CardPill extends StatelessWidget {
 class _PlayerBody extends StatelessWidget {
   final ScrollController scroll;
   final double foldRange; // how far the page scrolls to fold the card
-  const _PlayerBody({required this.scroll, required this.foldRange});
+  final ValueListenable<bool> folded;
+  const _PlayerBody({required this.scroll, required this.foldRange, required this.folded});
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +398,7 @@ class _PlayerBody extends StatelessWidget {
       ),
       const SizedBox(height: 10),
       pb.ayahWise ? const AyahSeek() : const SurahSeek(),
-      const SizedBox(height: 8),
+      const SizedBox(height: 10),
       const TransportRow(big: true),
       if (pb.error != null)
         Padding(padding: const EdgeInsets.only(top: 12), child: Text(pb.error!, textAlign: TextAlign.center, style: T.ui(13, color: c.gold))),
@@ -411,14 +428,15 @@ class _PlayerBody extends StatelessWidget {
           ),
         ),
       const SizedBox(height: 18),
-      if (pb.ayahWise) const _NowAyah() else _ListeningOnly(reciter: r, estimated: pb.estimated),
+      if (pb.ayahWise) _NowAyah(folded: folded) else _ListeningOnly(reciter: r, estimated: pb.estimated),
     ]);
   }
 }
 
 /// The ayah being recited, its words lighting up. Tap it for its menu.
 class _NowAyah extends StatefulWidget {
-  const _NowAyah();
+  final ValueListenable<bool> folded;
+  const _NowAyah({required this.folded});
   @override
   State<_NowAyah> createState() => _NowAyahState();
 }
@@ -443,7 +461,21 @@ class _NowAyahState extends State<_NowAyah> {
     if (v == null) {
       return const SizedBox(height: 120, child: Center(child: LoadingSpinner()));
     }
-    void menu() => showAyahMenu(context, surah: pb.surah, ayah: pb.ayah, anchor: _key);
+    // Under the ayah when it clears the dock (66, 10 from the foot) by 10.
+    void menu() => showAyahMenu(context, surah: pb.surah, ayah: pb.ayah, anchor: _key, clearBelow: 86);
+    // Folded, the ayah has the screen: 27 and 15.5 instead of 22 and 14.
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.folded,
+      builder: (_, folded, _) => TweenAnimationBuilder<double>(
+        tween: Tween(end: folded ? 1 : 0),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (_, k, _) => _card(c, pb, s, repo, v, menu, arabic: 22 + 5 * k, translation: 14 + 1.5 * k),
+      ),
+    );
+  }
+
+  Widget _card(OvColors c, Playback pb, Settings s, QuranRepository repo, VerseText v, VoidCallback menu, {required double arabic, required double translation}) {
     return Material(
       key: _key,
       color: c.surface,
@@ -467,7 +499,10 @@ class _NowAyahState extends State<_NowAyah> {
                 padding: const EdgeInsets.only(right: 6),
                 child: ValueListenableBuilder<int>(
                   valueListenable: pb.word,
-                  builder: (_, h, _) => QuranText(words: v.of(s.script), script: s.script, fontSize: 22, ayahNumber: v.ayah, highlight: h < 0 && !pb.playing ? -2 : h, active: true),
+                  // Only the word being recited is lit; the rest stays white, as
+                  // in the ayah list and Focus.
+                  builder: (_, h, _) => QuranText(
+                      words: v.of(s.script), script: s.script, fontSize: arabic, ayahNumber: v.ayah, highlight: h < 0 && !pb.playing ? -2 : h, active: true, upcomingColor: c.fg),
                 ),
               ),
             if (s.show != ShowMode.arabic)
@@ -476,7 +511,7 @@ class _NowAyahState extends State<_NowAyah> {
                 builder: (_, snap) => snap.hasData && pb.ayah - 1 < snap.data!.length
                     ? Padding(
                         padding: const EdgeInsets.only(top: 6, right: 6),
-                        child: TranslationText(snap.data![pb.ayah - 1], repo.translationById(s.translationId), size: 14, color: c.fg),
+                        child: TranslationText(snap.data![pb.ayah - 1], repo.translationById(s.translationId), size: translation, color: c.fg),
                       )
                     : const SizedBox.shrink(),
               ),
