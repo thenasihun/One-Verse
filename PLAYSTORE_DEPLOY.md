@@ -8,6 +8,10 @@ studio with twelve designs, playlists with ready templates, and an offline libra
 The listing text, all screenshots (English and Urdu), both feature graphics and a new promo video change with it.
 One declaration is needed if it was not done for 2.2 (foreground service, section 7).
 
+> **The next release adds usage statistics and crash reports.** 2.3.0 and older send none. The full descriptions in
+> section 5, and Data safety and Privacy policy in section 7, are already written for that release. Publish them
+> together with it, not before.
+
 ---
 
 ## 1. Release facts
@@ -111,7 +115,7 @@ Quran audio, word-by-word highlight, tafseer, playlists and share. Free, no ads.
 ```
 
 ### Full description (maximum 4000 characters)
-3839 characters:
+3878 characters:
 ```
 One Verse – Hear the Quran. See every word.
 
@@ -182,8 +186,8 @@ A calm, beautiful Quran app for listening, reading and understanding, one ayah a
 ⏯️ CONTINUE WHERE YOU LEFT OFF
 • One Verse opens on the same ayah, with the same reciter and settings
 
-🔒 PRIVATE BY DESIGN
-No account, no ads, no tracking. Your listening history stays on your phone.
+🔒 YOUR PRIVACY
+No account and no ads. To improve the app we count how it is used, without your name. You can turn this off in Settings.
 
 Quran text and word timings: Quran.com (Quran Foundation). Fonts: King Fahd Glorious Quran Printing Complex. Translations and audio: AlQuran Cloud, Quranic Audio and mp3quran. Full credits are in the app's About screen.
 
@@ -203,7 +207,7 @@ Short description (80 characters):
 ```
 قرآن کی تلاوت لفظ بہ لفظ، اردو ترجمہ، تفسیر، پلے لسٹس اور شیئر۔ مفت، بغیر اشتہار
 ```
-Full description (1625 characters):
+Full description (1732 characters):
 ```
 ون ورس – قرآن سنیں، ہر لفظ ساتھ دیکھیں۔
 
@@ -250,8 +254,8 @@ Full description (1625 characters):
 📶 بغیر انٹرنیٹ
 • پورا قرآن ایک ٹیپ میں ڈاؤن لوڈ کریں، قاری اور سورت کے حساب سے ترتیب
 
-🔒 مکمل پرائیویسی
-کوئی اکاؤنٹ نہیں، کوئی اشتہار نہیں، کوئی ٹریکنگ نہیں۔
+🔒 آپ کی پرائیویسی
+کوئی اکاؤنٹ نہیں، کوئی اشتہار نہیں۔ ایپ کو بہتر بنانے کے لیے ہم گنتے ہیں کہ اسے کیسے استعمال کیا جاتا ہے، آپ کے نام کے بغیر۔ آپ اسے سیٹنگز میں بند کر سکتے ہیں۔
 
 نصیحون کی طرف سے – nasihun.com۔ اپنی دعاؤں میں یاد رکھیں۔
 ```
@@ -321,18 +325,35 @@ downloads the user starts keep going in the background.
 - **Video link:** show tapping "Download complete Quran", pressing Home, and the download notification.
 
 ### Data safety
-**No data collected**, unchanged. The answers stay:
-- No data collected and no data shared.
-- No account, ads or analytics.
-- Listening history, streaks, settings and the resume point are stored **only on the device**.
-- The app downloads public Quran content (text, translations, word timings, audio, reciter photos) from:
-  - Quran.com
-  - AlQuran Cloud
-  - QuranHub
-  - Quranic Audio and mp3quran
-  - Two GitHub-hosted timing projects
+**Changes with the release that adds statistics.** Up to 2.3.0 the answer was "No data collected", and it was true for
+those versions. From the next release:
 
-  No user data is sent to any of them.
+- Does your app collect or share any of the required user data types? **Yes**.
+- Is all of the user data encrypted in transit? **Yes**.
+- Do you provide a way for users to request that their data is deleted? **Yes** (Settings › Privacy and statistics ›
+  Delete my data).
+
+| Data type in the form | Collected | Shared | Required or optional | Purpose |
+|---|---|---|---|---|
+| Location › Approximate location (worked out from the IP address) | Yes | No | Optional | Analytics |
+| App activity › App interactions | Yes | No | Optional | Analytics |
+| App activity › Other actions (the reciter, translation, theme and so on that people choose) | Yes | No | Optional | Analytics |
+| App info and performance › Crash logs | Yes | No | Optional | Analytics |
+| App info and performance › Diagnostics | Yes | No | Optional | Analytics |
+| Device or other IDs (the random codes of the install) | Yes | No | Optional | Analytics |
+
+For each type, "processed ephemerally" is **No**. Tick nothing else: no name, email address, user ID, precise location or
+in-app search history is collected.
+
+"Not shared" is true because Google works for us as a service provider. It stays true only while these are off in
+Google Analytics › Admin: Google signals, links to Google Ads, and Account details › data sharing › "Google products &
+services".
+
+Bookmarks, notes, playlists and listening history are kept on the phone and are not sent to us. The app downloads
+public Quran content from Quran.com, AlQuran Cloud, QuranHub, Quranic Audio, mp3quran and two GitHub-hosted timing
+projects. No statistics are sent to them.
+
+The reasons, with the Google page for each answer, are in [docs/analytics.md](docs/analytics.md).
 
 ### Permissions
 Removed in 2.0.0:
@@ -354,18 +375,17 @@ Added in 2.0.0:
 None of these need a separate declaration except the two foreground service types above.
 
 ### Privacy policy
-The repository's `privacy-policy.html` has been updated for 2.0.0:
-- notification and background-playback permissions
-- no storage permission
-- listening history kept only on the device
-- the list of content providers
+The repository's `privacy-policy.html` is written for the release that adds statistics: what is counted, the notice, how
+to turn it off, how deletion works, and Google Firebase as the service that stores it. (For 2.0.0 it was updated with the
+notification and background-playback permissions, no storage permission, and the list of content providers.)
 
-**Copy it to `https://nasihun.com/privacy-policy` before sending the release for review.** The live page still
-describes the storage permission of 1.x.
+**Copy it to `https://nasihun.com/privacy-policy` before sending that release for review**, set "Last Updated" to the
+day it goes live, and open the page to check it. Play needs the link to work.
 
 ### Target audience, content rating and ads
 - Target audience and content rating: unchanged.
 - Ads: the app still contains **no ads**.
+- Advertising ID: the app does not use it. The permission is removed in `AndroidManifest.xml`.
 
 ---
 
