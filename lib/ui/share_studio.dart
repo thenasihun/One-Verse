@@ -249,9 +249,17 @@ class ShareCard extends StatelessWidget {
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(wide ? 7.5 : 9.5, color: ink.withValues(alpha: light ? 0.6 : 0.62))),
                     ]),
                   ),
-                  ClipOval(child: Image.asset('assets/images/logo.png', width: wide ? 16 : 22, height: wide ? 16 : 22, fit: BoxFit.cover)),
-                  const SizedBox(width: 6),
-                  Text('One Verse', style: T.display(wide ? 10.5 : 13, w: FontWeight.w700, color: ink)),
+                  // The mark: the logo, with the name and the site centred on it.
+                  Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    ClipOval(child: Image.asset('assets/images/logo.png', width: wide ? 19 : 26, height: wide ? 19 : 26, fit: BoxFit.cover)),
+                    SizedBox(width: wide ? 5 : 7),
+                    Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('One Verse', style: T.display(wide ? 10.5 : 13, w: FontWeight.w700, color: ink).copyWith(height: 1)),
+                      SizedBox(height: wide ? 1.5 : 2),
+                      Text('nasihun.com',
+                          style: T.ui(wide ? 7 : 9, w: FontWeight.w600, color: ink.withValues(alpha: 0.8)).copyWith(height: 1, letterSpacing: 0.2)),
+                    ]),
+                  ]),
                 ]),
               ]),
             ),
