@@ -15,3 +15,13 @@ copyFileSync(new URL('android/app/src/main/res/mipmap-xxxhdpi/launcher_icon.png'
 // [number, English name, Arabic name without "surah", ayahs]
 const surahs = JSON.parse(readFileSync(new URL('assets/data/surahs.json', root), 'utf8'));
 writeFileSync(new URL('surahs.json', gen), JSON.stringify(surahs.map(s => [s.number, s.englishName, s.name.replace(/^سُورَةُ\s+/, ''), s.numberOfAyahs])));
+
+// The names behind the ids in the statistics: {reciters: {id: name}, translations: {id: name}}.
+const catalog = readFileSync(new URL('lib/data/catalog.dart', root), 'utf8'), reciters = {}, translations = {};
+for (const [, fields] of catalog.matchAll(/^ {2}Reciter\(([\s\S]*?)\),$/gm)) {
+  const get = k => fields.match(new RegExp(`\\b${k}: '([^']*)'`))?.[1], about = get('language') ?? get('style');
+  reciters[get('id')] = get('name') + (about && about !== get('name') ? ` (${about})` : '');
+}
+for (const [, id, , name] of catalog.matchAll(/^ {2}TranslationEdition\('([^']*)', '([^']*)', '([^']*)'/gm)) translations[id] = name;
+if (Object.keys(reciters).length < 50 || !translations['en.sahih'] || 'undefined' in reciters) throw new Error('catalog.dart is written differently now: change this part of build.mjs.');
+writeFileSync(new URL('names.json', gen), JSON.stringify({reciters, translations}));

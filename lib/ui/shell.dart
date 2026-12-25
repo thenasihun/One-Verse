@@ -5,11 +5,13 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme.dart';
+import '../data/board.dart' show NoticeScreen, NoticeTarget;
 import '../data/offline_sync.dart';
 import '../data/repository.dart';
 import '../state/analytics.dart';
 import '../state/app_update.dart';
 import '../state/listening_log.dart';
+import '../state/news.dart';
 import '../state/notice_board.dart';
 import '../state/playback.dart';
 import '../state/reminders.dart';
@@ -23,6 +25,7 @@ import 'listen/listen_screen.dart';
 import 'listen/player_view.dart' show RecordingAvatar;
 import 'stats_sheet.dart';
 import 'widgets/common.dart';
+import 'widgets/notice_card.dart' show openNoticeTarget;
 
 /// Navigation helpers used across screens.
 class Nav {
@@ -117,11 +120,25 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (launch != null) _openPayload(launch);
     context.read<ListeningLog>().onTodayCounts = _reschedule;
     _reschedule();
-    // Opened from a reminder: the notice waits for the next time.
-    if (launch == null) unawaited(showStatsNoticeIfDue(context));
+    News.instance.onOpen = _openNews;
+    final news = await News.instance.start();
+    if (!mounted) return;
+    if (news != null) _openNews(news);
+    // Opened from a reminder or from news: the notice waits for the next time.
+    if (launch == null && news == null) unawaited(showStatsNoticeIfDue(context));
+  }
+
+  void _openNews(NoticeTarget to) {
+    if (!mounted) return;
+    // A tab lies under the pages that are open, so those go first.
+    if (const {NoticeScreen.surahs, NoticeScreen.progress, NoticeScreen.library}.contains(to.screen)) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+    unawaited(openNoticeTarget(context, to));
   }
 
   void _openPayload(String p) {
+    if (News.targetOf(p) case final news?) return _openNews(news);
     if (p.startsWith('playlist:')) {
       final list = context.read<Settings>().playlistById(p.substring(9));
       if (list != null && mounted) {
@@ -176,6 +193,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       unawaited(Analytics.instance.resumed());
       unawaited(AppUpdate.instance.check());
       unawaited(NoticeBoard.instance.check());
+      unawaited(News.instance.check());
     }
     if (state == AppLifecycleState.resumed && context.read<Settings>().wifiPrefetch) {
       unawaited(context.read<OfflineSync>().run());

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -40,6 +41,18 @@ class ExportException implements Exception {
   const ExportException(this.message);
   @override
   String toString() => message;
+}
+
+/// The export with a moving background failed. One with a colour may still work.
+class BackgroundException extends ExportException {
+  const BackgroundException() : super('This phone could not make the video with the moving background.');
+}
+
+/// A video behind the ayah: an MP4 on the phone, cut to 1080 × [height].
+class MovingBackground {
+  final String path;
+  final int height;
+  const MovingBackground(this.path, this.height);
 }
 
 /// Builds shareable audio and video from recitations, on the phone.
@@ -277,6 +290,12 @@ class Exporter {
   /// Seconds of audio in a 44.1 kHz stereo 16-bit WAV written by [joinArgs].
   static Future<double> wavSeconds(String path) async => ((await File(path).length()) - 44) / (44100 * 2 * 2);
 
+  static List<String> _encoder(String codec, int fps) => codec == 'h264_mediacodec'
+      ? ['-c:v', 'h264_mediacodec', '-b:v', '5M', '-g', '${fps * 2}']
+      : codec == 'libx264'
+          ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
+          : ['-c:v', 'mpeg4', '-q:v', '2', '-g', '${fps * 2}'];
+
   /// The ffmpeg arguments for a video that shows [cards] (PNG, one per ayah)
   /// for [seconds] each over [audio].
   static List<String> videoArgs(List<String> cards, List<double> seconds, String audio, String out, {required String codec, int fps = 24}) {
@@ -296,11 +315,7 @@ class Exporter {
     }
     f.write('concat=n=${cards.length}:v=1:a=0[v]');
     args.addAll(['-filter_complex', f.toString(), '-map', '[v]', '-map', '${cards.length}:a']);
-    args.addAll(codec == 'h264_mediacodec'
-        ? ['-c:v', 'h264_mediacodec', '-b:v', '5M', '-g', '${fps * 2}']
-        : codec == 'libx264'
-            ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
-            : ['-c:v', 'mpeg4', '-q:v', '2', '-g', '${fps * 2}']);
+    args.addAll(_encoder(codec, fps));
     args.addAll(['-c:a', 'aac', '-b:a', '160k', '-r', '$fps', '-shortest', '-movflags', '+faststart', out]);
     return args;
   }
@@ -354,24 +369,21 @@ class Exporter {
         '-i', audio,
         '-vf', 'scale=1080:-2,fps=$fps,format=yuv420p',
         '-map', '0:v', '-map', '1:a',
-        ...codec == 'h264_mediacodec'
-            ? ['-c:v', 'h264_mediacodec', '-b:v', '5M', '-g', '${fps * 2}']
-            : codec == 'libx264'
-                ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20']
-                : ['-c:v', 'mpeg4', '-q:v', '2', '-g', '${fps * 2}'],
+        ..._encoder(codec, fps),
         '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out,
       ];
+
+  static String _quoted(String path) => "'${path.replaceAll("'", r"'\''")}'";
 
   /// An ffconcat list showing each of [frames] (PNG path, seconds) in turn.
   static String concatList(List<(String, double)> frames) {
     final b = StringBuffer('ffconcat version 1.0\n');
-    String q(String p) => "'${p.replaceAll("'", r"'\''")}'";
     for (final (i, (path, secs)) in frames.indexed) {
       // The last frame is held a little longer so the picture outlasts the sound.
-      b.write('file ${q(path)}\nduration ${(i == frames.length - 1 ? secs + 0.5 : secs).toStringAsFixed(3)}\n');
+      b.write('file ${_quoted(path)}\nduration ${(i == frames.length - 1 ? secs + 0.5 : secs).toStringAsFixed(3)}\n');
     }
     // ffmpeg ignores the last duration unless the file is listed again.
-    b.write('file ${q(frames.last.$1)}\n');
+    b.write('file ${_quoted(frames.last.$1)}\n');
     return b.toString();
   }
 
@@ -380,9 +392,10 @@ class Exporter {
   /// [wordCardFor], and a recitation with word timings, each word lights up
   /// as it is recited: it draws ayah [ayah] at file time [ms] of timing [t]
   /// (ms -2: every word lit). [onNote] hears when words cannot light up and
-  /// each ayah gets one card instead.
+  /// each ayah gets one card instead. Over a [background] the cards must be
+  /// see-through; [BackgroundException] when it cannot be made with it.
   Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor,
-      {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor, void Function(String note)? onNote}) async {
+      {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor, void Function(String note)? onNote, MovingBackground? background}) async {
     if (r.count > maxVideoAyahs) throw const ExportException('A video can hold up to $maxVideoAyahs ayahs. Choose fewer, or share audio.');
     progress.value = 0;
     try {
@@ -396,7 +409,7 @@ class Exporter {
           debugPrint('Word timings for the video: $e');
         }
       }
-      _audioShare = words != null ? 0.4 : 0.95;
+      _audioShare = background != null ? 0.2 : words != null ? 0.4 : 0.95;
       final tmp = await _dir('work_${DateTime.now().microsecondsSinceEpoch}');
       final byAyah = (await piecesByAyah(r)).where((l) => l.isNotEmpty).toList();
       final wavs = <String>[];
@@ -429,6 +442,31 @@ class Exporter {
           plan.clear();
           onNote?.call('This passage is too long for each word to light up, so every ayah gets one card. Choose fewer ayahs for word by word.');
         }
+      }
+      if (background != null) {
+        final cards = <(String, double)>[];
+        void add(String card, double s, int of) {
+          cards.add((card, s));
+          progress.value = 0.2 + 0.25 * cards.length / of;
+        }
+
+        if (plan.isNotEmpty) {
+          for (final (a, t, ms, s) in plan) {
+            add(await wordCardFor!(a, t, ms), s, plan.length);
+          }
+        } else if (oneCard) {
+          add(await cardFor(r.from), seconds, 1);
+        } else {
+          for (final (i, l) in byAyah.indexed) {
+            add(await cardFor(l.first.ayah), secs[i], byAyah.length);
+          }
+        }
+        try {
+          await _overBackground(background, cards, all, seconds, out, tmp);
+        } finally {
+          unawaited(tmp.delete(recursive: true).catchError((_) => tmp));
+        }
+        return File(out);
       }
       if (plan.isNotEmpty) {
         progress.value = 0.4;
@@ -479,4 +517,164 @@ class Exporter {
       progress.value = null;
     }
   }
+
+  // ------------------------------------------------------- moving backgrounds
+
+  /// A recitation longer than the video plays it again. So that nobody sees it
+  /// start over, its last half second dissolves into its first: that half
+  /// second is made once, as a small film, and laid over the start of every
+  /// further round. The rest is read straight from the video's own file.
+  static const seam = 0.5;
+
+  /// When the next round starts, in a video of [length] seconds: on a frame.
+  static double roundOf(double length, {int fps = 24}) => ((length - seam) * fps).floor() / fps;
+
+  static String _s(double seconds) => seconds.toStringAsFixed(6);
+
+  /// The background at [fps] and cut from its middle to [w] × [h]. Cut first:
+  /// a wide card needs a third of an upright video, and only that is scaled.
+  static String _cut(int w, int h, int fps) => "fps=$fps,crop='min(iw,ih*$w/$h)':'min(ih,iw*$h/$w)',"
+      'scale=$w:$h:flags=bilinear:out_color_matrix=bt709:out_range=tv,setsar=1,format=yuv420p';
+
+  /// Writes when each frame of [video] shows to [frames], and the picture
+  /// without its sound to [copy].
+  static List<String> readArgs(String video, String frames, {String? copy}) => [
+        '-y', '-hide_banner', '-loglevel', 'error', '-i', video,
+        '-map', '0:v:0', '-c', 'copy', '-f', 'framecrc', frames,
+        if (copy != null) ...['-map', '0:v:0', '-c', 'copy', copy],
+      ];
+
+  /// The end of the last frame, from what [readArgs] wrote; 0 when there is none.
+  static double lengthOf(String frames) {
+    final base = RegExp(r'^#tb 0: (\d+)/(\d+)', multiLine: true).firstMatch(frames);
+    if (base == null) return 0;
+    var end = 0;
+    for (final line in frames.split('\n')) {
+      if (line.isEmpty || line.startsWith('#')) continue;
+      final [_, _, at, long, ...] = [for (final x in line.split(',')) int.tryParse(x.trim()) ?? 0];
+      end = math.max(end, at + long);
+    }
+    return end * int.parse(base[1]!) / int.parse(base[2]!);
+  }
+
+  /// [video] from [from] seconds to its end, which dissolves into its first
+  /// half second. [cut] is what is done to each picture.
+  static List<String> _dissolve(String video, double length, {required double from, required String cut}) => [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-ss', _s(from), '-i', video,
+        '-t', _s(seam), '-i', video,
+        '-filter_complex',
+        '[0:v]$cut[a];[1:v]$cut[b];[a][b]xfade=transition=fade:duration=${_s(seam)}:offset=${_s(roundOf(length) - from)}[v]',
+        '-map', '[v]',
+      ];
+
+  static List<String> seamArgs(String video, double length, String out, {required int height, int fps = 24}) =>
+      [..._dissolve(video, length, from: roundOf(length), cut: _cut(1080, height, fps)), '-c:v', 'mpeg4', '-q:v', '2', out];
+
+  /// An ffconcat list playing [path] [rounds] times, each [seconds] after the one
+  /// before. [cut]: it goes on for longer than that, and stops there.
+  static String roundsList(String path, double seconds, int rounds, {required bool cut}) =>
+      'ffconcat version 1.0\n${'file ${_quoted(path)}\n${cut ? 'outpoint' : 'duration'} ${_s(seconds)}\n' * rounds}';
+
+  /// The ffmpeg arguments for a video of the see-through cards in the ffconcat
+  /// list [cards] over [video] and with [audio], [seconds] long. With [round],
+  /// [video] and [seams] are the lists from [roundsList].
+  static List<String> backgroundArgs(String video, String cards, String audio, String out,
+      {required double seconds, required int height, required String codec, double? round, String? seams, int fps = 24}) {
+    const list = ['-f', 'concat', '-safe', '0'];
+    final half = 0.5 / fps; // so that a time just before or after its frame still counts as that frame
+    return [
+      '-y', '-hide_banner', '-loglevel', 'error',
+      if (round != null) ...list, '-i', video,
+      ...list, '-i', cards,
+      '-i', audio,
+      if (round != null) ...[...list, '-i', seams!],
+      '-filter_complex',
+      '[0:v]${_cut(1080, height, fps)}[${round == null ? 'back' : 'rounds'}];'
+          '${round == null ? '' : '[3:v]setpts=PTS+${_s(round)}/TB,format=yuv420p[seams];'
+              "[rounds][seams]overlay=eof_action=pass:enable='gte(t,${_s(round - half)})*lt(mod(t+${_s(half)},${_s(round)}),${_s(seam)})'[back];"}'
+          // A card is turned into video colours once, however long it shows.
+          '[1:v]scale=1080:$height:out_color_matrix=bt709:out_range=tv,format=yuva420p[card];'
+          '[back][card]overlay[v]',
+      '-map', '[v]', '-map', '2:a',
+      ..._encoder(codec, fps),
+      '-c:a', 'aac', '-b:a', '160k', '-t', _s(seconds), '-movflags', '+faststart', out,
+    ];
+  }
+
+  /// Runs [args], which make [seconds] of video, and moves [progress] from
+  /// [from] to [to] by what ffmpeg says it has done.
+  Future<bool> _watched(List<String> args, double seconds, Directory tmp, {required double from, required double to}) async {
+    progress.value = from;
+    final said = File('${tmp.path}/progress.txt');
+    final timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      try {
+        final at = RegExp(r'out_time_us=(\d+)').allMatches(said.readAsStringSync()).lastOrNull;
+        if (at != null) progress.value = from + (to - from) * math.min(1.0, int.parse(at[1]!) / 1e6 / seconds);
+      } on FileSystemException {
+        // Nothing said yet.
+      }
+    });
+    try {
+      return await _ffmpeg(['-progress', said.path, ...args]);
+    } finally {
+      timer.cancel();
+    }
+  }
+
+  /// How long the picture of [video] is, in seconds; 0 when it cannot be read.
+  /// Puts a [copy] of it without sound there.
+  Future<double> _read(String video, Directory tmp, {String? copy}) async {
+    final frames = File('${tmp.path}/shown.txt');
+    if (!await _ffmpeg(readArgs(video, frames.path, copy: copy))) return 0;
+    return lengthOf(await frames.readAsString());
+  }
+
+  /// Writes the video [out]: [cards] over [b].
+  Future<void> _overBackground(MovingBackground b, List<(String, double)> cards, String audio, double seconds, String out, Directory tmp) async {
+    var video = '${tmp.path}/background.mp4';
+    final length = await _read(b.path, tmp, copy: video);
+    if (length < 2 * seam) throw const BackgroundException();
+    final list = File('${tmp.path}/frames.txt');
+    await list.writeAsString(concatList(cards));
+    double? round;
+    String? seams;
+    if (length < seconds) {
+      round = roundOf(length);
+      final film = '${tmp.path}/seam.mp4';
+      if (!await _ffmpeg(seamArgs(video, length, film, height: b.height))) throw const BackgroundException();
+      final rounds = (seconds / round).ceil();
+      await File(seams = '${tmp.path}/seams.txt').writeAsString(roundsList(film, round, rounds, cut: false));
+      final again = roundsList(video, round, rounds, cut: true);
+      await File(video = '${tmp.path}/rounds.txt').writeAsString(again);
+    }
+    for (final codec in videoCodecs) {
+      final args = backgroundArgs(video, list.path, audio, out, seconds: seconds, height: b.height, codec: codec, round: round, seams: seams);
+      // Also its length: a background that breaks off would leave the ayah on a still picture.
+      if (await _watched(args, seconds, tmp, from: 0.48, to: 0.97) &&
+          await videoLooksRight(out, seconds) &&
+          await _read(out, tmp) > seconds - 0.5) {
+        return;
+      }
+      debugPrint('Video over a background with $codec failed the output check');
+      await File(out).delete().catchError((_) => File(out));
+    }
+    throw const BackgroundException();
+  }
+
+  /// Pages a second in a [flipBook], and how wide they are.
+  static const flipRate = 12, _flipWidth = 480;
+
+  /// Draws [video] as numbered pictures into [into], for the studio's preview:
+  /// `0001.jpg`, `0002.jpg` and so on, each there only once it is whole. They
+  /// repeat without a jump, as in the finished video.
+  Future<bool> flipBook(String video, Directory into) async {
+    final length = await _read(video, into);
+    return length >= 2 * seam && await _ffmpeg(flipBookArgs(video, length, into.path));
+  }
+
+  static List<String> flipBookArgs(String video, double length, String into) => [
+        ..._dissolve(video, length, from: seam, cut: 'fps=$flipRate,scale=$_flipWidth:-2:flags=bilinear:out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p'),
+        '-q:v', '4', '-atomic_writing', '1', '$into/%04d.jpg',
+      ];
 }

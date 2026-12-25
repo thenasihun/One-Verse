@@ -109,11 +109,13 @@
                     </li>
                     <li>
                         <strong>Deleting your data:</strong> Open Settings › Privacy and statistics and tap “Delete my
-                        data”. The app turns the statistics off, clears them from your phone, and opens an email
-                        to us with the code of your install. Please send that email: without the code we cannot
-                        find your data. The email also shows us your email address. This works after you have
-                        turned the statistics off too, because the app keeps the code on your phone. We pass your
-                        request on to Google within 7 days. Google then needs up to 63 days to remove your usage
+                        data”. The app turns the statistics off, clears them from your phone, and sends us a
+                        request with the random code of your install and nothing else. Only we can read it. If
+                        it cannot be sent, the app offers to open an email to us with the code instead; that
+                        email also shows us your email address. This works after you have turned the statistics
+                        off too, because the app keeps the code on your phone. We pass your request on to Google
+                        within 7 days, and keep the code until Google has finished. Then we remove it from our
+                        list. Google then needs up to 63 days to remove your usage
                         statistics from its servers. Crash reports and speed measurements do not carry this code.
                         Google removes them after the times given above.
                     </li>
@@ -136,13 +138,18 @@
                     <li>
                         <strong>Internet Access:</strong> Required to stream audio recitations and fetch Quranic
                         text, translations, word timings and reciter photos from third-party APIs, to look for
-                        our notices, and to send the statistics described in section 2. Downloads are saved in the
+                        our notices, to receive our news, to download a video background you choose, and to send
+                        the statistics described in section 2. Downloads are saved in the
                         app's private storage; the app does not read your photos, music or files.
                     </li>
                     <li>
                         <strong>Notifications:</strong> Used for the playback controls while recitation plays in
                         the background, and for reminders you turn on yourself (daily goal, Al-Kahf on Fridays,
-                        Al-Mulk at night, special days). Reminders are scheduled on your device.
+                        Al-Mulk at night, special days). Reminders are scheduled on your device. If you allow
+                        notifications, we also send news about One Verse now and then. You can turn it off in
+                        Progress › Reminders without losing your reminders. If your phone's time zone is in the
+                        European Economic Area, the United Kingdom or Switzerland, news is off until you turn it
+                        on.
                     </li>
                     <li>
                         <strong>Foreground service (media playback) and wake lock:</strong> Keep the recitation
@@ -169,6 +176,18 @@
                     published a notice or an important update, and downloads the notice's picture if there is one.
                     This happens whether the statistics are on or off. Like every website, Google sees your IP
                     address and what is requested. The app sends nothing else about you with this request.
+                </p>
+                <p class="text-gray-600 leading-relaxed mb-4">
+                    <strong>News:</strong> Our news reaches your phone through Google's Firebase Cloud Messaging.
+                    While news is on, Google keeps a random code for your install, an address for notifications that
+                    belongs to it, the app's version, and whether you get the news in English or in Urdu. We use
+                    this only to send the news. When you turn news off, the app deletes the address; without
+                    internet, it does so the next time you open the app.
+                </p>
+                <p class="text-gray-600 leading-relaxed mb-4">
+                    <strong>Video backgrounds:</strong> When you open the video backgrounds in Share, the app asks
+                    Google's Cloud Firestore for the list. A video you choose is downloaded from where we keep it,
+                    at present GitHub. They see your IP address and what is requested, and nothing else about you.
                 </p>
                 <p class="text-gray-600 leading-relaxed">
                     <strong>Quran content:</strong> One Verse fetches public Quran content from Quran.com /

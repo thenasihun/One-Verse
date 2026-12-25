@@ -1,32 +1,50 @@
 # Admin panel
 
 One private web page, `https://nasihun-one-verse.web.app`, that controls what the app shows without an app update. Only
-the Google accounts on a short list can use it. What is planned next is in [admin-panel-plan.md](admin-panel-plan.md).
+the Google accounts on a short list can use it. It needs no server and no card. Why it is built this way, and what a card
+would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 
 ## What it does now
 
-| Page | What it controls |
-|---|---|
-| Notice board | The card at the top of Home: text in English and Urdu, a picture, a button and what it opens, from and until, who sees it, whether it can be closed. Publish and Take down |
-| App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it |
+| Page | What it does | Works in the app from |
+|---|---|---|
+| Analytics | The full report from Google Analytics in plain words: people, listening, reciters, surahs, sharing, downloads, phones, errors. 7, 28 or 90 days | The release with statistics |
+| Notice board | The card at the top of Home: text in English and Urdu, a picture, a button and what it opens, from and until, who sees it, whether it can be closed. Publish and Take down | The next release |
+| Notifications | News to people's phones, first to your own phone, then to everyone who allows it. English and Urdu, a picture, and what a tap opens. More than two a week asks twice | The next release |
+| App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it | The next release |
+| Deletion requests | "Delete my data" from the app arrives here. "Delete at Google" passes a request on; the page shows which ones are due | The next release. Until then people send an email |
+| Video backgrounds | The videos in Share › Video › Background: add, order, on or off, remove | The next release |
 
-People see a change the next time they open the app, but the app looks at most once every 15 minutes. The Notice board
-page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
+**Notice board and App update:** people see a change the next time they open the app, but the app looks at most once every
+15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
 
 ## Where the code is
 
 | Part | Where |
 |---|---|
-| The page | `admin/public/`; `admin/build.mjs` copies the fonts, the logo and the surah list from the app before each deploy |
+| The page | `admin/public/`, one file for each page in `admin/public/pages/`; `admin/build.mjs` copies the fonts, the logo and the lists of surahs and reciters from the app before each deploy. More in [admin/README.md](../admin/README.md) |
 | What is published, and how the app reads it | `lib/data/board.dart` |
 | The notice in the app | `lib/state/notice_board.dart`, `lib/ui/widgets/notice_card.dart` |
+| Notifications in the app | `lib/state/news.dart`, and the channel in `lib/state/reminders.dart` |
 | The update card and the important update | `lib/state/app_update.dart`, `lib/ui/widgets/update_card.dart`, `PlayUpdates.kt` |
+| Deletion requests in the app | `lib/data/deletion.dart`, `lib/ui/stats_sheet.dart` |
+| Video backgrounds in the app | `lib/data/backgrounds.dart`, `lib/ui/widgets/background_*.dart`, the end of `lib/data/exporter.dart` |
 | Who may read and write | `firestore.rules`, tested by `tool/rules_test/` |
 | Hosting, database location, emulators | `firebase.json` |
 
-In the database: `board/live` (the notice and the important update) and `pictures/` can be read by anyone, because the app
-has no sign-in. `admins/` is the list of accounts; each person can only look up their own email there. The page cannot
-change that list, so a stolen sign-in cannot add another one.
+In the database:
+
+| Where | What | Who reads it | Who writes it |
+|---|---|---|---|
+| `board/live`, `pictures/` | The notice and the important update | Anyone: the app has no sign-in | Admins |
+| `board/videos` | The list of video backgrounds | Anyone | Admins |
+| `deletions/` | The codes of installs that asked for deletion | Admins | Anyone can add one, nobody can change it but an admin |
+| `sent/`, `phones/` | The notifications that were sent, and our own test phones | Admins | Admins |
+| `admins/` | The list of accounts | Each person only their own email | Nobody, only by hand in the console: a stolen sign-in cannot add another one |
+
+**Google's side.** Analytics, notifications and "Delete at Google" do not go through our database. The page asks Google
+directly, with the permission of the person who is signed in. That is why each of them asks for
+it the first time. The permission stays in that browser tab for about an hour and is kept nowhere else.
 
 ## Set up once
 
@@ -36,11 +54,12 @@ change that list, so a stolen sign-in cannot add another one.
 |---|---|
 | Database | `(default)`, Standard edition, delete protection on |
 | Location | `europe-west3`, Frankfurt. [It can never be changed](https://firebase.google.com/docs/firestore/locations) |
-| Rules | `firestore.rules` is on the real database. Without a notice the app's request is answered with 404 |
+| Rules | `firestore.rules` is on the real database, for all six pages. Without a notice the app's request is answered with 404 |
 | Web app | `Admin panel`. The page gets its settings from Hosting by itself, there is nothing to copy |
-| The page | Online. Until step 1 is done it says that Google sign-in is not switched on |
+| The page | Online, all six pages |
+| Sign-in, and the first account on the list | Steps 1 and 2 below. The Nasihun account has signed in |
 
-What is left is for the owner, in the [Firebase console](https://console.firebase.google.com), project
+Steps 4 to 6 are left for the owner. Steps 1 to 3 stay here for a second account or a new project. All of it is in the [Firebase console](https://console.firebase.google.com), project
 `nasihun-one-verse`. Words in **bold** are the names in Google's documentation on 25 December 2026; the page is linked at
 each step. The console changes sometimes, so a button may look a little different.
 
@@ -76,11 +95,47 @@ An email may have the letters A to Z, numbers and `. _ % + -`. Others are refuse
 [there by themselves](https://firebase.google.com/docs/auth/faq-and-troubleshooting), so there is nothing to add. Do not
 add `localhost`. Only if the panel gets an address of its own later: **Add domain**, write it, **Add**.
 
+### 4. Switch on the Google services
+
+Free. Open each link with the Nasihun account and press **Enable**
+([Google's page](https://docs.cloud.google.com/service-usage/docs/enable-disable)). If the panel still says they are off, wait a few
+minutes and try again.
+
+| Service | For |
+|---|---|
+| [Google Analytics Data API](https://console.cloud.google.com/apis/library/analyticsdata.googleapis.com?project=nasihun-one-verse) | The numbers on the Analytics page |
+| [Google Analytics Admin API](https://console.cloud.google.com/apis/library/analyticsadmin.googleapis.com?project=nasihun-one-verse) | Finding our app in Google Analytics, switching reports on, and "Delete at Google" |
+| [Firebase Cloud Messaging API](https://console.cloud.google.com/apis/library/fcm.googleapis.com?project=nasihun-one-verse) | Sending notifications. Probably on already: then the page says so and there is nothing to press |
+
+### 5. Connect, once in each session
+
+1. Press **Connect Google Analytics** on the Analytics page and choose the same account.
+2. Google may show [**Google hasn't verified this app**](https://support.google.com/cloud/answer/7454865). The app is our own
+   panel: press **Advanced**, then **Go to …**. Leave the box ticked that lets the page see the statistics.
+3. On the Analytics page, press **Switch them on** when it offers that. Google keeps details such as the surah and the
+   reciter only from that day on, so do it before the release.
+
+Notifications and "Delete at Google" ask in the same way the first time, each for its own permission.
+
+### 6. The second account
+
+Being on the list of step 2 opens the panel. For Google's side the account also needs a role there:
+
+| Page | Role | Where |
+|---|---|---|
+| Analytics, only looking | Viewer | Google Analytics › Admin › [Property access management](https://support.google.com/analytics/answer/9305788) |
+| "Switch them on", "Delete at Google" | Editor | The same place |
+| Sending notifications | [Firebase Cloud Messaging API Admin](https://firebase.google.com/docs/projects/iam/roles-predefined-product) | Google Cloud console › IAM |
+
+The account that owns the Firebase project should have all of them already. If a page says that something is missing, it names
+the role.
+
 ## Deploy the rules and the page
 
 After each change in `firestore.rules` or `admin/`. From the root of the repository:
 
-1. Test the rules. The command is at the top of `tool/rules_test/rules_test.mjs`.
+1. Test the rules: `rules_test.mjs`, `sent.mjs` and `lists.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
+   page: see [admin/README.md](../admin/README.md#test).
 2. Look that `firebase.json` still says `"location": "europe-west3"` under `firestore`.
 3. `npx firebase-tools deploy --only firestore:rules,hosting --project nasihun-one-verse`. It runs `admin/build.mjs` by
    itself first, which needs Node 22 or newer.
@@ -95,7 +150,7 @@ Then check:
 |---|---|---|
 | `https://nasihun-one-verse.web.app/__/firebase/init.json` | Shows a `projectId` and an `authDomain` | Empty or an error: the project has no web app any more. Make one (`npx firebase-tools apps:create WEB "Admin panel"`), then deploy again |
 | `https://firestore.googleapis.com/v1/projects/nasihun-one-verse/databases/(default)/documents/board/live` | 404 before the first notice, then the notice | 403: the rules are not there yet. Google says they need [several minutes](https://firebase.google.com/docs/rules/manage-deploy) |
-| The panel, with an account on the list | The Notice board page | "This account is not on the list": compare the email it shows with the document's ID, letter by letter |
+| The panel, with an account on the list | The Analytics page | "This account is not on the list": compare the email it shows with the document's ID, letter by letter |
 
 Two things to remember later:
 
@@ -103,6 +158,39 @@ Two things to remember later:
   `nasihun-one-verse.firebaseapp.com`. The sign-in window uses the second one.
 - If the page's `authDomain` ever changes, put the new one in `frame-src` in `firebase.json`, or the browser blocks the
   sign-in.
+
+**With the first release that has all this:** put the rules online before the release, or "Delete my data" falls back to email.
+On the Notifications page, take out the line that says no version in Google Play receives notifications yet.
+
+## Send a notification
+
+1. Once, add your phone. On the phone: Settings › About and credits › press and hold the version until a window opens ›
+   **Copy**. Send yourself the code, and put it in **My phones** on the page. It works also while news is off on that phone.
+   The code changes when the app is installed again or its data is cleared; then add it again under the same name.
+2. Write it, press **Connect** if the page asks, and **Send** to your phone. Look at the phone, and tap the notification.
+3. **Send** to everyone. It cannot be taken back.
+
+People get it if notifications are allowed for the app and "News from One Verse" is on (Progress › Reminders). The switch
+starts on, but off in Europe. Whoever reads an Urdu translation gets the Urdu, if there is one. For Google these are three
+topics: every phone follows `news` and one of `news_en` and `news_ur`.
+
+Keep to what is about One Verse itself:
+[no advertising, and nothing for another app or service](https://support.google.com/googleplay/android-developer/answer/9969861).
+
+## Add a video background
+
+The file: an upright MP4 (H.264), 720 × 1280 or larger, 1 to 20 seconds, up to 8 MB. Nature and buildings, no people, and only
+videos we have the right to use. The page checks all it can and says how to correct the rest.
+
+1. Choose the file on the page.
+2. Put the file on GitHub as a release of this repository; the page has the steps under "How to get the link".
+   A YouTube link does not work, unlisted or not: YouTube gives out a page that plays the video, not the file, and the app needs
+   the file to make the shared video from it.
+3. Put its link on the page. The page opens it and compares.
+4. **Add to the list**, then **Publish changes**.
+
+The app makes the end of the video run into its beginning, so any calm video can be repeated. Do not remove a file from GitHub
+while it is on the list. An app keeps up to 60 MB of videos on the phone, those used last.
 
 ## Test a notice
 
@@ -126,6 +214,7 @@ An important update can only be tried with a copy from Google Play: see "To test
 1. **Databases & Storage** › **Firestore** › **Data** › `admins` › the document with their email.
 2. The menu icon at the top of the document's column › **Delete document**.
    ([Google's page](https://firebase.google.com/docs/firestore/using-console#delete_data))
+3. Take their account out of Google Analytics too, and out of the Google Cloud console: these do not look at our list.
 
 From then on nothing they publish is accepted, also on a page they still have open. Look also at **Settings** ›
 [**Users and permissions**](https://firebase.google.com/docs/projects/iam/overview): someone who is a member of the
@@ -141,6 +230,8 @@ Firebase project itself can change everything, with or without this list. Remove
 | Sent by the database | 10 GiB a month | The same page |
 | Hosting, only the panel's page | 10 GB stored, 360 MB sent a day | [Prices](https://firebase.google.com/pricing) |
 | Sign-in | 50,000 people a month | The same page |
+| Notifications | [No limit on price](https://firebase.google.com/pricing) | The same page |
+| Reports of Google Analytics | Free, with a [limit for each hour and day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) that one or two people do not reach. If they do, the page says so | Data API |
 
 The day starts again around midnight in California. How many people this carries is worked out in
 [admin-panel-plan.md](admin-panel-plan.md#1-notice-board). To see what is used: **Databases & Storage** › **Firestore** ›

@@ -31,7 +31,8 @@ nav{display:grid;gap:2px}nav a{display:flex;align-items:center;gap:11px;height:4
 nav [aria-current]{background:var(--goldw)!important;color:var(--fg)}nav [aria-current] .i{color:var(--gold)}
 .me{margin-top:auto;padding:28px 12px 0;font-size:12.5px;color:var(--fg2);display:grid;gap:4px;justify-items:start;overflow-wrap:anywhere}
 .lnk{display:flex;gap:6px;align-items:center;font-weight:600;color:var(--fg);background:none;border:0;padding:6px 0;cursor:pointer}.lnk:hover{text-decoration:underline}
-main{padding:28px 32px 34px;min-width:0}main>section{max-width:900px}
+main{padding:28px 32px 34px;min-width:0}main>section{max-width:900px}main>.roomy{max-width:1180px}
+.short{display:none}
 .ph{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px 20px;margin-bottom:24px}.ph>div:first-child{flex:1 1 300px;min-width:0}
 .ph p{color:var(--fg2);font-size:14px;margin-top:8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.pa{display:flex;gap:8px;flex:none}
 .pill{border-radius:99px;padding:2px 11px;font-size:12.5px;font-weight:700;white-space:nowrap;background:var(--rs2);color:var(--fg2)}.pill.ok{background:var(--emw);color:var(--em)}.pill.wait{background:var(--goldw);color:#6E540A}
@@ -96,7 +97,7 @@ dialog form{gap:8px}dialog h2{font:700 20px/1.2 Bricolage,Figtree,sans-serif;let
 @media (max-width:700px){
 .app{grid-template-columns:minmax(0,1fr);align-content:start}aside{position:static;height:auto;display:grid;grid-template-columns:1fr auto;padding:12px 8px 0;border-right:0;border-bottom:1px solid var(--ln)}.brand{padding:0 8px 8px}
 .me{grid-area:1/2;margin:0;padding:0 8px 8px}.me span{display:none}.lnk{min-height:36px}
-nav{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:0}nav a{flex-direction:column;gap:3px;height:56px;justify-content:center;padding:0;border-radius:12px 12px 0 0;font-size:12px}nav [aria-current]{box-shadow:inset 0 -2px var(--gold)}
+nav{grid-column:1/-1;grid-template-columns:repeat(6,minmax(0,1fr));gap:0}.long{display:none}.short{display:inline}nav a{flex-direction:column;gap:3px;height:56px;justify-content:center;padding:0;border-radius:12px 12px 0 0;font-size:11.5px}nav [aria-current]{box-shadow:inset 0 -2px var(--gold)}
 main{padding:22px 16px 24px}.pa{width:100%}.pa .btn{flex:1;padding:0 12px}.half{max-width:none}
 .setrow{padding:16px;gap:16px}
 /* 16 px: with less an iPhone zooms in on the field */

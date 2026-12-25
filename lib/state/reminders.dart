@@ -73,7 +73,7 @@ class Reminders {
       tz.setLocalLocation(tz.getLocation(info.identifier));
       await _plugin.initialize(
         settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/launcher_icon'),
+          android: AndroidInitializationSettings('@drawable/ic_ov_notification'),
           iOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
         ),
         onDidReceiveNotificationResponse: (r) {
@@ -114,7 +114,45 @@ class Reminders {
     iOS: DarwinNotificationDetails(),
   );
 
-  static const _downloadId = 900;
+  /// A channel of its own, so it can be turned off in the phone's settings
+  /// without losing the reminders. Its id is also in AndroidManifest.xml and
+  /// in the admin panel.
+  static const _newsChannel = AndroidNotificationChannel('ov_news', 'News from One Verse', description: 'What is new in the app, now and then');
+
+  AndroidFlutterLocalNotificationsPlugin? get _android => _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+  /// Whether the phone would show news. Android draws most news by itself and
+  /// needs the channel to be there first, so this also makes it.
+  Future<bool> newsAllowed() async {
+    await initialized;
+    if (!_ready || await _android?.areNotificationsEnabled() != true) return false;
+    await _android?.createNotificationChannel(_newsChannel);
+    final channels = await _android?.getNotificationChannels() ?? const <AndroidNotificationChannel>[];
+    return !channels.any((c) => c.id == _newsChannel.id && c.importance == Importance.none);
+  }
+
+  /// News that arrived while the app is in front, looking as Android draws it
+  /// otherwise. The same [tag] replaces what is there.
+  Future<void> showNews(String title, String body, {required String tag, required String payload, Uint8List? picture}) async {
+    if (!_ready) return;
+    await _plugin.show(
+      id: _newsId,
+      title: title,
+      body: body,
+      payload: payload,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(_newsChannel.id, _newsChannel.name,
+            channelDescription: _newsChannel.description,
+            tag: tag,
+            styleInformation: picture == null
+                ? BigTextStyleInformation(body)
+                : BigPictureStyleInformation(ByteArrayAndroidBitmap(picture), largeIcon: ByteArrayAndroidBitmap(picture), hideExpandedLargeIcon: true, summaryText: body),
+            color: const Color(0xFFE2BE4F)),
+      ),
+    );
+  }
+
+  static const _downloadId = 900, _newsId = 901;
 
   /// Progress of the complete Quran download in the notification shade
   /// (Android). [current] is the surah downloading, or null when it stopped.

@@ -21,6 +21,7 @@ import 'state/analytics.dart';
 import 'state/app_update.dart';
 import 'state/audio_handler.dart';
 import 'state/listening_log.dart';
+import 'state/news.dart';
 import 'state/playback.dart';
 import 'state/reminders.dart';
 import 'state/settings.dart';
@@ -122,10 +123,12 @@ class AppServices {
     settings.addListener(() {
       sync.translationId = settings.translationId;
       sync.reciterId = settings.reciterId;
+      News.instance.languageMayHaveChanged();
     });
     unawaited(Reminders.instance.init());
     Analytics.instance.watch(settings: settings, playback: playback, downloads: downloads, log: log);
     AppUpdate.instance = AppUpdate(playing: () => playback.playing);
+    News.instance = News(readsUrdu: () => repo.translationById(settings.translationId).urdu);
     Api.instance.dio.interceptors.add(Analytics.instance.interceptor);
     return AppServices._(settings, repo, downloads, sync, log, playback);
   }

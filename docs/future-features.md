@@ -11,7 +11,7 @@ Sudais & Shuraim) is built on the `feature/design-round1` branch.
 | 1 | Cache rules | Downloads and the main reciter outside any cap; other reciters' streamed copies capped and kept 30 days. Ask Farhan about PR #7's 400 MB stream-cache cap before changing it. | Waiting for Farhan |
 | 2 | everyayah.com as a source | Only after each reciter is mapped and checked against our files (same recording, same timings). Fail over to the current source when a file is missing or wrong. | Not started |
 | 3 | Faster downloads | 10–12 files at a time instead of one by one, with the same pause, resume and Wi-Fi rules. | Not started |
-| 4 | Video backgrounds from an admin page | A small Firebase admin page to add, order and remove share-video backgrounds; the app fetches the list and caches the files. | Not started |
+| 4 | Video backgrounds from an admin page | A small Firebase admin page to add, order and remove share-video backgrounds; the app fetches the list and caches the files. How it works: [admin-panel.md](admin-panel.md). | Built on `feature/admin-panel`, not released. To do first: measure an export on a cheap phone |
 | 5 | Firebase Analytics, Crashlytics, Performance, BigQuery export | No name or account; a random code for each install. What is counted and who is asked: [analytics.md](analytics.md). | Built on `feature/analytics`, not released |
 | 6 | Quran Reels | Last. On its own branch, local or beta builds only. Never deployed unless Farhan says so. | Not started |
 

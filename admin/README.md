@@ -1,14 +1,26 @@
 # Admin page
 
-The private page for the notice on Home and the important update. Plain HTML, CSS and JavaScript: no framework, no bundler,
-nothing to install. It writes one document, `board/live`; `lib/data/board.dart` reads it and `firestore.rules` checks it.
-Setting up Firebase and putting the page online: `docs/admin-panel.md`.
+The private page that controls the app: statistics, the notice on Home, notifications, the important update, deletion requests
+and the video backgrounds. Plain HTML, CSS and JavaScript: no framework, no bundler, no server, nothing to install. Setting
+up Firebase and putting the page online: `docs/admin-panel.md`.
 
 | File | |
 |---|---|
-| `public/index.html`, `style.css`, `app.js` | The page |
-| `public/gen/` | Fonts, surah list and logo, made from the app's own files by `build.mjs`. Not in git |
-| `test/panel.mjs` | Uses the page in Chrome as a person does |
+| `public/index.html`, `style.css`, `app.js` | The frame, the sign-in, and the two pages that write `board/live`: Notice board and App update |
+| `public/common.js` | What every page uses: messages, Firebase, and Google's APIs with the signed-in person's own permission |
+| `public/pages/` | The other pages, one `.js` and one `.css` each, loaded when they are opened. What a page exports is described in `app.js` |
+| `public/gen/` | Fonts, logo, surah list and names of the reciters, made from the app's own files by `build.mjs`. Not in git |
+| `test/` | `chrome.mjs` drives a real Chrome; the others use the pages with it as a person does |
+
+What each page writes, who reads it in the app, and who checks it:
+
+| Page | Writes | Read by | Rules tested in |
+|---|---|---|---|
+| Analytics | Nothing in the database | | |
+| Notice board, App update | `board/live`, `pictures/` | `lib/data/board.dart` | `tool/rules_test/rules_test.mjs` |
+| Notifications | `sent/`, `phones/` | `lib/state/news.dart` gets the messages from Google | `tool/rules_test/sent.mjs` |
+| Deletion requests | `deletions/`, which the app adds to | `lib/data/deletion.dart` | `tool/rules_test/lists.mjs` |
+| Video backgrounds | `board/videos` | `lib/data/backgrounds.dart` | `tool/rules_test/lists.mjs` |
 
 ## On this computer
 
@@ -35,11 +47,13 @@ node admin/build.mjs
 npx -y firebase-tools emulators:exec --project demo-oneverse "node admin/test/panel.mjs"
 ```
 
-It says where the screenshots are. `OUT=<folder>` keeps them there, `CHROME=<path>` uses another Chrome.
+`panel.mjs` is the frame, the notice and the update; `analytics.mjs`, `notifications.mjs`, `deletion.mjs` and `videos.mjs` are run
+the same way. They never reach Google: the answers of its APIs are played by the test. `videos.mjs` needs ffmpeg, to make small
+videos. Each says where its screenshots are: `OUT=<folder>` keeps them there, `CHROME=<path>` uses another Chrome.
 
 ## Good to know
 
-- **A new Firebase version:** change the number in `SDK` in `app.js`, then run the test.
+- **A new Firebase version:** change the number in `SDK` in `common.js`, then run the test.
 - **A new address the page talks to** must be in `Content-Security-Policy` in `firebase.json`, or the browser blocks it. The two
   `127.0.0.1` addresses there are the emulators.
 - **Text from people** goes in with `textContent`, never as HTML.

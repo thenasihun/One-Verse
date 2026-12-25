@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
+import '../../state/news.dart';
 import '../widgets/common.dart';
 
 class Links {
@@ -16,6 +20,40 @@ class Links {
   static const facebook = 'https://www.facebook.com/thenasihun';
   static const privacy = 'https://nasihun.com/privacy-policy';
   static const source = 'https://github.com/thenasihun/one-verse';
+}
+
+/// This phone's address for notifications, to try one from the admin page.
+Future<void> _showCode(BuildContext context) {
+  final asked = News.instance.code().catchError((Object _) => null);
+  return showDialog<void>(
+    context: context,
+    builder: (_) => FutureBuilder<String?>(
+      future: asked,
+      builder: (ctx, s) {
+        final code = s.data;
+        return AlertDialog(
+          title: const Text('This phone\'s code for the admin page'),
+          content: s.connectionState != ConnectionState.done
+              ? const Text('One moment…')
+              : code == null
+                  ? const Text('Google gave no code. Check the internet, then try again.')
+                  : SingleChildScrollView(child: Text(code)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            if (code != null)
+              TextButton(
+                onPressed: () {
+                  unawaited(Clipboard.setData(ClipboardData(text: code)));
+                  Navigator.pop(ctx);
+                  toast(context, 'Copied');
+                },
+                child: const Text('Copy'),
+              ),
+          ],
+        );
+      },
+    ),
+  );
 }
 
 /// Who made the app and everyone whose work it is built on.
@@ -66,9 +104,15 @@ class AboutScreen extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('One Verse', style: T.display(26, color: Colors.white)),
-                FutureBuilder<PackageInfo>(
-                  future: _info,
-                  builder: (_, s) => Text(s.data == null ? 'by Nasihun' : 'Version ${s.data!.version} · by Nasihun', style: T.ui(13, color: Colors.white70)),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  // For us, so it is not announced: the panel's page says where it is.
+                  excludeFromSemantics: true,
+                  onLongPress: News.instance.available ? () => unawaited(_showCode(context)) : null,
+                  child: FutureBuilder<PackageInfo>(
+                    future: _info,
+                    builder: (_, s) => Text(s.data == null ? 'by Nasihun' : 'Version ${s.data!.version} · by Nasihun', style: T.ui(13, color: Colors.white70)),
+                  ),
                 ),
               ]),
             ),

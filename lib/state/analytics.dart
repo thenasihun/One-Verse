@@ -245,7 +245,8 @@ class Analytics extends ChangeNotifier {
       final changed = _choices[e.key] != e.value;
       if (!on || silent || !(changed || first)) continue;
       _sink.property(e.key, e.value);
-      if (!first) event('setting_change', {'setting': e.key, 'value': e.value});
+      // Not `value`: Google drops one that is no number.
+      if (!first) event('setting_change', {'setting': e.key, 'choice': e.value});
     }
     _choices = now;
   }

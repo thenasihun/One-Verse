@@ -331,18 +331,18 @@ void main() {
       final app = await open();
       app.settings.update((s) => s.reciterId = 'ar.husary');
       expect(app.sink.all, [
-        ['setting_change', {'setting': 'reciter', 'value': 'ar.husary'}],
+        ['setting_change', {'setting': 'reciter', 'choice': 'ar.husary'}],
       ]);
       app.sink.events.clear();
       // This changes the voice, the quick list and what is shown as well.
       app.settings.setTranslation('ur.jalandhry');
       expect(app.sink.all, [
-        ['setting_change', {'setting': 'translation', 'value': 'ur.jalandhry'}],
+        ['setting_change', {'setting': 'translation', 'choice': 'ur.jalandhry'}],
       ]);
       app.sink.events.clear();
       app.settings.update((s) => s.themeMode = ThemeMode.light);
       expect(app.sink.all, [
-        ['setting_change', {'setting': 'theme', 'value': 'light'}],
+        ['setting_change', {'setting': 'theme', 'choice': 'light'}],
       ]);
       expect(app.sink.properties, {
         'reciter': 'ar.husary',
@@ -388,7 +388,7 @@ void main() {
       expect(app.sink.named('setting_change'), isEmpty);
       app.settings.update((s) => s.themeMode = ThemeMode.dark);
       expect(app.sink.named('setting_change'), [
-        {'setting': 'theme', 'value': 'dark'},
+        {'setting': 'theme', 'choice': 'dark'},
       ]);
     });
   });

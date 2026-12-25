@@ -340,7 +340,7 @@ those versions. From the next release:
 | App activity › Other actions (the reciter, translation, theme and so on that people choose) | Yes | No | Optional | Analytics |
 | App info and performance › Crash logs | Yes | No | Optional | Analytics |
 | App info and performance › Diagnostics | Yes | No | Optional | Analytics |
-| Device or other IDs (the random codes of the install) | Yes | No | Optional | Analytics |
+| Device or other IDs (the random codes of the install) | Yes | No | Optional | Analytics, Developer communications |
 
 For each type, "processed ephemerally" is **No**. Tick nothing else: no name, email address, user ID, precise location or
 in-app search history is collected.
@@ -365,7 +365,7 @@ Downloads now go to the app's private storage.
 
 Added in 2.0.0:
 - `POST_NOTIFICATIONS`: playback controls, plus reminders the user turns on. The app asks for it when the user
-  turns on a reminder.
+  turns on a reminder. From the release with the admin panel also "News from One Verse", which has its own switch.
 - `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`: background playback.
 - `WAKE_LOCK`: background playback.
 - `FOREGROUND_SERVICE_DATA_SYNC`: downloads keep going in the background.

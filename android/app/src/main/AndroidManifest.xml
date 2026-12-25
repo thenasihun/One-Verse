@@ -81,6 +81,14 @@
         <meta-data android:name="google_analytics_default_allow_ad_storage" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_ad_user_data" android:value="false" />
         <meta-data android:name="google_analytics_default_allow_ad_personalization_signals" android:value="false" />
+        <!-- Nothing of Cloud Messaging runs until news is on and allowed: lib/state/news.dart -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <meta-data android:name="firebase_messaging_notification_delegation_enabled" android:value="false" />
+        <meta-data android:name="delivery_metrics_exported_to_big_query_enabled" android:value="false" />
+        <!-- News that Android shows itself looks like the reminders (lib/state/reminders.dart) -->
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="ov_news" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_ov_notification" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/notification" />
         <!-- Flutter reports its own screens -->
         <meta-data android:name="google_analytics_automatic_screen_reporting_enabled" android:value="false" />
 

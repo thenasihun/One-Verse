@@ -80,6 +80,18 @@ service cloud.firestore {
           && isText(o.url, 500) && o.url.matches('https://[^/\\s]+[.]\\S+'));
     }
 
+    // What the share screen can put behind an ayah: one document, so opening the list is one read. Each video in it is
+    // checked by the page before and by lib/data/backgrounds.dart after, not here: rules cannot walk through a list, and
+    // 24 videos looked at one by one are more than the 1000 steps a request may take.
+    function isVideos(d) {
+      return d.keys().hasOnly(['items']) && d.items is list && d.items.size() <= 24;
+    }
+
+    match /board/videos {
+      allow get: if true;
+      allow create, update: if isAdmin() && isVideos(request.resource.data);
+    }
+
     // The app reads this without a sign-in or a key.
     match /board/live {
       allow get: if true;
@@ -97,6 +109,39 @@ service cloud.firestore {
         && request.resource.data.data.size() > 0
         && request.resource.data.data.size() <= 100 * 1024;
       allow delete: if isAdmin();
+    }
+
+    // "Delete my data" in the app. The name of the document is Google's random code for that install, and there is nothing
+    // else in it but the time. Anyone can add one, nobody but an admin can read them, not even the one who asked.
+    match /deletions/{code} {
+      allow create: if code.matches('[0-9a-f]{32}')
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+      allow read, delete: if isAdmin();
+      // Google was asked.
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && request.resource.data.done == request.time;
+    }
+
+    // The notifications that were sent, so the page can count them and show the last ones.
+    match /sent/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['at', 'title', 'text', 'to', 'by'])
+        && request.resource.data.at == request.time
+        && isText(request.resource.data.title, 50) && isText(request.resource.data.text, 150)
+        && request.resource.data.to in ['phone', 'all']
+        && request.resource.data.by == myEmail();
+    }
+
+    // Our own phones, to try a notification on: the name we gave one, and Google's code for its copy of the app.
+    match /phones/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() && isId(id)
+        && request.resource.data.keys().hasOnly(['name', 'token'])
+        && isText(request.resource.data.name, 40) && request.resource.data.name.trim() != ''
+        && isText(request.resource.data.token, 400) && request.resource.data.token.size() >= 100;
     }
 
     // Written by hand in the Firebase console, so a stolen sign-in cannot add another.

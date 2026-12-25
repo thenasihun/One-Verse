@@ -44,6 +44,7 @@ dependencies:
   firebase_crashlytics: ^6.2.0
   firebase_performance: ^0.12.3
   firebase_app_installations: ^0.5.3
+  firebase_messaging: ^17.2.0
 
 # A patched copy: a car's or remote's "play" key no longer pauses a playing
 # recitation. See third_party/audio_service/ONEVERSE_PATCH.md.
