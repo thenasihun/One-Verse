@@ -18,6 +18,7 @@ import '../shell.dart';
 import '../study.dart';
 import '../widgets/common.dart';
 import '../widgets/quran_text.dart';
+import '../widgets/update_card.dart';
 import 'about_screen.dart';
 import 'surahs_screen.dart' show surahsFilter;
 
@@ -64,6 +65,7 @@ class HomeScreen extends StatelessWidget {
       ),
       Expanded(
         child: ListView(padding: const EdgeInsets.only(top: 10, bottom: 24), children: [
+      const UpdateCard(),
       const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: _VerseOfDay()),
       Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 0), child: _TodayCard(log: log, goal: settings.goalMinutes)),
       const SectionTitle('For this moment'),

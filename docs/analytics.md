@@ -38,6 +38,7 @@ Never sent: a name, email or account, the advertising ID, notes, playlist names,
 | `share_made`, `share_failed` | The share studio | `format`, `to`, `ayahs`, `surah`, `reciter` |
 | `setting_change` | Reciter, translation, script, listening mode or theme changes | `setting`, `value` |
 | `tap` | An icon button is tapped | `button`, `screen` |
+| `app_update_card` | The update reminder on Home | `step` (shown, update, later, downloaded, restart, failed, store) |
 | `api_use` | The app is left | `api`, `calls`, `failed`, `average_ms` |
 
 User properties: `reciter`, `translation`, `script`, `listen_mode`, `theme`. Firebase adds first opens, sessions,
@@ -48,7 +49,7 @@ whose title has a name in it a `name:` (see `showOvSheet`), or every surah becom
 ## Set once in the Google Analytics console
 
 1. Admin › Custom definitions: add `surah`, `reciter`, `listen_mode`, `play_source`, `format`, `to`, `button`, `screen`,
-   `setting`, `value`, `api`, `message` and `state` as event-scoped dimensions, the five user properties as user-scoped
+   `setting`, `value`, `api`, `message`, `state` and `step` as event-scoped dimensions, the five user properties as user-scoped
    dimensions, and `seconds`, `load_ms`, `calls`, `failed` and `average_ms` as metrics. Reports show a parameter only
    from the day it is added; BigQuery has all of them without this.
 2. Admin › Data collection: Google signals off, granular location and device data off.

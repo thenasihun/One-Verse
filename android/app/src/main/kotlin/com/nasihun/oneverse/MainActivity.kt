@@ -12,8 +12,11 @@ import java.io.File
 // AudioServiceActivity keeps the Flutter engine shared with the background
 // playback service, so the notification and lock screen stay in sync.
 class MainActivity : AudioServiceActivity() {
+    private var updates: PlayUpdates? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        updates = PlayUpdates(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oneverse/share").setMethodCallHandler { call, result ->
             when (call.method) {
                 "whatsapp" -> result.success(
@@ -22,6 +25,11 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onDestroy() {
+        updates?.stop()
+        super.onDestroy()
     }
 
     /** Opens WhatsApp's share screen, where My status comes first. False when WhatsApp is not installed. */
