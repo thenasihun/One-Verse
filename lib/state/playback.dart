@@ -189,6 +189,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   Reciter get reciter => _override ?? settings.reciter;
   /// Whether a chosen ayah can be played and followed. False for reciters
   /// whose surahs are single files without ayah timings, in Arabic mode.
+  @override
   bool get ayahWise => ayahWiseWith(reciter);
   bool ayahWiseWith(Reciter r) => settings.listenMode == ListenMode.translation || r.hasAyahSync;
 
