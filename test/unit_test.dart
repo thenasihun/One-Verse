@@ -446,6 +446,15 @@ void main() {
       expect(surahKey('Al-Baqara'), surahKey('baqarah'));
       expect(surahKey('Al-Baqara'), isNot(surahKey('Al-Kahf')));
     });
+
+    test('titles show the Arabic name without harakat or marks', () {
+      String plain(String ar) => SurahInfo(1, ar, '', '', 1, true).nameArPlain;
+      expect(plain('ٱلْفَاتِحَةِ'), 'الفاتحة');
+      expect(plain('المُلۡكِ'), 'الملك');
+      expect(plain('يسٓ'), 'يس');
+      expect(plain('الرَّحۡمَٰن'), 'الرحمن');
+      expect(plain('الإِخۡلَاصِ'), 'الإخلاص');
+    });
   });
 
   group('catalog', () {

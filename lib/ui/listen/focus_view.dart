@@ -141,15 +141,15 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                       children: [
                         TextSpan(
                           text: info.nameEn,
-                          style: T.ui(14, w: FontWeight.w800, color: c.fg),
+                          style: T.ui(14, w: FontWeight.w700, color: c.fg),
                         ),
                         TextSpan(
                           text: about ? '  ≈$a' : '  $a',
                           style: T.ui(14, w: FontWeight.w800, color: c.gold),
                         ),
                         TextSpan(
-                          text: ' / ${info.ayahs}',
-                          style: T.ui(13, w: FontWeight.w600, color: c.fg3),
+                          text: '  / ${info.ayahs}',
+                          style: T.ui(13, w: FontWeight.w400, color: c.fg3),
                         ),
                       ],
                     ),
@@ -160,7 +160,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                 ),
               ),
               AaButton(onTap: () => showDisplaySheet(context)),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
             ],
           ),
         ),
@@ -182,7 +182,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
               child: LayoutBuilder(
                 builder: (_, box) => SingleChildScrollView(
                   controller: scroll,
-                  padding: const EdgeInsets.fromLTRB(22, 18, 22, 30),
+                  padding: const EdgeInsets.fromLTRB(24, 18, 24, 30),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - 48)),
                     child: Column(
@@ -214,7 +214,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                             onTap: menu,
                             onLongPress: menu,
                             child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              padding: const EdgeInsets.only(top: 8),
                               child: Column(
                                 key: verseKey,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -230,6 +230,8 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                                         highlight: pb.ayahWise && (h >= 0 || pb.playing) ? h : -2,
                                         active: pb.ayahWise,
                                         align: TextAlign.center,
+                                        // Only the word being recited is lit.
+                                        upcomingColor: c.fg,
                                       ),
                                     ),
                                   if (s.show != ShowMode.arabic)
@@ -256,7 +258,7 @@ class _FocusViewState extends State<FocusView> with SingleTickerProviderStateMix
                         Text(
                           'Tap the ayah for Bookmark, Tafseer, Share, Memorise · swipe for the next ayah',
                           textAlign: TextAlign.center,
-                          style: T.ui(11.5, w: FontWeight.w600, color: c.fg3),
+                          style: T.ui(12, w: FontWeight.w600, color: c.fg3),
                         ),
                       ],
                     ),

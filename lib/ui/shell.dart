@@ -203,32 +203,144 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       ]),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         const MiniPlayer(),
-        NavigationBarTheme(
-          data: NavigationBarThemeData(
-            backgroundColor: c.bg,
-            indicatorColor: c.goldWash,
-            labelTextStyle: WidgetStateProperty.resolveWith((s) =>
-                T.ui(11.5, w: FontWeight.w600, color: s.contains(WidgetState.selected) ? c.fg : c.fg3)),
-            iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? c.gold : c.fg3)),
-          ),
-          child: NavigationBar(
-            height: 66,
-            selectedIndex: tab,
-            onDestinationSelected: (i) => tabIndex.value = i,
-            destinations: const [
-              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_rounded), label: 'Home'),
-              NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book_rounded), label: 'Surahs'),
-              NavigationDestination(icon: Icon(Icons.insights_outlined), selectedIcon: Icon(Icons.insights_rounded), label: 'Progress'),
-              NavigationDestination(icon: Icon(Icons.download_for_offline_outlined), selectedIcon: Icon(Icons.download_for_offline_rounded), label: 'Library'),
-            ],
-          ),
-        ),
+        _TabBar(tab: tab, onTap: (i) => tabIndex.value = i),
       ]),
     );
   }
 }
 
 void goToTab(int i) => _ShellState.tabIndex.value = i;
+
+/// Home, Surahs, Progress and Library: the chosen tab's icon in gold on a
+/// gold pill, its name in white; the others in grey.
+class _TabBar extends StatelessWidget {
+  final int tab;
+  final ValueChanged<int> onTap;
+  const _TabBar({required this.tab, required this.onTap});
+
+  static const _tabs = ['Home', 'Surahs', 'Progress', 'Library'];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: c.bg, border: Border(top: BorderSide(color: c.line))),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(10, 6, 10, bottom > 10 ? bottom : 10),
+        child: Row(children: [
+          for (final (i, label) in _tabs.indexed) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: i == tab,
+                label: '$label, tab ${i + 1} of ${_tabs.length}',
+                excludeSemantics: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => onTap(i),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 62),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        width: 60,
+                        height: 30,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: i == tab ? c.gold.withValues(alpha: 0.16) : c.gold.withValues(alpha: 0),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: CustomPaint(size: const Size.square(22), painter: _TabGlyph(i, i == tab ? c.gold : c.fg2, selected: i == tab)),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(11.5, w: FontWeight.w600, color: i == tab ? c.fg : c.fg2)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// The tab icons, drawn on a 24-unit grid with a 2-unit round stroke: a
+/// house (filled when it is the chosen tab), an open book, a line through
+/// four points, and a download circle.
+class _TabGlyph extends CustomPainter {
+  final int tab;
+  final Color color;
+  final bool selected;
+  const _TabGlyph(this.tab, this.color, {required this.selected});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    switch (tab) {
+      case 0:
+        final house = Path()
+          ..moveTo(4, 10.5)
+          ..lineTo(12, 4)
+          ..lineTo(20, 10.5)
+          ..lineTo(20, 19)
+          ..arcToPoint(const Offset(19, 20), radius: const Radius.circular(1))
+          ..lineTo(14.5, 20)
+          ..lineTo(14.5, 14.5)
+          ..lineTo(9.5, 14.5)
+          ..lineTo(9.5, 20)
+          ..lineTo(5, 20)
+          ..arcToPoint(const Offset(4, 19), radius: const Radius.circular(1))
+          ..close();
+        if (selected) canvas.drawPath(house, Paint()..color = color);
+        canvas.drawPath(house, stroke);
+      case 1:
+        for (final side in [1.0, -1.0]) {
+          final x = side > 0 ? 3.0 : 21.0;
+          canvas.drawPath(
+            Path()
+              ..moveTo(x, 5.5)
+              ..relativeCubicTo(2.7 * side, -1, 5.7 * side, -0.7, 9 * side, 1.2)
+              ..relativeLineTo(0, 12.6)
+              ..relativeCubicTo(-3.3 * side, -1.9, -6.3 * side, -2.2, -9 * side, -1.2)
+              ..close(),
+            stroke,
+          );
+        }
+      case 2:
+        const points = [Offset(4, 18), Offset(9, 12.5), Offset(13, 15.5), Offset(20, 8)];
+        canvas.drawPath(Path()..addPolygon(points, false), stroke);
+        for (final p in points) {
+          canvas.drawCircle(p, 1.2, stroke);
+        }
+      default:
+        canvas.drawCircle(const Offset(12, 12), 9, stroke);
+        canvas.drawPath(
+          Path()
+            ..moveTo(12, 7.5)
+            ..lineTo(12, 14.5)
+            ..moveTo(8.8, 11.5)
+            ..lineTo(12, 14.7)
+            ..lineTo(15.2, 11.5)
+            ..moveTo(8.5, 17.5)
+            ..lineTo(15.5, 17.5),
+          stroke,
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TabGlyph old) => old.tab != tab || old.color != color || old.selected != selected;
+}
 
 /// The recitation in a small tile in the surah's colours, above the
 /// navigation bar: tap it for the player.

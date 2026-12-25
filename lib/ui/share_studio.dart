@@ -64,8 +64,8 @@ enum CardSize {
 /// The star lattice behind the text.
 enum CardPattern {
   off('Off', 0),
-  faint('Faint', 0.045),
-  classic('Classic', 0.09);
+  faint('Faint', 0.035),
+  classic('Classic', 0.06);
 
   final String label;
   final double alpha;
@@ -179,7 +179,7 @@ class ShareCard extends StatelessWidget {
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   diamond(6),
                   SizedBox(width: wide ? 8 : 12),
-                  Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: accent).copyWith(height: 1.25)),
+                  Text(info.nameArPlain, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: accent).copyWith(height: 1.25)),
                   SizedBox(width: wide ? 8 : 12),
                   diamond(6),
                 ]),
@@ -278,12 +278,12 @@ class _CardLattice extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      ..strokeWidth = 1.2
       ..color = ink;
-    const step = 56.0, r = 12.0;
+    const step = 64.0, r = 14.0;
     for (var y = 0.0; y < size.height + step; y += step) {
       for (var x = 0.0; x < size.width + step; x += step) {
-        final o = Offset(x + 28, y + 28);
+        final o = Offset(x + step / 2, y + step / 2);
         canvas.drawRect(Rect.fromCenter(center: o, width: r * 2, height: r * 2), p);
         canvas
           ..save()
@@ -703,24 +703,25 @@ class _ShareStudioState extends State<ShareStudio> {
         bottom: false,
         child: Column(children: [
           // Back, then Save, Status and Share within thumb reach of each other.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+          Container(
+            height: 60,
+            padding: const EdgeInsets.fromLTRB(10, 8, 12, 0),
             child: Row(children: [
-              RoundIcon(Icons.arrow_back_rounded, tooltip: 'Back', size: 44, onTap: () => Navigator.maybePop(context)),
+              RoundIcon(Icons.chevron_left_rounded, tooltip: 'Back', size: 44, iconSize: 26, onTap: () => Navigator.maybePop(context)),
               const Spacer(),
               if (format != ShareFormat.text && !kIsWeb) ...[
                 _Pill('Save', icon: Icons.download_rounded, onTap: _busy == null ? () => _go('save') : null),
                 const SizedBox(width: 8),
               ],
               if (_statusOn) ...[
-                _Pill('Status', icon: Icons.motion_photos_on_outlined, color: c.emerald, onTap: _busy == null ? () => _go('status') : null),
+                _Pill('Status', icon: Icons.motion_photos_on_outlined, color: _onPhone(context), onTap: _busy == null ? () => _go('status') : null),
                 const SizedBox(width: 8),
               ],
               _SharePill(progress: ex.progress, busy: _busy != null, onTap: () => _go('share')),
             ]),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
             child: _Tabs(
               options: const [(ShareFormat.image, 'Image'), (ShareFormat.video, 'Video'), (ShareFormat.audio, 'Audio'), (ShareFormat.text, 'Text')],
               value: format,
@@ -737,17 +738,17 @@ class _ShareStudioState extends State<ShareStudio> {
                       if (v.abs() > 250) _nextStyle(v < 0 ? 1 : -1);
                     },
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: Column(children: [
                   Expanded(
                     child: _visual
                         ? Center(
                             child: Container(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 14))],
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18))],
                               ),
-                              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: FittedBox(child: card)),
+                              child: ClipRRect(borderRadius: BorderRadius.circular(14), child: FittedBox(child: card)),
                             ),
                           )
                         : Stack(children: [
@@ -758,17 +759,25 @@ class _ShareStudioState extends State<ShareStudio> {
                   ),
                   if (_busy != null && format != ShareFormat.text)
                     Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(top: 8),
                       child: ValueListenableBuilder<double?>(
                         valueListenable: ex.progress,
                         builder: (_, v, _) => Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.gold.withValues(alpha: 0.5))),
+                          height: 30,
+                          padding: const EdgeInsets.fromLTRB(6, 0, 10, 0),
+                          decoration: BoxDecoration(
+                            color: c.bg.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: c.gold.withValues(alpha: 0.35)),
+                          ),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(value: v, strokeWidth: 2.4, color: c.gold)),
-                            const SizedBox(width: 8),
-                            Text(v == null ? _busy! : '${_busy!} · ${(v * 100).round()}%', style: T.ui(13, w: FontWeight.w700, color: c.fg)),
+                            SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(value: v, strokeWidth: 2.6, strokeCap: StrokeCap.round, color: c.gold, backgroundColor: c.line2),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(v == null ? _busy! : '${_busy!} · ${(v * 100).round()}%', style: T.ui(12, w: FontWeight.w800, color: c.fg)),
                           ]),
                         ),
                       ),
@@ -777,72 +786,81 @@ class _ShareStudioState extends State<ShareStudio> {
               ),
             ),
           ),
-          // The chosen tool's options, at one height so the card does not
-          // jump. Nothing changes while an export runs.
-          AbsorbPointer(
-            absorbing: _busy != null,
-            child: Container(
-              width: double.infinity,
-              height: 222,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                border: Border(top: BorderSide(color: c.line)),
-              ),
-              child: AnimatedOpacity(
-                opacity: _busy != null ? 0.5 : 1,
-                duration: const Duration(milliseconds: 150),
-                child: SingleChildScrollView(
-                  key: ValueKey(tool),
-                  child: switch (tool) {
-                    _Tool.ayahs => _ayahsTool(c, edition),
-                    _Tool.background => _backgroundTool(c),
-                    _Tool.size => _sizeTool(c),
-                    _Tool.audio => _audioTool(c, voice),
-                  },
+          // One panel, 222 high: the chosen tool's options, at one height so
+          // the card does not jump, then the tools. Nothing changes while an
+          // export runs.
+          Container(
+            width: double.infinity,
+            height: 222 + bottom,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: Column(children: [
+              Expanded(
+                child: AbsorbPointer(
+                  absorbing: _busy != null,
+                  child: AnimatedOpacity(
+                    opacity: _busy != null ? 0.5 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: SingleChildScrollView(
+                      key: ValueKey(tool),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      child: switch (tool) {
+                        _Tool.ayahs => _ayahsTool(c, edition),
+                        _Tool.background => _backgroundTool(c),
+                        _Tool.size => _sizeTool(c),
+                        _Tool.audio => _audioTool(c, voice),
+                      },
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Container(
-            padding: EdgeInsets.only(bottom: bottom),
-            decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.line))),
-            child: SizedBox(
-              height: 60,
-              child: Row(children: [
-                for (final (t, icon, label) in const [
-                  (_Tool.ayahs, Icons.format_list_bulleted_rounded, 'Ayahs'),
-                  (_Tool.background, Icons.image_outlined, 'Background'),
-                  (_Tool.size, Icons.crop_portrait_rounded, 'Size'),
-                  (_Tool.audio, Icons.headphones_rounded, 'Audio'),
-                ])
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: tool == t,
-                      label: label,
-                      excludeSemantics: true,
-                      child: InkWell(
-                        onTap: () {
-                          if (!_toolOn(t)) {
-                            return toast(context, t == _Tool.audio ? 'Audio is for video and audio shares' : 'For image and video shares');
-                          }
-                          setState(() => tool = t);
-                        },
-                        child: Opacity(
-                          opacity: _toolOn(t) ? 1 : 0.35,
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(icon, size: 22, color: tool == t ? c.gold : c.fg2),
-                            const SizedBox(height: 4),
-                            Text(label, style: T.ui(11.5, w: FontWeight.w700, color: tool == t ? c.gold : c.fg2)),
-                          ]),
+              Container(
+                padding: EdgeInsets.fromLTRB(8, 0, 8, 6 + bottom),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+                child: Row(children: [
+                  for (final (t, icon, label) in const [
+                    (_Tool.ayahs, Icons.format_list_bulleted_rounded, 'Ayahs'),
+                    (_Tool.background, Icons.image_outlined, 'Background'),
+                    (_Tool.size, null, 'Size'),
+                    (_Tool.audio, Icons.headphones_rounded, 'Audio'),
+                  ])
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: tool == t,
+                        label: label,
+                        excludeSemantics: true,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            if (!_toolOn(t)) {
+                              return toast(context, t == _Tool.audio ? 'Audio is for video and audio shares' : 'For image and video shares');
+                            }
+                            setState(() => tool = t);
+                          },
+                          child: Opacity(
+                            opacity: _toolOn(t) ? 1 : 0.35,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 52),
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                if (icon == null)
+                                  _SizesIcon(color: tool == t ? c.gold : c.fg2)
+                                else
+                                  Icon(icon, size: 21, color: tool == t ? c.gold : c.fg2),
+                                const SizedBox(height: 4),
+                                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(11.5, w: FontWeight.w700, color: tool == t ? c.gold : c.fg2)),
+                              ]),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ]),
-            ),
+                ]),
+              ),
+            ]),
           ),
         ]),
       ),
@@ -850,7 +868,7 @@ class _ShareStudioState extends State<ShareStudio> {
   }
 
   Widget _caption(OvColors c, String text) =>
-      Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(text, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)));
+      Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(text, style: T.ui(12, w: FontWeight.w700, color: c.fg2)));
 
   Widget _ayahsTool(OvColors c, TranslationEdition edition) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
@@ -895,24 +913,36 @@ class _ShareStudioState extends State<ShareStudio> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'Colour · ${CardStyle.values.length} styles, or swipe the card'),
       SizedBox(
-        height: 52,
+        height: 60,
         child: ListView(scrollDirection: Axis.horizontal, children: [
           for (final st in CardStyle.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Semantics(
-                button: true,
-                selected: st == style,
-                label: 'Colour ${st.label}',
-                excludeSemantics: true,
-                child: GestureDetector(
-                  onTap: () => setState(() => style = st),
-                  child: Container(
-                    width: 42,
+            Semantics(
+              button: true,
+              selected: st == style,
+              label: 'Colour ${st.label}',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => setState(() => style = st),
+                // 4px around each swatch for the ring; 9px between swatches.
+                child: Container(
+                  margin: const EdgeInsets.only(right: 1),
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: st == style ? c.gold : c.line2, width: st == style ? 2.5 : 1),
-                      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: st.colors ?? artFor(widget.surah)),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: st == style ? c.gold : Colors.transparent, width: 2),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Container(
+                        width: 42,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: st.colors ?? artFor(widget.surah)),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -920,7 +950,7 @@ class _ShareStudioState extends State<ShareStudio> {
             ),
         ]),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       _caption(c, 'Pattern'),
       Row(children: [
         for (final p in CardPattern.values) ...[
@@ -944,22 +974,25 @@ class _ShareStudioState extends State<ShareStudio> {
               label: '${z.label} ${z.ratio}',
               excludeSemantics: true,
               child: Material(
-                color: size == z ? c.goldWash : c.raised,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: size == z ? c.gold : c.line, width: size == z ? 1.5 : 1)),
+                color: size == z ? c.gold.withValues(alpha: 0.12) : Colors.transparent,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: size == z ? c.gold : c.line2)),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () => setState(() => size = z),
-                  child: SizedBox(
-                    height: 92,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 92),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      // The shape, drawn to its ratio.
                       Container(
-                        width: 26 * math.min(1.0, ShareCard.width / z.height * 0.9).clamp(0.5, 1.4),
-                        height: 26 * math.min(1.0, z.height / ShareCard.width * 0.9).clamp(0.5, 1.4),
-                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: size == z ? c.gold : c.fg2, width: 1.6)),
+                        // Outer sizes, the 2-wide border included.
+                        width: switch (z) { CardSize.story => 22, CardSize.post => 28, CardSize.square => 32, CardSize.wide => 38 },
+                        height: switch (z) { CardSize.story => 36, CardSize.post => 34, CardSize.square => 32, CardSize.wide => 23 },
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: size == z ? c.gold : c.fg2, width: 2)),
                       ),
                       const SizedBox(height: 6),
                       Text(z.label, style: T.ui(13, w: FontWeight.w800, color: c.fg)),
-                      Text(z.ratio, style: T.ui(11, w: FontWeight.w600, color: c.fg3)),
+                      const SizedBox(height: 6),
+                      Text(z.ratio, style: T.ui(11.5, w: FontWeight.w600, color: c.fg2)),
                     ]),
                   ),
                 ),
@@ -986,7 +1019,7 @@ class _ShareStudioState extends State<ShareStudio> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'You hear'),
       _Tabs(
-        options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'With meaning'), (ListenMode.translation, 'Meaning only')],
+        options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'Arabic + meaning'), (ListenMode.translation, 'Meaning only')],
         value: hear,
         off: {if (meaningOff != null) ListenMode.arabicTranslation},
         onChanged: (v) {
@@ -1006,14 +1039,14 @@ class _ShareStudioState extends State<ShareStudio> {
           voice != null ? 'Reads the meaning in ${(voice.language ?? '').split(' · ').first} · for this share only' : 'This translation has no audio',
           pickVoice,
         ),
-      const SizedBox(height: 4),
+      const SizedBox(height: 8),
       Row(children: [
-        Icon(offline ? Icons.check_rounded : Icons.cloud_download_outlined, size: 16, color: offline ? c.emerald : c.fg3),
-        const SizedBox(width: 6),
+        Icon(offline ? Icons.check_rounded : Icons.cloud_download_outlined, size: 16, color: offline ? _onPhone(context) : c.fg3),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             offline ? 'Audio is on this phone, so the ${format == ShareFormat.video ? 'video' : 'file'} is made offline' : 'The audio is downloaded once to make this',
-            style: T.ui(12.5, w: FontWeight.w600, color: offline ? c.emerald : c.fg3),
+            style: T.ui(12.5, w: FontWeight.w600, color: offline ? _onPhone(context) : c.fg3),
           ),
         ),
       ]),
@@ -1025,23 +1058,32 @@ class _ShareStudioState extends State<ShareStudio> {
   Widget _voiceRow(OvColors c, Reciter? who, String title, String subtitle, VoidCallback onTap) => InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 46),
           child: Row(children: [
             if (who != null) ReciterAvatar(who, size: 36) else SizedBox(width: 36, height: 36, child: Icon(Icons.volume_off_rounded, color: c.fg3)),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14.5, w: FontWeight.w800, color: c.fg)),
-                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg3)),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14, w: FontWeight.w700, color: c.fg)),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
               ]),
             ),
-            Text('Change', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('Change', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
+            ),
           ]),
         ),
       );
 }
 
+/// Text on the studio's dark panels that says the audio is on the phone, and
+/// the Status pill: a light emerald (the emerald itself on the light theme).
+const _mint = Color(0xFF7FE0BC);
+Color _onPhone(BuildContext context) => context.isDark ? _mint : context.ov.emerald;
+
+/// An outlined pill: Save, or Status (emerald) with [color].
 class _Pill extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -1053,19 +1095,19 @@ class _Pill extends StatelessWidget {
     final c = context.ov;
     final fg = color ?? c.fg;
     return Material(
-      color: color != null ? color!.withValues(alpha: 0.12) : Colors.transparent,
-      shape: StadiumBorder(side: BorderSide(color: (color ?? c.fg).withValues(alpha: color != null ? 0.55 : 0.25))),
+      color: Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: color != null ? c.emerald.withValues(alpha: 0.6) : c.line2)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: SizedBox(
             height: 40,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 19, color: fg),
+              Icon(icon, size: 18, color: fg),
               const SizedBox(width: 6),
-              Text(label, style: T.ui(14, w: FontWeight.w800, color: fg)),
+              Text(label, style: T.ui(14, w: FontWeight.w700, color: fg)),
             ]),
           ),
         ),
@@ -1113,7 +1155,7 @@ class _SharePill extends StatelessWidget {
                       if (busy && !known)
                         SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2.2, color: c.goldInk))
                       else
-                        Icon(Icons.ios_share_rounded, size: 19, color: c.goldInk),
+                        Icon(Icons.ios_share_rounded, size: 18, color: c.goldInk),
                       const SizedBox(width: 6),
                       Text(known ? '${(p * 100).round()}%' : 'Share', style: T.ui(14, w: FontWeight.w800, color: c.goldInk)),
                     ]),
@@ -1142,10 +1184,11 @@ class _Tabs<V> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ov;
     return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(24), border: Border.all(color: c.line)),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: small ? c.bg : c.surface, borderRadius: BorderRadius.circular(small ? 22 : 20), border: Border.all(color: c.line)),
       child: Row(children: [
-        for (final (v, label) in options)
+        for (final (i, (v, label)) in options.indexed) ...[
+          if (i > 0) const SizedBox(width: 2),
           Expanded(
             child: Semantics(
               button: true,
@@ -1159,20 +1202,25 @@ class _Tabs<V> extends StatelessWidget {
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  height: 34,
+                  height: small ? 38 : 34,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: v == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(17)),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(color: v == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(small ? 19 : 17)),
                   child: Opacity(
                     opacity: off.contains(v) ? 0.4 : 1,
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: T.ui(small ? 13 : 13.5, w: FontWeight.w800, color: v == value ? c.bg : c.fg2)),
+                    // A long label shrinks rather than cut off.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          maxLines: 1,
+                          style: T.ui(small ? 12.5 : 13.5, w: v == value ? FontWeight.w800 : FontWeight.w600, color: v == value ? c.bg : c.fg2)),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+        ],
       ]),
     );
   }
@@ -1187,21 +1235,48 @@ class _Choice extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ov;
     return Material(
-      color: selected ? c.gold : c.raised,
-      shape: StadiumBorder(side: BorderSide(color: selected ? c.gold : c.line)),
+      color: selected ? c.gold : Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: selected ? c.gold : c.line2)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: SizedBox(
-            height: 40,
-            child: Center(child: Text(label, style: T.ui(14, w: FontWeight.w800, color: selected ? c.goldInk : c.fg))),
+            height: 36,
+            child: Center(child: Text(label, style: T.ui(13, w: FontWeight.w700, color: selected ? c.bg : c.fg))),
           ),
         ),
       ),
     );
   }
+}
+
+/// A tall card beside a small one: the Size tool.
+class _SizesIcon extends StatelessWidget {
+  final Color color;
+  const _SizesIcon({required this.color});
+  @override
+  Widget build(BuildContext context) => SizedBox(width: 21, height: 21, child: CustomPaint(painter: _SizesPainter(color)));
+}
+
+class _SizesPainter extends CustomPainter {
+  final Color color;
+  const _SizesPainter(this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 24;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2 * k
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(3.5 * k, 3.5 * k, 8 * k, 17 * k), Radius.circular(1.5 * k)), p);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(14 * k, 8.5 * k, 6.5 * k, 7 * k), Radius.circular(1.2 * k)), p);
+  }
+
+  @override
+  bool shouldRepaint(_SizesPainter old) => old.color != color;
 }
 
 class _AudioPreview extends StatelessWidget {

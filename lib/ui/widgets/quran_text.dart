@@ -161,7 +161,7 @@ class TranslationText extends StatelessWidget {
       style: TextStyle(
         fontFamily: urdu ? AppFonts.urdu : rtl ? 'NotoNaskhArabic' : AppFonts.ui,
         fontSize: urdu ? size + 1 : size,
-        height: urdu ? 2.2 : 1.6,
+        height: urdu ? 2.2 : 1.5,
         color: color ?? c.fg2,
       ),
     );
