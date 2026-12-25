@@ -13,6 +13,7 @@ import '../../state/settings.dart';
 import '../player_controls.dart' show OptionRow;
 import '../playlists_screen.dart';
 import '../sheets.dart';
+import '../stats_sheet.dart';
 import '../shell.dart';
 import '../study.dart';
 import '../widgets/common.dart';
@@ -207,7 +208,8 @@ void _showSettings(BuildContext context) {
       row(Icons.text_fields_rounded, 'Script and reading', 'Madani, IndoPak, Tajweed colours · text size · theme', () => showDisplaySheet(context)),
       row(Icons.notifications_none_rounded, 'Reminders and daily goal', 'In Progress: daily reminder, Friday Al-Kahf, goal minutes', () => goToTab(2)),
       row(Icons.download_for_offline_outlined, 'Downloads and storage', 'In Library: saved surahs, the complete Quran, space used', () => goToTab(3)),
-      row(Icons.info_outline_rounded, 'About and credits', 'Reciters, sources and licences', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AboutScreen()))),
+      row(Icons.shield_outlined, 'Privacy and statistics', 'What is counted, turn it off, delete it', () => showStatsSheet(context)),
+      row(Icons.info_outline_rounded, 'About and credits', 'Reciters, sources and licences', () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'about'), builder: (_) => const AboutScreen()))),
     ]);
   });
 }

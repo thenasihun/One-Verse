@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme.dart';
 import '../data/offline_sync.dart';
 import '../data/repository.dart';
+import '../state/analytics.dart';
 import '../state/listening_log.dart';
 import '../state/playback.dart';
 import '../state/reminders.dart';
@@ -18,6 +19,7 @@ import 'screens/surahs_screen.dart';
 import 'listen/dock.dart' show Skip15;
 import 'listen/listen_screen.dart';
 import 'listen/player_view.dart' show RecordingAvatar;
+import 'stats_sheet.dart';
 import 'widgets/common.dart';
 
 /// Navigation helpers used across screens.
@@ -29,20 +31,21 @@ class Nav {
     final pb = context.read<Playback>();
     if (!pb.ayahWiseWith(pb.reciter) && pb.reciter.has(n)) {
       if (!pb.hasSession || pb.surah != n) pb.play(n, autoplay: pb.playing);
-      Navigator.of(context).push(SlideUpRoute(const ListenScreen()));
+      Navigator.of(context).push(SlideUpRoute(const ListenScreen(), name: 'listen_player'));
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ListenScreen(view: ListenView.list, surah: n, scrollToAyah: ayah)));
+    Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'listen_list'), builder: (_) => ListenScreen(view: ListenView.list, surah: n, scrollToAyah: ayah)));
   }
 
-  static void nowPlaying(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen()));
+  static void nowPlaying(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen(), name: 'listen_player'));
 
-  static void focus(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen(view: ListenView.focus)));
+  static void focus(BuildContext context) => Navigator.of(context).push(SlideUpRoute(const ListenScreen(view: ListenView.focus), name: 'listen_focus'));
 }
 
 class SlideUpRoute<R> extends PageRouteBuilder<R> {
-  SlideUpRoute(Widget page)
+  SlideUpRoute(Widget page, {String? name})
       : super(
+          settings: RouteSettings(name: name),
           transitionDuration: const Duration(milliseconds: 380),
           reverseTransitionDuration: const Duration(milliseconds: 300),
           pageBuilder: (_, _, _) => page,
@@ -83,6 +86,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     tabIndex.addListener(() => setState(() {
           tab = tabIndex.value;
+          showedTab(tab);
           _scrolled.value = _scrolledTabs[tab] ?? false;
         }));
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterLaunch());
@@ -107,6 +111,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (launch != null) _openPayload(launch);
     context.read<ListeningLog>().onTodayCounts = _reschedule;
     _reschedule();
+    // Opened from a reminder: the notice waits for the next time.
+    if (launch == null) unawaited(showStatsNoticeIfDue(context));
   }
 
   void _openPayload(String p) {
@@ -157,8 +163,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
       pb.saveSession();
       context.read<ListeningLog>().flush();
+      Analytics.instance.flush();
       _reschedule();
     }
+    if (state == AppLifecycleState.resumed) unawaited(Analytics.instance.resumed());
     if (state == AppLifecycleState.resumed && context.read<Settings>().wifiPrefetch) {
       unawaited(context.read<OfflineSync>().run());
     }

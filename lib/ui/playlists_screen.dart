@@ -100,7 +100,7 @@ String remindLabel(BuildContext context, Playlist p) {
 class PlaylistsScreen extends StatelessWidget {
   const PlaylistsScreen({super.key});
 
-  static void open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlaylistsScreen()));
+  static void open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'playlists'), builder: (_) => const PlaylistsScreen()));
 
   Playlist _new(Settings s, String name, {List<PlaylistItem>? items, int? at}) => Playlist(
         id: s.newPlaylistId(),
@@ -237,7 +237,7 @@ class PlaylistEditor extends StatefulWidget {
   const PlaylistEditor({super.key, required this.id, this.fresh = false});
 
   static void open(BuildContext context, String id, {bool fresh = false}) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlaylistEditor(id: id, fresh: fresh)));
+      Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'playlist_edit'), builder: (_) => PlaylistEditor(id: id, fresh: fresh)));
 
   @override
   State<PlaylistEditor> createState() => _PlaylistEditorState();
@@ -563,7 +563,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
               final base = list.name.length > room ? list.name.substring(0, room).trimRight() : list.name;
               final copy = list.copy(id: _settings.newPlaylistId(), name: _settings.uniquePlaylistName('$base$suffix'));
               _settings.savePlaylist(copy);
-              Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => PlaylistEditor(id: copy.id)));
+              Navigator.pushReplacement(context, MaterialPageRoute(settings: const RouteSettings(name: 'playlist_edit'), builder: (_) => PlaylistEditor(id: copy.id)));
               toast(context, 'Copied as "${copy.name}"');
             }),
           ),
@@ -713,7 +713,7 @@ Future<(int, int)?> showRangeSheet(BuildContext context, SurahInfo s, int from, 
   // A stored range is kept inside the surah, so "Done" never returns one
   // that is not.
   var (a, b) = itemRange(s, PlaylistItem(s.number, from, to));
-  return showOvSheet<(int, int)>(context, title: s.nameEn, builder: (ctx) {
+  return showOvSheet<(int, int)>(context, title: s.nameEn, name: 'Ayahs', builder: (ctx) {
     return StatefulBuilder(builder: (ctx, set) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [

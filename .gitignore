@@ -56,3 +56,6 @@ OneVerseKey.jks
 .env
 .env.local
 .env.*.local
+
+# Firebase config: builds without it simply have no analytics
+android/app/google-services.json

@@ -39,6 +39,11 @@ dependencies:
   background_downloader: ^9.6.4
   ffmpeg_kit_flutter_new_min: ^3.6.8
   flutter_file_dialog: ^3.3.6
+  firebase_core: ^5.3.0
+  firebase_analytics: ^13.2.0
+  firebase_crashlytics: ^6.2.0
+  firebase_performance: ^0.12.3
+  firebase_app_installations: ^0.5.3
 
 # A patched copy: a car's or remote's "play" key no longer pauses a playing
 # recitation. See third_party/audio_service/ONEVERSE_PATCH.md.

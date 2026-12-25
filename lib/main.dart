@@ -10,12 +10,14 @@ import 'package:just_audio/just_audio.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme.dart';
+import 'data/api.dart';
 import 'data/cache_store.dart';
 import 'data/downloads.dart';
 import 'data/models.dart';
 import 'data/network.dart';
 import 'data/offline_sync.dart';
 import 'data/repository.dart';
+import 'state/analytics.dart';
 import 'state/audio_handler.dart';
 import 'state/listening_log.dart';
 import 'state/playback.dart';
@@ -30,6 +32,17 @@ Future<void> main() async {
 
   // Lets browser-based UI tests find widgets by their labels (web only).
   if (kIsWeb && Uri.base.queryParameters['a11y'] == '1') SemanticsBinding.instance.ensureSemantics();
+
+  // The app carries on after either of these, so neither counts as a crash.
+  final present = FlutterError.onError;
+  FlutterError.onError = (d) {
+    present?.call(d);
+    Analytics.instance.crash(d.exception, d.stack, fatal: false);
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (e, s) {
+    Analytics.instance.crash(e, s, fatal: false);
+    return false; // and print it as usual
+  };
 
   final services = await AppServices.create();
   runApp(OneVerseApp(services: services));
@@ -110,12 +123,15 @@ class AppServices {
       sync.reciterId = settings.reciterId;
     });
     unawaited(Reminders.instance.init());
+    Analytics.instance.watch(settings: settings, playback: playback, downloads: downloads, log: log);
+    Api.instance.dio.interceptors.add(Analytics.instance.interceptor);
     return AppServices._(settings, repo, downloads, sync, log, playback);
   }
 
   /// Work that can wait until the app is on screen.
   void afterFirstFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(Analytics.instance.start());
       unawaited(sync.refreshStats());
       unawaited(downloads.trimStreamCache());
       // run() checks the "Download on Wi-Fi" setting and the 6-hour gap.
@@ -148,6 +164,7 @@ class OneVerseApp extends StatelessWidget {
           theme: AppTheme.build(Brightness.light),
           darkTheme: AppTheme.build(Brightness.dark),
           themeMode: mode,
+          navigatorObservers: [Analytics.instance.observer],
           home: const Shell(),
         ),
       ),

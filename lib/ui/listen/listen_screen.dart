@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/theme.dart';
 import '../../data/downloads.dart';
+import '../../state/analytics.dart';
 import '../../state/playback.dart';
 import '../../state/settings.dart';
 import '../sheets.dart';
@@ -96,6 +97,7 @@ class _ListenScreenState extends State<ListenScreen> {
       if (!pb.playing) pb.play(listSurah, autoplay: false);
     }
     setState(() => view = v);
+    Analytics.instance.screen('listen_${v.name}');
   }
 
   @override

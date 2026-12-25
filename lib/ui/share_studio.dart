@@ -18,6 +18,7 @@ import '../data/exporter.dart';
 import '../data/ffmpeg_runner.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../state/analytics.dart';
 import '../state/playback.dart';
 import '../state/settings.dart';
 import 'ayah_picker.dart';
@@ -298,7 +299,7 @@ class ShareStudio extends StatefulWidget {
   const ShareStudio({super.key, required this.surah, required this.ayah});
 
   static void open(BuildContext context, int surah, int ayah) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShareStudio(surah: surah, ayah: ayah)));
+      Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'share_studio'), builder: (_) => ShareStudio(surah: surah, ayah: ayah)));
 
   /// Why "With meaning" cannot be heard with [r], or null: the recording
   /// has a translation in it already, or no ayah timings to pair it by.
@@ -566,6 +567,7 @@ class _ShareStudioState extends State<ShareStudio> {
     final caption = '${info.nameEn} ${from == to ? '${widget.surah}:$from' : '${widget.surah}:$from-$to'} · shared from One Verse\n$_storeLink';
     try {
       if (format == ShareFormat.text && dest != 'save') {
+        Analytics.instance.event('share_made', {'format': format.name, 'to': dest, 'ayahs': count, 'surah': widget.surah});
         if (dest == 'status') {
           final opened = await _whatsApp(null, _text());
           if (opened == true) return;
@@ -576,6 +578,7 @@ class _ShareStudioState extends State<ShareStudio> {
       }
       final path = await _make();
       if (path == null || !mounted) return;
+      Analytics.instance.event('share_made', {'format': format.name, 'to': dest, 'ayahs': count, 'surah': widget.surah, 'reciter': _reciter.id});
       if (dest == 'save') {
         final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(sourceFilePath: path));
         if (saved != null && mounted) toast(context, 'Saved');
@@ -589,6 +592,7 @@ class _ShareStudioState extends State<ShareStudio> {
     } on ExportException catch (e) {
       if (mounted) toast(context, e.message);
     } catch (e) {
+      Analytics.instance.event('share_failed', {'format': format.name});
       if (mounted) toast(context, 'Could not prepare this. ${e.toString().split('\n').first}');
     } finally {
       if (mounted) {

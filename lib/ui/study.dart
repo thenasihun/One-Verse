@@ -291,7 +291,7 @@ class BookmarkButton extends StatelessWidget {
 class BookmarksScreen extends StatelessWidget {
   const BookmarksScreen({super.key});
 
-  static void open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BookmarksScreen()));
+  static void open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'bookmarks'), builder: (_) => const BookmarksScreen()));
 
   @override
   Widget build(BuildContext context) {
