@@ -179,7 +179,7 @@ Keep to what is about One Verse itself:
 
 ## Add a video background
 
-The file: an upright MP4 (H.264), 720 × 1280 or larger, 1 to 20 seconds, up to 8 MB. Nature and buildings, no people, and only
+The file: an upright MP4 (H.264), 720 × 1280 or larger, 1 to 30 seconds, up to 8 MB. Nature and buildings, no people, and only
 videos we have the right to use. The page checks all it can and says how to correct the rest.
 
 1. Choose the file on the page.

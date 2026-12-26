@@ -86,7 +86,7 @@ void main() {
         'id': [null, 5, '', 'a/b', '../x', 'a b', 'a' * 65],
         'name': [null, 5, '', '   ', 'n' * 41],
         'url': [null, 5, '', 'http://x.org/a.mp4', 'https://', 'https:///a.mp4', 'file:///a.mp4', 'ftp://x.org/a', 'nothing', 'https://x.org/${'a' * 500}', '::'],
-        'seconds': [null, '14', 14.5, 0, -1, 21],
+        'seconds': [null, '14', 14.5, 0, -1, 31],
         'bytes': [null, '4000', 0, -5, 8000001],
         'on': [null, false, 'true', 1],
         'thumb': [null, 'abc', Uint8List(0), Uint8List(20 * 1024 + 1)],
@@ -101,12 +101,12 @@ void main() {
     });
 
     test('what is just allowed is allowed', () {
-      expect(_ids([_item({'id': 'aZ9_-' * 12, 'name': 'n' * 40, 'seconds': 20, 'bytes': 8000000, 'thumb': Uint8List(20 * 1024)}), _item({'id': 'b', 'seconds': 1, 'bytes': 1})]), hasLength(2));
+      expect(_ids([_item({'id': 'aZ9_-' * 12, 'name': 'n' * 40, 'seconds': 30, 'bytes': 8000000, 'thumb': Uint8List(20 * 1024)}), _item({'id': 'b', 'seconds': 1, 'bytes': 1})]), hasLength(2));
     });
 
-    test('doubles are left out, and no more than 24 are read', () {
+    test('doubles are left out, and no more than 60 are read', () {
       expect(_ids([_item(), _item({'name': 'Again'}), _item({'id': 'sea'})]), ['dunes', 'sea']);
-      expect(_ids([for (var i = 0; i < 40; i++) _item({'id': 'v$i'})]), [for (var i = 0; i < 24; i++) 'v$i']);
+      expect(_ids([for (var i = 0; i < 70; i++) _item({'id': 'v$i'})]), [for (var i = 0; i < 60; i++) 'v$i']);
     });
 
     test('anything else is an empty list', () {

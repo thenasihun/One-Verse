@@ -1,11 +1,11 @@
 // The videos people can put behind an ayah. All of them are in one document, board/videos, as {items: [{id, name, url, seconds,
-// bytes, on, thumb}]}, which lib/data/backgrounds.dart reads. firestore.rules sees only that it is a list of at most 24, so what
+// bytes, on, thumb}]}, which lib/data/backgrounds.dart reads. firestore.rules sees only that it is a list of at most 60, so what
 // is in it is checked here. The files are somewhere else: the page keeps their links.
 
 import {$, $$, CHANGED, fire, is, link, run, say, setState, size, text, tidy} from '../common.js';
 
-// 24 with the largest small picture are half of the 1 MiB a document can have.
-const MOST = 24, SECONDS = 20, BYTES = 8e6, THUMB = 20 * 1024, WIDE = 720, HIGH = 1280;
+// 60 with the largest small picture (15 KB) stay under the 1 MiB a document can have. The app reads pictures up to 20 KB.
+const MOST = 60, SECONDS = 30, BYTES = 8e6, THUMB = 15 * 1024, WIDE = 720, HIGH = 1280;
 const icon = (name, s = '') => `<svg class="i ${s}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 
 export const html = `<div class="ph"><div><h1 tabindex="-1">Video backgrounds</h1><p id="vi-state" hidden><span class="pill"></span><span></span></p></div>
@@ -276,7 +276,7 @@ function drawPick() {
   $('vi-thumb').hidden = !p?.thumb;
   p?.thumb ? $('vi-thumb').src = picture(p.thumb) : $('vi-thumb').removeAttribute('src');
   $('vi-file-name').textContent = p?.name ?? 'No file yet';
-  $('vi-file-note').textContent = (p?.note ?? 'MP4, upright, up to 20 seconds and 8 MB').replace(/ (?=[×\dKM])/g, '\u00a0').replace(/·\u00a0/g, '· '); // no break before a unit
+  $('vi-file-note').textContent = (p?.note ?? 'MP4, upright, up to 30 seconds and 8 MB').replace(/ (?=[×\dKM])/g, '\u00a0').replace(/·\u00a0/g, '· '); // no break before a unit
   $('vi-choose').textContent = p ? 'Change' : 'Choose';
   $('vi-choose').ariaLabel = p ? 'Change the video' : 'Choose a video';
   $('vi-good').hidden = !p?.thumb;

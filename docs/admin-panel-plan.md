@@ -131,7 +131,7 @@ on, the choice is not there and the screen is as it is today.
   the size and a small picture of about 10 KB for each video.
 - **A video** is downloaded the first time someone picks it, with its progress shown, and kept on the phone. The app looks
   after the space, as it does for its other temporary files.
-- **What the panel accepts:** an upright MP4, 720 × 1280 or larger, up to 20 seconds, up to 8 MB. The page checks this and
+- **What the panel accepts:** an upright MP4, 720 × 1280 or larger, up to 30 seconds, up to 8 MB. The page checks this and
   makes the small picture when the file is chosen. The app repeats it for longer ayahs, with its end running into its
   beginning, cuts it to the shape for Post, Square and Wide, and darkens it a little so that the ayah is easy to read.
 - **Sharing:** the app puts its videos together on the phone with FFmpeg. A moving background is more work for the phone. If

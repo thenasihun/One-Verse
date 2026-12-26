@@ -21,7 +21,7 @@ class BackgroundVideo {
 
   const BackgroundVideo({required this.id, required this.name, required this.url, required this.seconds, required this.bytes, required this.thumb});
 
-  static const most = 24;
+  static const most = 60;
 
   /// The videos that are on, in the panel's order, from the document as
   /// Firestore's REST API sends it. The rules there check only that it is a list
@@ -43,7 +43,7 @@ class BackgroundVideo {
     if (m['on'] != true) return null;
     if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(id)) return null; // it is in a file's name
     if (name is! String || name.trim().isEmpty || name.trim().length > 40) return null;
-    if (seconds is! int || seconds < 1 || seconds > 20) return null;
+    if (seconds is! int || seconds < 1 || seconds > 30) return null;
     if (bytes is! int || bytes < 1 || bytes > 8000000) return null;
     if (thumb is! Uint8List || thumb.isEmpty || thumb.length > 20 * 1024) return null;
     final url = link is String && link.length <= 500 ? Uri.tryParse(link) : null;

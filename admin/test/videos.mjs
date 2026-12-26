@@ -17,12 +17,12 @@ const h264 = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '40', '-pix_fmt
 
 test(async () => {
   make('good.mp4', ...sea('1080x1920', 3), '-f', 'lavfi', '-i', 'sine=duration=3', ...h264, '-c:a', 'aac', '-shortest');
-  make('first.mp4', ...sea('720x1280', 20, 2), ...h264, '-movflags', '+faststart');
+  make('first.mp4', ...sea('720x1280', 30, 2), ...h264, '-movflags', '+faststart');
   make('lying.mp4', ...sea('1280x720', 2), ...h264);
   make('turned.mp4', '-display_rotation', '90', '-i', file('lying.mp4'), '-c', 'copy');
   make('square.mp4', ...sea('1280x1280', 2), ...h264);
   make('small.mp4', ...sea('540x960', 2), ...h264);
-  make('long.mp4', ...sea('720x1280', 25, 2), ...h264);
+  make('long.mp4', ...sea('720x1280', 35, 2), ...h264);
   make('hevc.mp4', ...sea('720x1280', 1), '-c:v', 'libx265', '-preset', 'ultrafast', '-tag:v', 'hvc1', '-pix_fmt', 'yuv420p', '-x265-params', 'log-level=none');
   make('studio.mp4', ...sea('720x1280', 1), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv444p');
   make('camera.mov', ...sea('720x1280', 1), ...h264);
@@ -85,7 +85,7 @@ test(async () => {
   step('Files that cannot be used');
   for (const [name, ...says] of [
     ['lying.mp4', /^It is not upright: 1280 × 720\. Choose/], ['square.mp4', /not upright: 1280 × 1280/], ['small.mp4', /too small: 540 × 960\. It needs 720 × 1280/],
-    ['long.mp4', /^It is 0:25 long\. Cut it to 20 seconds/], ['large.mp4', /^It is 8\.1 MB\. The most is 8 MB/], ['hevc.mp4', /HEVC \(H\.265\), and old phones cannot play that\. .*HandBrake/],
+    ['long.mp4', /^It is 0:35 long\. Cut it to 30 seconds/], ['large.mp4', /^It is 8\.1 MB\. The most is 8 MB/], ['hevc.mp4', /HEVC \(H\.265\), and old phones cannot play that\. .*HandBrake/],
     ['studio.mp4', /kind of H\.264 that phones cannot play/], ['camera.mov', /not an MP4/], ['web.webm', /not an MP4/], ['letter.mp4', /not an MP4/], ['nothing.mp4', /not an MP4/], ['pieces.mp4', /length cannot be read/],
   ]) {
     await pick(name);
@@ -111,7 +111,7 @@ test(async () => {
     ['https://youtu.be/abc123', /YouTube has no link to the file/], ['https://www.youtube.com/shorts/abc123', /YouTube has no link to the file/], ['https://drive.google.com/file/d/abc/view', /a page of Google, not the file/]]) await type('url', url), check(url, await a.text('#vi-e-url'), says);
   await type('url', HOST + 'first.mp4');
   await a.until(`$('#vi-e-url').textContent`);
-  check('another video', await a.text('#vi-e-url'), 'This link opens another video: 0:20, 720 × 1280. Yours is 0:03, 1080 × 1920.');
+  check('another video', await a.text('#vi-e-url'), 'This link opens another video: 0:30, 720 × 1280. Yours is 0:03, 1080 × 1920.');
   await type('name', 'Calm sea');
   await a.click('#vi-add');
   await sleep(300);
@@ -148,7 +148,7 @@ test(async () => {
   check('state', await a.text('#vi-state'), '1 of 1 onIn the app: Share, Video, Background');
   await a.run(`const real = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (done, type, q) { real.call(this, done, type === 'image/webp' ? 'image/png' : type, q) }`); // Safari cannot write webp
   await pick('first.mp4');
-  check('20 seconds are allowed', await wrong(), []);
+  check('30 seconds are allowed', await wrong(), []);
   await type('name', '<img src=x onerror=alert(1)>');
   await type('url', HOST + 'good.mp4');
   check('the same link twice', await a.text('#vi-e-url'), 'This video is on the list already.');
@@ -161,7 +161,7 @@ test(async () => {
   await a.click('#vi-publish');
   await a.says(/^Published/);
   const two = (await raw('board/videos')).fields.items.arrayValue.values[1].mapValue.fields, jpeg = Buffer.from(two.thumb.bytesValue, 'base64');
-  check(`a jpeg where webp is not possible, ${jpeg.length} bytes`, [two.seconds.integerValue, jpeg.length <= 20 * 1024, jpeg.toString('hex', 0, 3)], ['20', true, 'ffd8ff']);
+  check(`a jpeg where webp is not possible, ${jpeg.length} bytes`, [two.seconds.integerValue, jpeg.length <= 15 * 1024, jpeg.toString('hex', 0, 3)], ['30', true, 'ffd8ff']);
   a.noise = a.noise.filter(n => !/404/.test(n));
   a.quiet('All of this');
 
@@ -237,17 +237,17 @@ test(async () => {
   await send('Target.closeTarget', {targetId: b.target});
 
   step('A full list, and one that is not right');
-  const full = Array.from({length: 24}, (_, i) => ({...items[1], id: 'f' + i, name: 'ک'.repeat(40), url: `https://nasihun.com/${'x'.repeat(470)}/${i}`, seconds: 20, bytes: 8e6, thumb: Buffer.concat([thumb, Buffer.alloc(20 * 1024 - thumb.length)])}));
+  const full = Array.from({length: 60}, (_, i) => ({...items[1], id: 'f' + i, name: 'ک'.repeat(40), url: `https://nasihun.com/${'x'.repeat(470)}/${i}`, seconds: 30, bytes: 8e6, thumb: Buffer.concat([thumb, Buffer.alloc(15 * 1024 - thumb.length)])}));
   await put('board/videos', {items: full});
   await a.go('/videos');
   await a.until(ready);
   await press(0, 'down');
   await a.click('#vi-publish');
   await a.says(/^Published/);
-  check('24 at their largest are written', (await stored('board/videos')).items.map(v => v.id).slice(0, 2), ['f1', 'f0']);
+  check('60 at their largest are written', (await stored('board/videos')).items.map(v => v.id).slice(0, 2), ['f1', 'f0']);
   await a.click('#vi-add');
-  await a.says(/^The list is full: 24 is the most/);
-  await put('board/videos', {items: [{...items[0], seconds: 21}, items[1]]});
+  await a.says(/^The list is full: 60 is the most/);
+  await put('board/videos', {items: [{...items[0], seconds: 31}, items[1]]});
   await a.go('/videos');
   await a.until(ready);
   await press(0, 'down');

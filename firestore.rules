@@ -82,9 +82,9 @@ service cloud.firestore {
 
     // What the share screen can put behind an ayah: one document, so opening the list is one read. Each video in it is
     // checked by the page before and by lib/data/backgrounds.dart after, not here: rules cannot walk through a list, and
-    // 24 videos looked at one by one are more than the 1000 steps a request may take.
+    // 60 videos looked at one by one are more than the 1000 steps a request may take.
     function isVideos(d) {
-      return d.keys().hasOnly(['items']) && d.items is list && d.items.size() <= 24;
+      return d.keys().hasOnly(['items']) && d.items is list && d.items.size() <= 60;
     }
 
     match /board/videos {
