@@ -69,6 +69,20 @@ resource has its own Licence tab, which loads only in a browser, so read it befo
      - grateful: 14:7, 55:13
    - Have a scholar check the list before release.
    - Keep it in the app as a small JSON file with the source of each choice.
+   - The full list of feelings, as Farhan asked on 27 December ("all the feelings from every list"), 30 in 5 groups:
+     - Heavy heart: sad, grieving, heartbroken, lonely, hopeless, feeling low, hurt by words, wronged, exhausted
+     - Worried: anxious, afraid, overwhelmed, facing hardship, worried about money, nervous, confused
+     - Anger: angry, jealous, impatient
+     - Faith and regret: guilty, want to repent, weak in faith, doubtful, far from Allah, lazy in worship
+     - Light heart: grateful, happy, peaceful, hopeful, reflective
+   - Where the names come from:
+     - this file and TODO 19;
+     - the six emotions of QuranicSentiment (joyful, peaceful, angry, fearful, remorseful, reflective);
+     - Tarteel's blog [Verses of Quran for when…](https://tarteel.ai/blog/verses-of-quran-for-when/), which gives:
+       troubled 94:5, saddened by what someone said 10:65, iman going up and down 22:5, anxious 65:3, regret 39:53;
+     - the Wamdah app (anxious, grieving, worried about provision);
+     - articles on emotions in the Quran (fear, grief, shame, impatience 70:20).
+   - Only the names are settled. The ayahs for each feeling are still to be chosen and checked by a scholar.
 3. Before shipping, check each QUL resource's licence tab (TODO 6) and credit QUL and its contributors in the
    About screen.
 

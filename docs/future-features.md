@@ -40,7 +40,7 @@ Built on `feature/design-round1` after the boards on the canvas page "Studio: te
 | Quran Reels (beta) | The vertical feed and its filter sheet. Never released without Farhan's word |
 | Storage and downloads | The cache rules (row 1 above) and a download queue of 10–12 files at a time (row 3) |
 | Settings | A full settings screen with a "Share anonymous usage" switch (row 5) |
-| Mood (TODO 19), asked for by Farhan on 27 December | A Home card "How is your heart today?"; a screen to pick a feeling (sad, anxious, lonely, hopeless, angry, grateful, happy) or a moment (on a mountain, travelling, in the rain, at night, by the sea, after a loss); then the passages one at a time, with Play, Share, Save, Tafseer and Next. Moments use QUL topics and a matching picture; feelings use plain colours |
+| Mood (TODO 19), asked for by Farhan on 27 December | A Home card "How is your heart today?"; a screen to pick one of 30 feelings in 5 groups, with a search (list in `datasets.md`), or a moment (on a mountain, travelling, in the rain, at night, by the sea, after a loss); then the passages one at a time, with Play, Share, Save, Tafseer and Next. Moments use QUL topics and a matching picture; feelings use plain colours |
 
 Open points on these boards: QUL's "ayah themes" needs Tarteel's permission ("ayah topics" is CC BY 4.0); the topic
 counts and sizes on the boards are examples. The ayahs for feelings are a short hand-made list (see `datasets.md`)
