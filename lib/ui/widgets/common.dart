@@ -12,6 +12,7 @@ import '../../data/models.dart';
 import '../../data/offline_sync.dart';
 import '../../data/repository.dart';
 import '../../state/settings.dart';
+import 'line_icon.dart';
 
 const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
 String arNum(int n) => n.toString().split('').map((d) => arabicDigits[int.parse(d)]).join();
@@ -388,7 +389,10 @@ class GhostButton extends StatelessWidget {
 }
 
 class RoundIcon extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
+
+  /// A [LineIcons] path drawn in place of [icon].
+  final String? line;
   final VoidCallback? onTap;
   final String tooltip;
   final double size;
@@ -396,15 +400,19 @@ class RoundIcon extends StatelessWidget {
 
   /// The glyph's size; 55% of [size] when null.
   final double? iconSize;
-  const RoundIcon(this.icon, {super.key, required this.tooltip, this.onTap, this.size = 40, this.color, this.iconSize});
+  const RoundIcon(IconData this.icon, {super.key, required this.tooltip, this.onTap, this.size = 40, this.color, this.iconSize}) : line = null;
+  const RoundIcon.line(String this.line, {super.key, required this.tooltip, this.onTap, this.size = 40, this.color, this.iconSize}) : icon = null;
   @override
-  Widget build(BuildContext context) => IconButton(
-        onPressed: onTap,
-        tooltip: tooltip,
-        iconSize: iconSize ?? size * 0.55,
-        style: IconButton.styleFrom(minimumSize: Size(size, size), foregroundColor: color ?? context.ov.fg),
-        icon: Icon(icon),
-      );
+  Widget build(BuildContext context) {
+    final glyph = iconSize ?? size * 0.55;
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tooltip,
+      iconSize: glyph,
+      style: IconButton.styleFrom(minimumSize: Size(size, size), foregroundColor: color ?? context.ov.fg),
+      icon: line != null ? LineIcon(line!, size: glyph) : Icon(icon),
+    );
+  }
 }
 
 /// Heart that adds a surah or a reciter to the favourites.

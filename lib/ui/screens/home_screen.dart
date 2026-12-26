@@ -16,6 +16,7 @@ import '../sheets.dart';
 import '../shell.dart';
 import '../study.dart';
 import '../widgets/common.dart';
+import '../widgets/line_icon.dart';
 import '../widgets/quran_text.dart';
 import 'about_screen.dart';
 import 'surahs_screen.dart' show surahsFilter;
@@ -57,11 +58,11 @@ class HomeScreen extends StatelessWidget {
               Text('One Verse', style: T.display(23, color: c.fg)),
             ]),
           ),
-          RoundIcon(Icons.search_rounded, tooltip: 'Find a surah', size: 44, onTap: () async {
+          RoundIcon.line(LineIcons.search, tooltip: 'Find a surah', size: 44, iconSize: 23, onTap: () async {
             final n = await showSurahPicker(context, title: 'Find a surah');
             if (n != null && context.mounted) Nav.surah(context, n);
           }),
-          RoundIcon(Icons.tune_rounded, tooltip: 'Settings', size: 44, onTap: () => _showSettings(context)),
+          RoundIcon.line(LineIcons.sliders, tooltip: 'Settings', size: 44, iconSize: 23, onTap: () => _showSettings(context)),
         ]),
       ),
       Expanded(
