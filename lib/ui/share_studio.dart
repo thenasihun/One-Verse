@@ -91,8 +91,8 @@ class ShareCard extends StatelessWidget {
   final CardSize size;
   final CardPattern pattern;
 
-  /// Drawn over a video: see-through but for a shade, with light ink, whatever
-  /// the [style].
+  /// Drawn over a video: see-through, whatever the [style]. With a [fit] only
+  /// the text has a veil; without one all of it has a shade, and light ink.
   final bool overVideo;
 
   /// In a video frame: the word being recited (0-based), -1 before the
@@ -244,7 +244,10 @@ class ShareCard extends StatelessWidget {
           width: width,
           height: height,
           child: Stack(children: [
-            Positioned.fill(child: overVideo ? const BackgroundShade() : Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: 0)),
+            if (!overVideo)
+              Positioned.fill(child: Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: 0))
+            else if (fit == null)
+              const Positioned.fill(child: BackgroundShade()),
             // The star lattice in the card's ink: dark on the light styles.
             if (pattern.alpha > 0 && !overVideo) Positioned.fill(child: CustomPaint(painter: _CardLattice(frameInk.withValues(alpha: pattern.alpha)))),
             if (!overVideo)
@@ -688,7 +691,7 @@ class _ShareStudioState extends State<ShareStudio> {
             onNote: (note) {
               if (mounted) toast(context, note);
             },
-            background: video == null ? null : MovingBackground(video.path, ShareCard.pixelHeight(size)),
+            background: video == null ? null : MovingBackground(video.path, ShareCard.pixelHeight(size), loops: video.video.loops),
           );
           if (mounted) {
             setState(() {
@@ -876,6 +879,7 @@ class _ShareStudioState extends State<ShareStudio> {
               size: size,
               pattern: pattern,
               overVideo: video != null,
+              fit: CardFit.fromJson(video?.video.fit[size.name]),
               highlight: _cardAyah != null ? _cardWord : (_previewOn ? _previewWord : -2),
               text: cardText,
               wordStyle: wordStyle,
@@ -883,7 +887,7 @@ class _ShareStudioState extends State<ShareStudio> {
               reciter: format == ShareFormat.video ? (hear == ListenMode.translation ? voice?.name : _reciter.name) : null,
             ),
           );
-    final card = video == null || shownVerses.isEmpty ? layer : BackgroundPreview(background: video, exporter: ex, playing: _busy == null, child: layer);
+    final card = video == null || shownVerses.isEmpty ? layer : BackgroundPreview(background: video, pictures: _backgrounds.pictures, exporter: ex, playing: _busy == null, child: layer);
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: c.bg,
@@ -992,17 +996,19 @@ class _ShareStudioState extends State<ShareStudio> {
                   child: AnimatedOpacity(
                     opacity: _busy != null ? 0.5 : 1,
                     duration: const Duration(milliseconds: 150),
-                    child: SingleChildScrollView(
-                      key: ValueKey(tool),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                      child: switch (tool) {
-                        _Tool.ayahs => _ayahsTool(c, edition),
-                        _Tool.background => _backgroundTool(c),
-                        _Tool.style => _styleTool(c),
-                        _Tool.size => _sizeTool(c),
-                        _Tool.audio => _audioTool(c, voice),
-                      },
-                    ),
+                    child: tool == _Tool.background && format == ShareFormat.video
+                        ? _videoBackgroundTool(c) // scrolls by itself
+                        : SingleChildScrollView(
+                            key: ValueKey(tool),
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                            child: switch (tool) {
+                              _Tool.ayahs => _ayahsTool(c, edition),
+                              _Tool.background => _colourTool(c),
+                              _Tool.style => _styleTool(c),
+                              _Tool.size => _sizeTool(c),
+                              _Tool.audio => _audioTool(c, voice),
+                            },
+                          ),
                   ),
                 ),
               ),
@@ -1105,15 +1111,18 @@ class _ShareStudioState extends State<ShareStudio> {
     ]);
   }
 
-  Widget _backgroundTool(OvColors c) => format != ShareFormat.video
-      ? _colourTool(c)
-      : BackgroundTool(
-          backgrounds: _backgrounds,
-          moving: _moving,
-          onMoving: (v) => setState(() => _moving = v),
-          colours: _colourTool(c),
-          choice: (label, selected, onTap) => _Choice(label, selected: selected, onTap: onTap),
-        );
+  Widget _videoBackgroundTool(OvColors c) => BackgroundTool(
+        backgrounds: _backgrounds,
+        moving: _moving,
+        switcher: _Tabs(
+          options: const [(false, 'Colours'), (true, 'Videos')],
+          value: _moving,
+          onChanged: (v) => setState(() => _moving = v),
+          small: true,
+        ),
+        colours: _colourTool(c),
+        choice: (label, selected, onTap) => _Choice(label, selected: selected, onTap: onTap),
+      );
 
   Widget _colourTool(OvColors c) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
