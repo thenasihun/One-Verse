@@ -25,6 +25,9 @@ Built on `feature/design-round1` after the boards on the canvas page "Studio: te
 - **Word by word** in a video's Audio tool: on by default for reciters with word timings, styles Fill, Colour and Glow,
   a preview that lights one word after another, and a warning before the export when the passage has too many words.
 - With nothing changed, a colour card draws the same pixels as before (checked on 144 cards).
+- Checked on the emulator (26 December): Place, Apart, Dark ink with its veil, all three word styles, a real word by word
+  export of 3:190 (the words light on time) and a reciter without word timings. On the emulator the word video fell
+  back from `h264_mediacodec` to `mpeg4`; check once on a phone that the hardware encoder passes.
 - Waiting for the video backgrounds code (`feature/admin-panel`): Auto from each video's measured `fit`
   (`CardFit.fromJson` reads it), the grouped picker for 55 videos, and loops without the dissolve.
 
