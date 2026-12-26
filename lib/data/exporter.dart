@@ -52,7 +52,10 @@ class BackgroundException extends ExportException {
 class MovingBackground {
   final String path;
   final int height;
-  const MovingBackground(this.path, this.height);
+
+  /// Its last frame runs into its first by itself.
+  final bool loops;
+  const MovingBackground(this.path, this.height, {this.loops = false});
 }
 
 /// Builds shareable audio and video from recitations, on the phone.
@@ -524,6 +527,8 @@ class Exporter {
   /// start over, its last half second dissolves into its first: that half
   /// second is made once, as a small film, and laid over the start of every
   /// further round. The rest is read straight from the video's own file.
+  /// One that loops by itself has no dissolve, which would show two pictures at
+  /// once: its rounds follow one another at full length.
   static const seam = 0.5;
 
   /// When the next round starts, in a video of [length] seconds: on a frame.
@@ -578,7 +583,8 @@ class Exporter {
 
   /// The ffmpeg arguments for a video of the see-through cards in the ffconcat
   /// list [cards] over [video] and with [audio], [seconds] long. With [round],
-  /// [video] and [seams] are the lists from [roundsList].
+  /// [video] is a list from [roundsList], and so is [seams]: the dissolve at the
+  /// start of each round, null for a video that loops by itself.
   static List<String> backgroundArgs(String video, String cards, String audio, String out,
       {required double seconds, required int height, required String codec, double? round, String? seams, int fps = 24}) {
     const list = ['-f', 'concat', '-safe', '0'];
@@ -588,10 +594,10 @@ class Exporter {
       if (round != null) ...list, '-i', video,
       ...list, '-i', cards,
       '-i', audio,
-      if (round != null) ...[...list, '-i', seams!],
+      if (seams != null) ...[...list, '-i', seams],
       '-filter_complex',
-      '[0:v]${_cut(1080, height, fps)}[${round == null ? 'back' : 'rounds'}];'
-          '${round == null ? '' : '[3:v]setpts=PTS+${_s(round)}/TB,format=yuv420p[seams];'
+      '[0:v]${_cut(1080, height, fps)}[${seams == null ? 'back' : 'rounds'}];'
+          '${seams == null ? '' : '[3:v]setpts=PTS+${_s(round!)}/TB,format=yuv420p[seams];'
               "[rounds][seams]overlay=eof_action=pass:enable='gte(t,${_s(round - half)})*lt(mod(t+${_s(half)},${_s(round)}),${_s(seam)})'[back];"}'
           // A card is turned into video colours once, however long it shows.
           '[1:v]scale=1080:$height:out_color_matrix=bt709:out_range=tv,format=yuva420p[card];'
@@ -640,12 +646,14 @@ class Exporter {
     double? round;
     String? seams;
     if (length < seconds) {
-      round = roundOf(length);
-      final film = '${tmp.path}/seam.mp4';
-      if (!await _ffmpeg(seamArgs(video, length, film, height: b.height))) throw const BackgroundException();
+      round = b.loops ? length : roundOf(length);
       final rounds = (seconds / round).ceil();
-      await File(seams = '${tmp.path}/seams.txt').writeAsString(roundsList(film, round, rounds, cut: false));
-      final again = roundsList(video, round, rounds, cut: true);
+      if (!b.loops) {
+        final film = '${tmp.path}/seam.mp4';
+        if (!await _ffmpeg(seamArgs(video, length, film, height: b.height))) throw const BackgroundException();
+        await File(seams = '${tmp.path}/seams.txt').writeAsString(roundsList(film, round, rounds, cut: false));
+      }
+      final again = roundsList(video, round, rounds, cut: !b.loops);
       await File(video = '${tmp.path}/rounds.txt').writeAsString(again);
     }
     for (final codec in videoCodecs) {
@@ -668,13 +676,16 @@ class Exporter {
   /// Draws [video] as numbered pictures into [into], for the studio's preview:
   /// `0001.jpg`, `0002.jpg` and so on, each there only once it is whole. They
   /// repeat without a jump, as in the finished video.
-  Future<bool> flipBook(String video, Directory into) async {
+  Future<bool> flipBook(String video, Directory into, {bool loops = false}) async {
     final length = await _read(video, into);
-    return length >= 2 * seam && await _ffmpeg(flipBookArgs(video, length, into.path));
+    return length >= 2 * seam && await _ffmpeg(flipBookArgs(video, length, into.path, loops: loops));
   }
 
-  static List<String> flipBookArgs(String video, double length, String into) => [
-        ..._dissolve(video, length, from: seam, cut: 'fps=$flipRate,scale=$_flipWidth:-2:flags=bilinear:out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p'),
-        '-q:v', '4', '-atomic_writing', '1', '$into/%04d.jpg',
-      ];
+  static List<String> flipBookArgs(String video, double length, String into, {bool loops = false}) {
+    const cut = 'fps=$flipRate,scale=$_flipWidth:-2:flags=bilinear:out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p';
+    return [
+      if (loops) ...['-y', '-hide_banner', '-loglevel', 'error', '-i', video, '-map', '0:v:0', '-vf', cut] else ..._dissolve(video, length, from: seam, cut: cut),
+      '-q:v', '4', '-atomic_writing', '1', '$into/%04d.jpg',
+    ];
+  }
 }
