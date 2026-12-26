@@ -21,6 +21,10 @@ String fmtDur(Duration d) {
   return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
+/// The time left, as "−1:23". Blank while the length is not known yet
+/// (still loading, or a restored place past it), not a misleading "−0:00".
+String fmtLeft(Duration len, Duration pos) => len <= Duration.zero || pos > len ? '' : '−${fmtDur(len - pos)}';
+
 String fmtMinutes(double m) {
   if (m >= 120) return '${(m / 60).toStringAsFixed(m >= 600 ? 0 : 1)} h';
   return '${m.round()} min';
@@ -228,7 +232,14 @@ class _Monogram extends StatelessWidget {
     final c = artFor(r.id);
     return DecoratedBox(
       decoration: BoxDecoration(gradient: LinearGradient(colors: c, begin: Alignment.topLeft, end: Alignment.bottomRight)),
-      child: Center(child: Text(r.initials, style: T.display(size * 0.3, w: FontWeight.w700, color: Colors.white))),
+      // Scaled down to the box, so a large text size cannot spill the
+      // initials out of a small avatar.
+      child: Padding(
+        padding: EdgeInsets.all(size * 0.14),
+        child: Center(
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(r.initials, maxLines: 1, style: T.display(size * 0.3, w: FontWeight.w700, color: Colors.white))),
+        ),
+      ),
     );
   }
 }

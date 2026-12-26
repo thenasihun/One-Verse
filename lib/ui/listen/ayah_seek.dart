@@ -138,7 +138,7 @@ class _AyahSeekState extends State<AyahSeek> {
                   ),
                   SizedBox(
                     width: 64,
-                    child: Text('−${fmtDur(len - pos)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                    child: Text(fmtLeft(len, pos), textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
                   ),
                 ]),
               ),
@@ -331,7 +331,7 @@ class _SurahSeekState extends State<SurahSeek> {
                 ),
                 SizedBox(
                   width: 64,
-                  child: Text('−${fmtDur(len - shown)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                  child: Text(fmtLeft(len, shown), textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
                 ),
               ]),
           ]);
