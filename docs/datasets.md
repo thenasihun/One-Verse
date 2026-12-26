@@ -105,6 +105,18 @@ resource has its own Licence tab, which loads only in a browser, so read it befo
      - the Wamdah app (anxious, grieving, worried about provision);
      - articles on emotions in the Quran (fear, grief, shame, impatience 70:20).
    - Only the names are settled. The ayahs for each feeling are still to be chosen and checked by a scholar.
+   - **Moments** (the second tab), as Farhan asked on 27 December ("every moment in the QUL set"), 21 in 4 groups:
+     - Nature: on a mountain, by the sea, in the desert, in the rain, thunder and lightning, watching the clouds,
+       under the stars, seeing the moon, sunrise or sunset, looking at the horizon
+     - Times: at dawn, at night, on Friday, in Ramadan, on Laylat al-Qadr
+     - Journeys and places: travelling, at Hajj, at Umrah, in Makkah, in Madinah
+     - Life: after a loss
+   - Where they come from: QUL's ontology topics, which are the Quranic Arabic Corpus concepts (public at
+     `corpus.quran.com/concept.jsp`: location > mountain, desert, horizon, city; weather phenomena > cloud, lightning,
+     rain, thunder; astronomical body > moon, star, sun; event > dawn, Friday, Hajj, Umrah, Ramadan, Night of Decree),
+     and the QUL topics checked on 13 November (Travel 29, Rain 44, Mountains 50, Death 115; Sea and Night).
+   - QUL's site no longer lists its topics publicly; the full file (`topics.db.zip`, 145 KB, 3,158 topics) needs a
+     free QUL login. With it, check each moment's ayahs and add any moments still missing.
 3. Before shipping, check each QUL resource's licence tab (TODO 6) and credit QUL and its contributors in the
    About screen.
 
