@@ -195,7 +195,11 @@ repository very large. The panel knows what is there and offers what is not on t
    firebase deploy --only hosting --config build/videos-site/firebase.json --project nasihun-one-verse
    ```
 
-3. In the panel, on the page Video backgrounds: **Add all** (or **Add it**), look through them, then **Publish changes**.
+3. In the panel, on the page Video backgrounds: **Add all** (or **Add it**, **Take the newer**), look through them, then
+   **Publish changes**.
+
+The website's maker also measures where the text reads best on each video (`admin/public/pages/videos-fit.js`, the same as for a
+video added by hand). If that changes, the panel offers it as a newer version. A text that was set by hand in the panel stays.
 
 A deployment is the whole website: a video that is no longer in the folder is gone, also for phones that have it on their list.
 So remove it in the panel first. Keep a second copy of the folder somewhere: the videos are not in this repository.

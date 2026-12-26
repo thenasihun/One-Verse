@@ -217,14 +217,31 @@ test(async () => {
   noPictures = false;
   await again(a);
   await a.until(`shown('#vi-ready')`);
-  check('one that was removed, and one that is newer', [await a.text('#vi-ready b'), await a.text('#vi-ready button')], ['1 video from our hosting is not on the list, 1 video has a newer file', 'Add it']);
+  check('one that was removed, and one that is newer', [await a.text('#vi-ready b'), await a.text('#vi-ready button')], ['1 video from our hosting is not on the list, 1 video has a newer version', 'Add it']);
   await a.click('#vi-ready button');
-  await a.says(/^1 video added, 1 video replaced/);
+  await a.says(/^1 video added, 1 video brought up to date/);
   await a.click('#vi-publish');
   await a.says(/^Published/);
   const swapped = (await stored('board/videos')).items.find(v => v.id === 'lake');
   check('the new file, with the name and group from here', swapped, {...stock[1], name: '<img src=x onerror=alert(1)>', on: true});
   check('and the old picture is gone', [await stored('pictures/lake-p1'), !!await stored('pictures/lake-p2'), !!await stored('pictures/mist-p1')], [null, true, true]);
+
+  stock = stock.map(v => ({...v, before: [v.fit], fit: fit('bottom', 'light', 0.5)}));
+  await press('rain', 'open');
+  await a.click('#vi-place [data-is=middle]');
+  await a.click('#vi-done');
+  await closed();
+  await a.click('#vi-publish');
+  await a.says(/^Published/);
+  await again(a);
+  await a.until(`shown('#vi-ready')`);
+  check('the text was measured again: all but the one that was set by hand', [await a.text('#vi-ready b'), await a.text('#vi-ready button')], ['4 videos have a newer version', 'Take the newer']);
+  await a.click('#vi-ready button');
+  await a.says(/^4 videos brought up to date/);
+  check('nothing more is offered', await a.shown('#vi-ready'), false);
+  await a.click('#vi-publish');
+  await a.says(/^Published/);
+  check('the newer text, and what was set by hand', (await stored('board/videos')).items.map(v => [v.id, v.fit.story.place]).sort(), [['clouds', 'bottom'], ['lake', 'bottom'], ['mist', 'bottom'], ['rain', 'middle'], ['sea', 'bottom']]);
 
   step('Add one: files that cannot be used');
   await a.click('#vi-new');

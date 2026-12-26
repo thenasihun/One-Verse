@@ -4,7 +4,8 @@
 // in it is checked here. The files are somewhere else: the page keeps their links.
 
 import {$, $$, CHANGED, fire, is, link, run, say, setState, size, text, tidy} from '../common.js';
-import {AGAIN, BYTES, SECONDS, SIZES, letGo, long, look, mistakes, player, study, until} from './videos-file.js';
+import {AGAIN, BYTES, SECONDS, letGo, long, look, mistakes, player, study, until} from './videos-file.js';
+import {SIZES} from './videos-fit.js';
 
 const MOST = 100, HOST = 'https://nasihun-one-verse-videos.web.app/'; // our own files, made by tool/videos/site.mjs
 const icon = (name, s = '') => `<svg class="i ${s}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -233,23 +234,24 @@ function remove(v, gone) {
 
 // ---- Our own files ----
 
-// Offered: those that are not on the list, and those whose file is another one now.
+// Offered: those that are not on the list, and those whose file is another one now or whose text was measured again (`before`:
+// what was measured earlier). A text that was set by hand here stays.
 const fresh = () => stock.filter(s => !items.some(v => v.id === s.id));
-const newer = () => stock.filter(s => items.some(v => v.id === s.id && !v.gone && v.url !== s.url));
+const newer = () => stock.filter(s => items.some(v => v.id === s.id && !v.gone && (v.url !== s.url || text(v.fit) !== text(s.fit) && !!s.before?.some(f => text(f) === text(v.fit)))));
 
 function drawStock() {
   const f = fresh(), n = newer(), room = Math.max(0, MOST - left().length), box = $('vi-ready');
   box.hidden = !ready || !(f.length && room) && !n.length;
   if (box.hidden) return;
   const add = Math.min(f.length, room);
-  box.querySelector('b').textContent = [f.length && `${several(add)} from our hosting ${add === 1 ? 'is' : 'are'} not on the list`, n.length && `${several(n.length)} ${n.length === 1 ? 'has' : 'have'} a newer file`].filter(Boolean).join(', ');
+  box.querySelector('b').textContent = [f.length && `${several(add)} from our hosting ${add === 1 ? 'is' : 'are'} not on the list`, n.length && `${several(n.length)} ${n.length === 1 ? 'has' : 'have'} a newer version`].filter(Boolean).join(', ');
   box.querySelector('span').textContent = 'With name, group and the place for the text. You can change all of it before you publish.';
   box.querySelector('button').textContent = !f.length ? 'Take the newer' : add > 1 ? `Add all ${add}` : 'Add it';
 }
 
 function takeStock() {
   const add = fresh().slice(0, Math.max(0, MOST - left().length)), swap = newer(), all = [...add, ...swap];
-  return run('Getting the small pictures…', `${[add.length && `${several(add.length)} added`, swap.length && `${several(swap.length)} replaced`].filter(Boolean).join(', ')}. Look through ${all.length === 1 ? 'it' : 'them'}, then press “Publish changes”.`, async () => {
+  return run('Getting the small pictures…', `${[add.length && `${several(add.length)} added`, swap.length && `${several(swap.length)} brought up to date`].filter(Boolean).join(', ')}. Look through ${all.length === 1 ? 'it' : 'them'}, then press “Publish changes”.`, async () => {
     const want = all.map(v => v.picture).filter(p => !pictures.has(p));
     await Promise.all(Array.from({length: 6}, async () => {
       for (let id; id = want.shift();) {
