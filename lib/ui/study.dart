@@ -355,7 +355,9 @@ class _BookmarkPreview extends StatelessWidget {
         List<String>? tr;
         try {
           tr = await repo.translation(s.translationId, b.surah);
-        } catch (_) {}
+        } catch (e) {
+          debugPrint('Bookmark translation: $e'); // shown without the translation
+        }
         return (v, tr);
       }(),
       builder: (context, snap) {

@@ -114,7 +114,7 @@ class Exporter {
       if (t.ayahs.isEmpty && !whole) {
         throw ExportException('${r.reciter.name} has no ayah timings, so only the whole surah can be shared. Choose the whole surah or another reciter.');
       }
-      final file = downloads.chapterFile(r.reciter.id, r.surah) ?? await _fetch(t.audioUrl, '${r.reciter.id}_${r.surah}.mp3');
+      final file = downloads.chapterFile(r.reciter.id, r.surah) ?? await _fetch(t.audioUrl, '${r.reciter.id}_${r.reciter.recordingName(r.surah)}.mp3');
       for (var a = r.from; a <= r.to; a++) {
         if (t.ayahs.isEmpty) {
           out[0].add(AudioPiece(file, a));
@@ -257,6 +257,18 @@ class Exporter {
     return args;
   }
 
+  /// Smallest believable video: a still card with sound is still tens of
+  /// kilobytes per second (the audio alone is 20 KB/s at 160 kb/s).
+  static int minVideoBytes(double seconds) => 16 * 1024 + (seconds * 8 * 1024).round();
+
+  /// Whether [path] is a real video of about [seconds]: big enough, and its
+  /// first video frame decodes.
+  Future<bool> videoLooksRight(String path, double seconds) async {
+    final f = File(path);
+    if (!await f.exists() || await f.length() < minVideoBytes(seconds)) return false;
+    return _ffmpeg(['-v', 'error', '-i', path, '-map', '0:v:0', '-frames:v', '1', '-f', 'null', '-']);
+  }
+
   /// Video codecs to try in order: the phone's hardware encoder, then
   /// ffmpeg's own MPEG-4 encoder.
   List<String> videoCodecs = const ['h264_mediacodec', 'mpeg4'];
@@ -293,11 +305,16 @@ class Exporter {
         }
       }
       final out = '${(await _dir('out')).path}/${safeName('${fileTitle(info, r)} - ${r.reciter.name}')}.mp4';
+      final seconds = cardSecs.fold(0.0, (a, b) => a + b);
       for (final codec in videoCodecs) {
-        if (await _ffmpeg(videoArgs(cards, cardSecs, all, out, codec: codec))) {
+        // A hardware encoder can "succeed" and write an empty file: the
+        // output is checked, and the next codec tried when it is not a video.
+        if (await _ffmpeg(videoArgs(cards, cardSecs, all, out, codec: codec)) && await videoLooksRight(out, seconds)) {
           unawaited(tmp.delete(recursive: true).catchError((_) => tmp));
           return File(out);
         }
+        debugPrint('Video with $codec failed the output check');
+        await File(out).delete().catchError((_) => File(out));
       }
       throw const ExportException('Could not make the video on this phone.');
     } finally {

@@ -188,12 +188,17 @@ class _ReciterPickerState extends State<_ReciterPicker> {
 
 // ------------------------------------------------------------------ translations
 
-void showTranslationSheet(BuildContext context) {
-  showOvSheet(context, title: 'Translations', scroll: false, builder: (_) => const _TranslationPicker());
+/// Picks the translation. With [onPick], the choice goes there (and
+/// [selected] is the one ticked) instead of to the app's settings and the
+/// player: the share studio uses this for one share only.
+void showTranslationSheet(BuildContext context, {ValueChanged<TranslationEdition>? onPick, String? selected}) {
+  showOvSheet(context, title: 'Translations', scroll: false, builder: (_) => _TranslationPicker(onPick: onPick, selected: selected));
 }
 
 class _TranslationPicker extends StatefulWidget {
-  const _TranslationPicker();
+  final ValueChanged<TranslationEdition>? onPick;
+  final String? selected;
+  const _TranslationPicker({this.onPick, this.selected});
   @override
   State<_TranslationPicker> createState() => _TranslationPickerState();
 }
@@ -212,6 +217,11 @@ class _TranslationPickerState extends State<_TranslationPicker> {
   }
 
   void _pick(TranslationEdition t) {
+    if (widget.onPick != null) {
+      widget.onPick!(t);
+      Navigator.pop(context);
+      return;
+    }
     final settings = context.read<Settings>();
     settings.setTranslation(t.id);
     context.read<Playback>().reload();
@@ -231,7 +241,8 @@ class _TranslationPickerState extends State<_TranslationPicker> {
       byLang.putIfAbsent(t.language, () => []).add(t);
     }
     final query = q.trim().toLowerCase();
-    final current = repo.translationById(settings.translationId);
+    final chosen = widget.selected ?? settings.translationId;
+    final current = repo.translationById(chosen);
 
     Widget body;
     if (lang != null) {
@@ -252,7 +263,7 @@ class _TranslationPickerState extends State<_TranslationPicker> {
             child: Text('No translation audio in ${_langName(lang!)} yet. You can read it while listening to the Arabic.',
                 style: T.ui(12.5, color: c.fg3, height: 1.4)),
           ),
-        for (final t in list) _TranslationRow(t, selected: settings.show != ShowMode.arabic && settings.translationId == t.id, onTap: () => _pick(t)),
+        for (final t in list) _TranslationRow(t, selected: (widget.onPick != null || settings.show != ShowMode.arabic) && chosen == t.id, onTap: () => _pick(t)),
       ]);
     } else if (query.isNotEmpty) {
       final langs = byLang.keys.where((l) => '${_langName(l)} ${_nativeName(l)} $l'.toLowerCase().contains(query)).toList()
@@ -262,7 +273,7 @@ class _TranslationPickerState extends State<_TranslationPicker> {
         if (langs.isNotEmpty) const Label('Languages'),
         for (final l in langs) _LanguageRow(l, byLang[l]!.length, onTap: () => setState(() => lang = l)),
         if (hits.isNotEmpty) const Label('Translations'),
-        for (final t in hits) _TranslationRow(t, showLanguage: true, selected: settings.translationId == t.id, onTap: () => _pick(t)),
+        for (final t in hits) _TranslationRow(t, showLanguage: true, selected: chosen == t.id, onTap: () => _pick(t)),
         if (langs.isEmpty && hits.isEmpty)
           Padding(padding: const EdgeInsets.all(24), child: Text('Nothing matches “$q”.', textAlign: TextAlign.center, style: T.ui(13.5, color: c.fg3))),
       ]);
@@ -642,6 +653,14 @@ class _DownloadSheetState extends State<_DownloadSheet> {
   late Set<String> texts;
   bool voice = false;
 
+  // Sizes from the reciter's real files (see Downloads.estimateSurahBytes),
+  // asked for once per reciter or voice.
+  final Map<String, Future<int?>> _sizes = {};
+  Future<int?> _size(Downloads dl, Reciter who) => _sizes[who.id] ??= dl.estimateSurahBytes(who, widget.surah);
+  final Map<String, Future<List<int?>>> _totals = {};
+
+  static String _mb(int? bytes) => bytes == null ? '' : ' · ~${(bytes / (1 << 20)).toStringAsFixed(1)} MB';
+
   @override
   void initState() {
     super.initState();
@@ -657,10 +676,11 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     final dl = context.watch<Downloads>();
     final repo = context.read<QuranRepository>();
     final info = repo.surah(widget.surah);
-    final job = dl.jobs[widget.surah];
+    final job = dl.jobFor(widget.surah, s.reciterId);
     final done = dl.recordFor(widget.surah, s.reciterId);
     final r = s.reciter;
-    final estimate = info.ayahs * 0.3 + (voice ? info.ayahs * 0.2 : 0) + 0.05 * (texts.length + 1);
+    final rSize = _size(dl, r);
+    final vSize = _size(dl, s.translationVoice);
 
     Widget row(String title, String sub, {bool on = true, String? lock, VoidCallback? onTap}) =>
         _OptionRow(title, sub, on: on, lock: lock, onTap: onTap);
@@ -692,16 +712,22 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     }
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      row(r.name, '${r.timing != null ? 'Full-surah recitation · ${r.syncLabel.toLowerCase()}' : 'Recitation, ${info.ayahs} ayahs'} · ~${(info.ayahs * 0.3).toStringAsFixed(1)} MB',
-          lock: 'Required'),
+      FutureBuilder<int?>(
+        future: rSize,
+        builder: (_, snap) => row(r.name, '${r.timing != null ? 'Full-surah recitation · ${r.syncLabel.toLowerCase()}' : 'Recitation, ${info.ayahs} ayahs'}${_mb(snap.data)}',
+            lock: 'Required'),
+      ),
       row('Quran text', 'All five scripts, so any script works offline', lock: 'Included'),
       for (final t in {s.translationId, ...s.quickTranslations})
         row(repo.translationById(t).englishName, 'Translation text · complete surah',
             on: texts.contains(t),
             lock: t == s.translationId ? 'Your translation' : null,
             onTap: t == s.translationId ? null : () => setState(() => texts.contains(t) ? texts.remove(t) : texts.add(t))),
-      row('${s.translationVoice.name} · ${s.translationVoice.language}', 'Translation audio · ~${(info.ayahs * 0.2).toStringAsFixed(1)} MB',
-          on: voice, onTap: () => setState(() => voice = !voice)),
+      FutureBuilder<int?>(
+        future: vSize,
+        builder: (_, snap) => row('${s.translationVoice.name} · ${s.translationVoice.language}', 'Translation audio${_mb(snap.data)}',
+            on: voice, onTap: () => setState(() => voice = !voice)),
+      ),
       const SizedBox(height: 10),
       if (job != null) ...[
         ValueListenableBuilder<double>(
@@ -714,16 +740,23 @@ class _DownloadSheetState extends State<_DownloadSheet> {
         const SizedBox(height: 8),
         ValueListenableBuilder<String>(valueListenable: job.step, builder: (_, v, _) => Text(v, style: T.ui(12.5, color: c.fg3))),
         const SizedBox(height: 12),
-        GhostButton('Cancel', expand: true, onTap: () => dl.cancel(widget.surah)),
+        GhostButton('Cancel', expand: true, onTap: () => dl.cancel(widget.surah, s.reciterId)),
       ] else
-        GoldButton('Download ~${estimate.toStringAsFixed(1)} MB', icon: Icons.download_rounded, expand: true, onTap: () async {
+        FutureBuilder<List<int?>>(
+          future: _totals['${r.id}|${voice ? s.translationVoice.id : ''}'] ??= Future.wait([rSize, if (voice) vSize]),
+          builder: (_, snap) {
+            final parts = snap.data;
+            final total = parts == null || parts.contains(null) ? null : parts.fold<int>(0, (a, b) => a + b!);
+            return GoldButton('Download${total == null ? '' : ' ~${(total / (1 << 20)).toStringAsFixed(1)} MB'}', icon: Icons.download_rounded, expand: true, onTap: () async {
           try {
             await dl.download(surah: widget.surah, reciter: r, translations: texts.toList(), voice: voice ? s.translationVoice : null);
             if (context.mounted) toast(context, '${info.nameEn} is ready offline');
           } catch (e) {
-            if (context.mounted) toast(context, 'Download stopped. ${e is Exception ? 'Check your connection.' : ''}');
+            if (context.mounted) toast(context, e is NoAudioToSave ? e.message : 'Download stopped. ${e is Exception ? 'Check your connection.' : ''}');
           }
-        }),
+        });
+          },
+        ),
       if (job == null)
         TextButton.icon(
           onPressed: () {

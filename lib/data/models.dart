@@ -68,7 +68,7 @@ class VerseText {
       );
 }
 
-enum TimingKind { qdc, github, mp3quran }
+enum TimingKind { qdc, github, mp3quran, measured, ayahFiles }
 
 /// Where a reciter's full-surah audio and timings come from.
 @immutable
@@ -76,27 +76,53 @@ class TimingSource {
   final TimingKind kind;
   final int? qdcId;
   final String? slug; // baklarrrr reciter slug or 'luhaidan'
-  final String? server; // mp3quran folder, files are 001.mp3 … 114.mp3
+  final String? server; // mp3quran folder, files are 001.mp3 … 114.mp3; measured: the file
   final int? read; // mp3quran ayah-timing id; null = no timings published
+  final List<int>? ends; // measured: where each ayah ends, in ms
+  final int startMs; // measured: where the first ayah starts
   const TimingSource.qdc(int id)
       : kind = TimingKind.qdc,
         qdcId = id,
         slug = null,
         server = null,
-        read = null;
+        read = null,
+        ends = null,
+        startMs = 0;
   const TimingSource.github(String s)
       : kind = TimingKind.github,
         qdcId = null,
         slug = s,
         server = null,
-        read = null;
+        read = null,
+        ends = null,
+        startMs = 0;
 
   /// mp3quran.net full surahs, with ayah (not word) timings when [read] is set.
   const TimingSource.mp3quran(String folder, {this.read})
       : kind = TimingKind.mp3quran,
         qdcId = null,
         slug = null,
-        server = folder;
+        server = folder,
+        ends = null,
+        startMs = 0;
+
+  /// One full-surah file at [url] whose ayah times are kept in the app.
+  const TimingSource.measured(String url, {required this.startMs, required List<int> this.ends})
+      : kind = TimingKind.measured,
+        qdcId = null,
+        slug = null,
+        server = url,
+        read = null;
+
+  /// No full-surah file: the reciter's ayah files are played instead.
+  const TimingSource.ayahFiles()
+      : kind = TimingKind.ayahFiles,
+        qdcId = null,
+        slug = null,
+        server = null,
+        read = null,
+        ends = null,
+        startMs = 0;
 }
 
 @immutable
@@ -107,6 +133,10 @@ class Reciter {
   final String? quranHubId;
   final String? language; // set for translation voices
   final String? textEdition; // translation text that matches a translation voice
+
+  /// Surahs that play another recording than [timing], each with timings
+  /// measured on that recording (see the notes in catalog.dart).
+  final Map<int, TimingSource> replaced;
   const Reciter({
     required this.id,
     required this.name,
@@ -117,7 +147,16 @@ class Reciter {
     this.quranHubId,
     this.language,
     this.textEdition,
+    this.replaced = const {},
   });
+
+  /// Where the recording of surah [n] and its timings come from.
+  TimingSource? timingFor(int n) => replaced[n] ?? timing;
+
+  /// Names the recording of surah [n] in caches and file names. A replaced
+  /// recording gets its own name, so an older copy on the phone is never
+  /// played with the new timings.
+  String recordingName(int n) => replaced.containsKey(n) ? '${n}_r2' : '$n';
 
   bool get isTranslationVoice => language != null;
 

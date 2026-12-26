@@ -55,61 +55,115 @@ class Settings extends ChangeNotifier {
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
-    reciterId = _p.getString('reciter') ?? reciterId;
-    translationVoiceId = _p.getString('trVoice') ?? translationVoiceId;
-    listenMode = ListenMode.values[_p.getInt('listenMode') ?? 0];
-    translationId = _p.getString('translation') ?? translationId;
-    show = ShowMode.values[_p.getInt('show') ?? 0];
-    script = QuranScript.byName(_p.getString('script'));
-    arabicSize = _p.getDouble('arSize') ?? arabicSize;
-    focusSize = _p.getDouble('focusSize') ?? focusSize;
-    translationSize = _p.getDouble('trSize') ?? translationSize;
-    speed = _p.getDouble('speed') ?? speed;
-    repeat = _p.getInt('repeat') ?? repeat;
-    themeMode = ThemeMode.values[_p.getInt('theme') ?? ThemeMode.dark.index];
-    goalMinutes = _p.getInt('goal') ?? goalMinutes;
-    quickTranslations = _p.getStringList('quickTr') ?? quickTranslations;
-    wifiPrefetch = _p.getBool('wifiPrefetch') ?? wifiPrefetch;
-    autoNext = _p.getBool('autoNext') ?? autoNext;
-    favSurahs = [for (final x in _p.getStringList('favSurahs') ?? const <String>[]) ?int.tryParse(x)];
-    favReciters = _p.getStringList('favReciters') ?? [];
-    try {
-      bookmarks = [for (final b in jsonDecode(_p.getString('bookmarks') ?? '[]') as List) Bookmark.fromJson(Map<String, dynamic>.from(b as Map))];
-    } catch (_) {}
-    tafsirId = _p.getInt('tafsir') ?? tafsirId;
-    try {
-      playlists = [for (final j in jsonDecode(_p.getString('playlists') ?? '[]') as List) Playlist.fromJson(Map<String, dynamic>.from(j as Map))];
-    } catch (_) {}
-    final rem = _p.getString('reminders');
-    if (rem != null) reminders = Map<String, bool>.from(jsonDecode(rem) as Map);
-    final dt = _p.getInt('dailyTime');
-    if (dt != null) dailyTime = TimeOfDay(hour: dt ~/ 60, minute: dt % 60);
+    // Every value is read on its own guard: one bad or out-of-range value
+    // (an enum index from another version, broken JSON) falls back to its
+    // default instead of stopping the app before it opens.
+    T read<T>(String key, T Function() get, T fallback) {
+      try {
+        return get();
+      } catch (e) {
+        debugPrint('Setting $key unreadable, using the default: $e');
+        return fallback;
+      }
+    }
+
+    E pick<E>(List<E> values, String key, E fallback) => read(key, () {
+          final i = _p.getInt(key);
+          return i == null || i < 0 || i >= values.length ? fallback : values[i];
+        }, fallback);
+
+    reciterId = read('reciter', () => _p.getString('reciter') ?? reciterId, reciterId);
+    translationVoiceId = read('trVoice', () => _p.getString('trVoice') ?? translationVoiceId, translationVoiceId);
+    listenMode = pick(ListenMode.values, 'listenMode', listenMode);
+    translationId = read('translation', () => _p.getString('translation') ?? translationId, translationId);
+    show = pick(ShowMode.values, 'show', show);
+    script = read('script', () => QuranScript.byName(_p.getString('script')), script);
+    arabicSize = read('arSize', () => _p.getDouble('arSize') ?? arabicSize, arabicSize);
+    focusSize = read('focusSize', () => _p.getDouble('focusSize') ?? focusSize, focusSize);
+    translationSize = read('trSize', () => _p.getDouble('trSize') ?? translationSize, translationSize);
+    speed = read('speed', () => _p.getDouble('speed') ?? speed, speed);
+    repeat = read('repeat', () => _p.getInt('repeat') ?? repeat, repeat);
+    themeMode = pick(ThemeMode.values, 'theme', themeMode);
+    goalMinutes = read('goal', () => _p.getInt('goal') ?? goalMinutes, goalMinutes);
+    quickTranslations = read('quickTr', () => _p.getStringList('quickTr') ?? quickTranslations, quickTranslations);
+    wifiPrefetch = read('wifiPrefetch', () => _p.getBool('wifiPrefetch') ?? wifiPrefetch, wifiPrefetch);
+    autoNext = read('autoNext', () => _p.getBool('autoNext') ?? autoNext, autoNext);
+    favSurahs = read('favSurahs', () => [for (final x in _p.getStringList('favSurahs') ?? const <String>[]) ?int.tryParse(x)], favSurahs);
+    favReciters = read('favReciters', () => _p.getStringList('favReciters') ?? <String>[], favReciters);
+    bookmarks = read(
+        'bookmarks',
+        () => [for (final b in jsonDecode(_p.getString('bookmarks') ?? '[]') as List) Bookmark.fromJson(Map<String, dynamic>.from(b as Map))],
+        bookmarks);
+    tafsirId = read('tafsir', () => _p.getInt('tafsir') ?? tafsirId, tafsirId);
+    playlists = read(
+        'playlists',
+        () => [for (final j in jsonDecode(_p.getString('playlists') ?? '[]') as List) Playlist.fromJson(Map<String, dynamic>.from(j as Map))],
+        playlists);
+    reminders = read('reminders', () {
+      final rem = _p.getString('reminders');
+      return rem == null ? reminders : {...reminders, ...Map<String, bool>.from(jsonDecode(rem) as Map)};
+    }, reminders);
+    dailyTime = read('dailyTime', () {
+      final dt = _p.getInt('dailyTime');
+      return dt == null || dt < 0 || dt >= 24 * 60 ? dailyTime : TimeOfDay(hour: dt ~/ 60, minute: dt % 60);
+    }, dailyTime);
+    _written = _values();
   }
 
+  /// Every stored value, as written to the preferences. Lists and JSON are
+  /// compared as their encoded text.
+  Map<String, Object> _values() => {
+        'reciter': reciterId,
+        'trVoice': translationVoiceId,
+        'listenMode': listenMode.index,
+        'translation': translationId,
+        'show': show.index,
+        'script': script.name,
+        'arSize': arabicSize,
+        'focusSize': focusSize,
+        'trSize': translationSize,
+        'speed': speed,
+        'repeat': repeat,
+        'theme': themeMode.index,
+        'goal': goalMinutes,
+        'quickTr': List<String>.of(quickTranslations),
+        'wifiPrefetch': wifiPrefetch,
+        'autoNext': autoNext,
+        'favSurahs': [for (final n in favSurahs) '$n'],
+        'favReciters': List<String>.of(favReciters),
+        'bookmarks': jsonEncode([for (final b in bookmarks) b.toJson()]),
+        'tafsir': tafsirId,
+        'playlists': jsonEncode([for (final p in playlists) p.toJson()]),
+        'reminders': jsonEncode(reminders),
+        'dailyTime': dailyTime.hour * 60 + dailyTime.minute,
+      };
+
+  Map<String, Object> _written = const {};
+
+  static bool _same(Object? a, Object? b) =>
+      a is List && b is List ? a.length == b.length && [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x) : a == b;
+
+  /// Writes only the values that changed since the last write, so a speed
+  /// tap no longer rewrites the bookmarks and playlists.
   void _save() {
-    _p.setString('reciter', reciterId);
-    _p.setString('trVoice', translationVoiceId);
-    _p.setInt('listenMode', listenMode.index);
-    _p.setString('translation', translationId);
-    _p.setInt('show', show.index);
-    _p.setString('script', script.name);
-    _p.setDouble('arSize', arabicSize);
-    _p.setDouble('focusSize', focusSize);
-    _p.setDouble('trSize', translationSize);
-    _p.setDouble('speed', speed);
-    _p.setInt('repeat', repeat);
-    _p.setInt('theme', themeMode.index);
-    _p.setInt('goal', goalMinutes);
-    _p.setStringList('quickTr', quickTranslations);
-    _p.setBool('wifiPrefetch', wifiPrefetch);
-    _p.setBool('autoNext', autoNext);
-    _p.setStringList('favSurahs', [for (final n in favSurahs) '$n']);
-    _p.setStringList('favReciters', favReciters);
-    _p.setString('bookmarks', jsonEncode([for (final b in bookmarks) b.toJson()]));
-    _p.setInt('tafsir', tafsirId);
-    _p.setString('playlists', jsonEncode([for (final p in playlists) p.toJson()]));
-    _p.setString('reminders', jsonEncode(reminders));
-    _p.setInt('dailyTime', dailyTime.hour * 60 + dailyTime.minute);
+    final now = _values();
+    for (final e in now.entries) {
+      if (_same(_written[e.key], e.value)) continue;
+      final v = e.value;
+      switch (v) {
+        case String():
+          _p.setString(e.key, v);
+        case int():
+          _p.setInt(e.key, v);
+        case double():
+          _p.setDouble(e.key, v);
+        case bool():
+          _p.setBool(e.key, v);
+        case List<String>():
+          _p.setStringList(e.key, v);
+      }
+    }
+    _written = now;
   }
 
   void update(void Function(Settings s) change) {

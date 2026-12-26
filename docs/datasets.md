@@ -15,7 +15,7 @@ be) used for in One Verse. Checked on 2026-11-13. Counts come from the sources' 
 | 4 | **QuranHub** (Misraj AI) | Reciter photos, countries and short biographies | Collected by Misraj AI | Code: non-commercial licence; data and photo terms are not stated | TODO 3 |
 | 5 | **QuranicAudio** (`download.quranicaudio.com`) | Full-surah audio files behind Quran.com recitations | A collection of famous recitations | Credit the reciters and the site | None known |
 | 6 | **its3li/quran-word-timings** (GitHub) | Word timings for Muhammad Al-Luhaidan | A community project; the method is in its README (not verified here) | See its repository | Check the licence along with TODO 4 |
-| 7 | **baklarrrr/quran-timings** (GitHub) | Word timings for Yasser Al-Dosari, Maher Al-Muaiqly, Nasser Al-Qatami and Islam Sobhi | A community project. Some ayahs are left untimed (`leftOut`) and stay unlit. | **No licence file** | TODO 4 |
+| 7 | **baklarrrr/quran-timings** (GitHub) | Word timings for Maher Al-Muaiqly, Nasser Al-Qatami and Islam Sobhi | A community project. Some ayahs are left untimed (`leftOut`) and stay unlit. | **No licence file** | TODO 4 |
 
 ---
 

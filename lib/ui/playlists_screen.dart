@@ -362,7 +362,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
             final dl = dlw;
             final surahs = {for (final it in list.items) it.surah};
             final saved = surahs.where((n) => dl.recordFor(n, _reciter.id) != null).length;
-            final job = dl.jobs.entries.where((e) => surahs.contains(e.key)).firstOrNull;
+            final job = dl.jobs.values.where((j) => surahs.contains(j.surah) && j.reciterId == _reciter.id).firstOrNull;
             return Material(
               color: saved == surahs.length ? c.emeraldWash : c.surface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: c.line)),
@@ -379,10 +379,10 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
                   ]),
                   if (job != null) ...[
                     const SizedBox(height: 10),
-                    Text('${repo.surah(job.key).nameEn}…', style: T.ui(12, color: c.fg3)),
+                    Text('${repo.surah(job.surah).nameEn}…', style: T.ui(12, color: c.fg3)),
                     const SizedBox(height: 6),
                     ValueListenableBuilder<double>(
-                      valueListenable: job.value.progress,
+                      valueListenable: job.progress,
                       builder: (_, v, _) => LinearProgressIndicator(value: v, color: c.gold, backgroundColor: c.line),
                     ),
                   ],
@@ -391,7 +391,7 @@ class _PlaylistEditorState extends State<PlaylistEditor> {
                     _downloading
                         ? GhostButton('Stop', icon: Icons.stop_rounded, expand: true, onTap: () {
                             setState(() => _downloading = false);
-                            if (job != null) dl.cancel(job.key);
+                            if (job != null) dl.cancel(job.surah, job.reciterId);
                           })
                         : GoldButton('Download playlist', icon: Icons.download_rounded, expand: true, onTap: _download),
                     const SizedBox(height: 6),

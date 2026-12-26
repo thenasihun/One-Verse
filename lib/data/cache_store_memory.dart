@@ -16,6 +16,9 @@ class MemoryCacheStore implements CacheStore {
   Future<CacheEntry?> read(String key) async => _m[key];
 
   @override
+  Future<DateTime?> fetchedAt(String key) async => _m[key]?.fetchedAt;
+
+  @override
   Future<void> write(String key, Object? data, {DateTime? fetchedAt}) async =>
       _m[key] = CacheEntry(data, fetchedAt ?? DateTime.now());
 

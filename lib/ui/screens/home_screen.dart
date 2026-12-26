@@ -168,6 +168,9 @@ class HomeScreen extends StatelessWidget {
         child: GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
+          // Without this the grid adds the status bar's height on top: the
+          // blank band under "Start here".
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,

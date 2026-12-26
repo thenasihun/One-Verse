@@ -65,7 +65,9 @@ class _ReaderScreenState extends State<ReaderScreen> with SingleTickerProviderSt
     List<String>? tr;
     try {
       tr = await repo.translation(s.translationId, widget.surah);
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Reader translation: $e'); // the surah opens without the translation
+    }
     return _Data(verses, tr);
   }
 
@@ -301,7 +303,8 @@ class _Hero extends StatelessWidget {
     final dl = context.watch<Downloads>();
     final current = pb.hasSession && pb.surah == info.number;
     final downloaded = dl.recordFor(info.number, settings.reciterId) != null;
-    final busy = dl.jobs.containsKey(info.number);
+    final job = dl.jobFor(info.number, settings.reciterId);
+    final busy = job != null;
     final r = settings.reciter;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Padding(
@@ -363,7 +366,7 @@ class _Hero extends StatelessWidget {
                 height: 46,
                 child: busy
                     ? ValueListenableBuilder<double>(
-                        valueListenable: dl.jobs[info.number]!.progress,
+                        valueListenable: job.progress,
                         builder: (_, v, _) => Padding(padding: const EdgeInsets.all(12), child: CircularProgressIndicator(value: v, strokeWidth: 2.4)),
                       )
                     : Icon(downloaded ? Icons.download_done_rounded : Icons.download_rounded, color: downloaded ? c.emerald : c.fg),

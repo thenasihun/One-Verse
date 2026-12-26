@@ -30,16 +30,18 @@ class PlayerDeck extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<Settings>();
+    // The reciter heard now: offline, a saved one can stand in for this play.
+    final r = context.watch<Playback>().reciter;
     final repo = context.read<QuranRepository>();
     final tr = repo.translationById(s.translationId);
     final trOn = s.show != ShowMode.arabic;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       DeckTile(
-        leading: ReciterAvatar(s.reciter, size: 48),
+        leading: ReciterAvatar(r, size: 48),
         kicker: 'Reciter',
-        title: s.reciter.name,
-        subtitle: '${s.reciter.style} · ${s.reciter.syncLabel}',
-        trailing: FavButton.reciter(s.reciterId, size: 40),
+        title: r.name,
+        subtitle: '${r.style} · ${r.syncLabel}',
+        trailing: FavButton.reciter(r.id, size: 40),
         onTap: () => showReciterSheet(context),
       ),
       const SizedBox(height: 10),
@@ -245,6 +247,7 @@ class _BigChoices<V> extends StatelessWidget {
     return GridView.count(
       crossAxisCount: columns,
       shrinkWrap: true,
+      padding: EdgeInsets.zero, // not the status bar's height
       physics: const NeverScrollableScrollPhysics(),
       mainAxisSpacing: 8,
       crossAxisSpacing: 8,
