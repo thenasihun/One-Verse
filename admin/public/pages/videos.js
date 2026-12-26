@@ -1,56 +1,102 @@
 // The videos people can put behind an ayah. All of them are in one document, board/videos, as {items: [{id, name, url, seconds,
-// bytes, on, thumb}]}, which lib/data/backgrounds.dart reads. firestore.rules sees only that it is a list of at most 60, so what
-// is in it is checked here. The files are somewhere else: the page keeps their links.
+// bytes, on, picture, group, loops, fit}]}, which lib/data/backgrounds.dart reads. `picture` is a document in pictures/, so the
+// list stays small and a phone gets each picture once. firestore.rules sees only that it is a list of at most 100, so what is
+// in it is checked here. The files are somewhere else: the page keeps their links.
 
 import {$, $$, CHANGED, fire, is, link, run, say, setState, size, text, tidy} from '../common.js';
+import {AGAIN, BYTES, SECONDS, letGo, long, look, mistakes, player, study, until} from './videos-file.js';
+import {SIZES} from './videos-fit.js';
 
-// 60 with the largest small picture (15 KB) stay under the 1 MiB a document can have. The app reads pictures up to 20 KB.
-const MOST = 60, SECONDS = 30, BYTES = 8e6, THUMB = 15 * 1024, WIDE = 720, HIGH = 1280;
+const MOST = 100, HOST = 'https://nasihun-one-verse-videos.web.app/'; // our own files, made by tool/videos/site.mjs
 const icon = (name, s = '') => `<svg class="i ${s}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const seg = (id, label, ...choices) => `<div class="vi-seg" role="group" aria-labelledby="${id}-l"><span id="${id}-l">${label}</span><div class="seg" id="${id}">${choices.map(c => `<button type="button" data-is="${c.toLowerCase()}">${c}</button>`).join('')}</div></div>`;
+const flip = (id, label, about) => `<div class="vi-flip"><div><b id="${id}-l">${label}</b><small>${about}</small></div><button type="button" class="sw" role="switch" id="${id}" aria-labelledby="${id}-l"><i></i></button></div>`;
 
 export const html = `<div class="ph"><div><h1 tabindex="-1">Video backgrounds</h1><p id="vi-state" hidden><span class="pill"></span><span></span></p></div>
-<div class="pa"><button type="button" class="btn gold2" id="vi-publish" hidden>Publish changes</button></div></div>
+<div class="pa"><button type="button" class="btn line" id="vi-new" hidden>${icon('add', 's18')}Add a video</button><button type="button" class="btn gold2" id="vi-publish" hidden>Publish changes</button></div></div>
 <div class="told"><p class="say" role="status"></p><button type="button" class="btn line sm" data-reload hidden></button></div>
-<div class="two" id="vi-body" hidden>
-<div><ol id="vi-list" aria-label="Videos, in the order of the app"></ol><p id="vi-live" role="status"></p>
-<div id="vi-none">${icon('videos')}<b>No video yet</b><p>The app shows only its colours behind an ayah, as today. Add the first video here, then press “Publish changes”.</p></div>
-<p class="hint" id="vi-hint">${icon('info', 's18')}<span>The app shows them in this order. A video that is off, or removed, goes from the app the next time someone opens the share screen. Its file stays where it is.</span></p></div>
-<form id="vi-form" novalidate autocomplete="off"><h2>Add a video</h2>
-<p class="hint">${icon('info', 's18')}<span>Nature and buildings only, no people. Only videos we have the right to use.</span></p>
-<div><div class="f" role="group" aria-labelledby="vi-l-file"><span id="vi-l-file">File on this computer</span><div class="up"><div class="vi-th">${icon('videos')}<img id="vi-thumb" alt="" hidden></div><div><b id="vi-file-name"></b><small id="vi-file-note" role="status"></small></div><button type="button" class="btn line sm" id="vi-choose"></button><input type="file" id="vi-file" accept="video/mp4,.mp4" hidden></div></div>
+<div id="vi-body" hidden>
+<div id="vi-ready" hidden>${icon('videos')}<p><b></b><span></span></p><button type="button" class="btn gold2 sm"></button></div>
+<div id="vi-chips" role="group" aria-label="Which videos to show"></div>
+<div id="vi-list"></div><p id="vi-live" role="status"></p>
+<div id="vi-none">${icon('videos')}<b>No video yet</b><p>The app shows only its colours behind an ayah, as today. Add videos here, then press “Publish changes”.</p></div>
+<p class="hint" id="vi-hint">${icon('info', 's18')}<span>The app shows the groups and the videos in this order. A video that is off, or removed, goes from the app the next time someone opens the share screen. Its file stays where it is.</span></p></div>
+<dialog id="vi-box" aria-labelledby="vi-title"><form id="vi-form" novalidate autocomplete="off">
+<div class="vi-side"><div class="seg" id="vi-size" role="group" aria-label="Size of the card">${Object.keys(SIZES).map(s => `<button type="button" data-is="${s}">${s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
+<div id="vi-stage"><div id="vi-card"><img id="vi-back" alt="" hidden><video id="vi-video" loop muted playsinline hidden></video>
+<div class="vc" aria-hidden="true"><div class="vc-head"><span class="ar" lang="ar">الرعد</span><small>Ar-Ra’d · 13:28</small></div><div class="vc-mid"><div class="vc-text"><p class="ar" lang="ar" dir="rtl">ٱلَّذِينَ ءَامَنُوا۟ وَتَطْمَئِنُّ قُلُوبُهُم بِذِكْرِ ٱللَّهِ ۗ أَلَا بِذِكْرِ ٱللَّهِ تَطْمَئِنُّ ٱلْقُلُوبُ</p><i></i><p>Those who have believed and whose hearts are assured by the remembrance of Allah. Unquestionably, by the remembrance of Allah hearts are assured.</p></div></div>
+<div class="vc-foot"><span>Recited by Mishary Alafasy<small>Translation: Saheeh International</small></span><b>One Verse</b></div></div></div></div>
+<button type="button" class="btn line sm" id="vi-play">Play the video</button><p class="err" id="vi-e-play" role="alert"></p></div>
+<div class="vi-main"><h2 id="vi-title" tabindex="-1"></h2><p id="vi-about"></p>
+<div id="vi-file-part"><p class="hint">${icon('info', 's18')}<span>Nature and buildings only, no people. Only videos we have the right to use.</span></p>
+<div><div class="f" role="group" aria-labelledby="vi-l-file"><span id="vi-l-file">File on this computer</span><div class="up"><div><b id="vi-file-name"></b><small id="vi-file-note" role="status"></small></div><button type="button" class="btn line sm" id="vi-choose"></button><input type="file" id="vi-file" accept="video/mp4,.mp4" hidden></div></div>
 <p id="vi-good" hidden>${icon('check', 's18')}<span>H.264, upright, not too long, not too large</span></p><ul class="err" id="vi-wrong" role="alert"></ul></div>
-<div><label class="f">Name<span class="cnt" id="vi-count"></span><input id="vi-name" maxlength="40" aria-describedby="vi-e-name"></label><p class="err" id="vi-e-name"></p></div>
 <div><label class="f">Link to the file<input id="vi-url" type="url" inputmode="url" maxlength="500" placeholder="https://" aria-describedby="vi-e-url vi-linked"></label><p class="err" id="vi-e-url"></p><p id="vi-linked" role="status"></p></div>
-<details id="vi-how"><summary>How to get the link</summary><ol><li>Open <a href="https://github.com/thenasihun/One-Verse/releases/new" target="_blank" rel="noopener">a new release on GitHub</a>.</li><li>Write a tag, for example videos-1. Drop the file in the box for files and wait until it is there.</li><li>Press “Publish release”. A draft does not work.</li><li>On the page that opens, right-click the name of the file, copy its link, and put it here.</li></ol></details>
-<button type="submit" class="btn gold2 wide" id="vi-add">Add to the list</button></form>
-</div>
-<dialog id="vi-play" aria-labelledby="vi-play-name"><h2 id="vi-play-name"></h2><video id="vi-video" controls loop muted playsinline></video><p class="err" id="vi-e-play" role="alert"></p><div class="acts"><button type="button" class="btn line" id="vi-close">Close</button></div></dialog>`;
+<details id="vi-how"><summary>How to get the link</summary><p>Our own videos need none: put the file with the others and have it put online (docs/admin-panel.md, “Add a video background”). It is then offered on this page by itself. Any other address works too, if it opens the file and not a page around it. YouTube and Google Drive only give a page.</p></details></div>
+<div class="g2"><div><label class="f">Name<span class="cnt" id="vi-count"></span><input id="vi-name" maxlength="40" aria-describedby="vi-e-name"></label><p class="err" id="vi-e-name"></p></div>
+<div><label class="f">Group<input id="vi-group" maxlength="20" list="vi-groups" aria-describedby="vi-e-group"></label><datalist id="vi-groups"></datalist><p class="err" id="vi-e-group"></p></div></div>
+${flip('vi-on', 'Shown in the app', 'Off: it stays here, but nobody sees it.')}
+${flip('vi-loops', 'Repeats by itself', 'Its end runs into its beginning. If not, the app lets the two melt together.')}
+<fieldset id="vi-fit"><legend>Text on it, <span id="vi-of"></span></legend><p id="vi-nofit">Not measured for this video. The app puts white text in the middle and darkens the whole video.</p><button type="button" class="btn line sm" id="vi-set">Set it by hand</button>
+<div id="vi-knobs">${seg('vi-place', 'Place', 'Top', 'Middle', 'Bottom')}${seg('vi-ink', 'Text', 'Light', 'Dark')}
+<label class="vi-seg"><span>Veil <output id="vi-much"></output></span><input type="range" id="vi-shade" min="0" max="90" step="2"></label>
+${seg('vi-head', 'Surah’s name', 'Light', 'Dark')}${seg('vi-foot', 'Credits', 'Light', 'Dark')}</div>
+<p class="hint">This is what “Auto” means in the app. People can still choose another place or colour.</p></fieldset>
+<div class="vi-acts"><button type="button" class="btn line sm" id="vi-remove">${icon('bin', 's18')}Remove</button><span id="vi-move"><button type="button" class="btn line sm" data-step="first">First</button><button type="button" class="btn line sm" data-step="-1">Earlier</button><button type="button" class="btn line sm" data-step="1">Later</button></span>
+<button type="button" class="btn line sm" id="vi-close">Close</button><button type="submit" class="btn gold2 sm" id="vi-done"></button></div></div></form></dialog>`;
 
 let saved = [], items = [], ready = false; // as in the database, and as on the page, where a removed one is still there as `gone`
-let pick = null; // the chosen file: {name, note, thumb, seconds, bytes, width, height, wrong}
+let shown = '', stock = []; // the group that is chosen ('' is all), and our own files, whether they are on the list or not
+let now = null, adding = false, card = 'story'; // the video in the box, whether it is a new one, and the size of the card
+let pick = null; // the chosen file of a new one: {name, note, url, seconds, bytes, width, height, wrong}
 let seen = {url: '', state: ''}; // what came of the last link: 'same', 'other: …' or 'unknown'
+const pictures = new Map(); // id → {type, data}, as they come
 
-const videos = () => fire.fs.doc(fire.db, 'board', 'videos');
-const long = s => `${Math.floor(s / 60)}:${String(Math.round(s) % 60).padStart(2, '0')}`;
-const plain = v => ({id: v.id, name: v.name, url: v.url, seconds: v.seconds, bytes: v.bytes, on: v.on, thumb: v.thumb});
+const doc = (...path) => fire.fs.doc(fire.db, ...path), videos = () => doc('board', 'videos');
+const FIELDS = ['id', 'name', 'url', 'seconds', 'bytes', 'on', 'picture', 'group', 'loops', 'fit'];
+const plain = v => Object.fromEntries(FIELDS.filter(f => v[f] !== undefined).map(f => [f, v[f]]));
 const left = () => items.filter(v => !v.gone);
 const changed = () => ready && text(left().map(plain)) !== text(saved);
-const picture = data => `data:image/${data.startsWith('/9j/') ? 'jpeg' : 'webp'};base64,${data}`;
+const groups = () => [...new Set(items.map(v => v.group))];
+const source = p => `data:${p.type};base64,${p.data}`;
+const several = n => n === 1 ? '1 video' : `${n} videos`;
 
 // ---- The database ----
 
-// The small pictures as text, so that two lists can be compared.
-const fromStore = d => (d?.items ?? []).map(v => ({...plain(v), thumb: v.thumb?.toBase64?.() ?? ''}));
+const fromStore = d => (d?.items ?? []).map(plain);
 
 async function load() {
   saved = fromStore((await fire.fs.getDoc(videos())).data());
-  items = saved.map(plain);
+  items = saved.map(v => structuredClone(v));
+  together();
   ready = true;
 }
 
-const whole = (n, most) => Number.isInteger(n) && n >= 1 && n <= most;
+// Our own files. Without an answer the page works as before, only without its offer.
+async function loadStock() {
+  stock = await fetch(HOST + 'list.json').then(r => r.ok ? r.json() : []).catch(() => []);
+  if ($('vi-body')) draw();
+}
+
+// The pictures of the list, a few at a time; each is put where it belongs when it is here.
+async function loadPictures() {
+  const want = items.filter(v => v.picture && !pictures.has(v.picture)), next = async () => {
+    for (let v; v = want.shift();) {
+      const id = v.picture, d = await fire.fs.getDoc(doc('pictures', id)).then(d => d.data()).catch(() => null);
+      if (!d) continue;
+      pictures.set(id, {type: d.type, data: d.data.toBase64()});
+      for (const i of $$(`#vi-list img[data-picture="${id}"]`)) i.src = source(pictures.get(id));
+      if (now?.picture === id) drawCard();
+    }
+  };
+  await Promise.all(Array.from({length: 6}, next));
+}
+
+const whole = (n, most) => Number.isInteger(n) && n >= 1 && n <= most, ink = v => v === 'light' || v === 'dark';
+const isFit = f => Object.keys(SIZES).every(s => f[s] && ['top', 'middle', 'bottom'].includes(f[s].place) && ink(f[s].ink) && ink(f[s].head) && ink(f[s].foot) && f[s].shade >= 0 && f[s].shade <= 1);
 const isRight = v => /^[\w-]{1,64}$/.test(v.id) && typeof v.name === 'string' && !!v.name.trim() && v.name.length <= 40 && !!link(v.url)
-  && whole(v.seconds, SECONDS) && whole(v.bytes, BYTES) && typeof v.on === 'boolean' && v.thumb !== '' && atob(v.thumb).length <= THUMB;
+  && whole(v.seconds, SECONDS) && whole(v.bytes, BYTES) && typeof v.on === 'boolean' && /^[\w-]{1,64}$/.test(v.picture)
+  && typeof v.group === 'string' && !!v.group.trim() && v.group.length <= 20 && typeof v.loops === 'boolean' && (v.fit === undefined || isFit(v.fit));
 
 function publish() {
   if (is.busy) return;
@@ -58,14 +104,28 @@ function publish() {
   const next = left().map(plain), odd = next.find(v => !isRight(v)), {fs, db} = fire;
   if (odd) return say(`“${odd.name}” is not complete. Remove it, then add it again.`, 'bad');
   run('Publishing…', next.some(v => v.on) ? 'Published. People see it the next time they open the share screen.' : 'Published. No video is on, so the app shows only its colours.', async () => {
+    // The pictures first, a few at a time: until the list names them nobody looks for them. One that is there stays.
+    const had = saved.map(v => v.picture), sent = next.map(v => v.picture).filter(p => !had.includes(p));
+    for (let i = 0; i < sent.length; i += 5) {
+      if (sent.length > 5) say(`Publishing… picture ${i + 1} of ${sent.length}`);
+      await fs.runTransaction(db, async t => {
+        const some = sent.slice(i, i + 5), there = await Promise.all(some.map(p => t.get(doc('pictures', p))));
+        some.forEach((p, n) => {
+          if (!there[n].exists()) t.set(doc('pictures', p), {type: pictures.get(p).type, data: fs.Bytes.fromBase64String(pictures.get(p).data)});
+        });
+      });
+    }
     // Only if the list is still what this page loaded: two windows never overwrite each other unseen.
     await fs.runTransaction(db, async t => {
       if (text(fromStore((await t.get(videos())).data())) !== text(saved)) throw CHANGED;
-      t.set(videos(), {items: next.map(v => ({...v, thumb: fs.Bytes.fromBase64String(v.thumb)}))});
+      t.set(videos(), {items: next});
     }, {maxAttempts: 1}).catch(e => {
       throw ['aborted', 'failed-precondition', 'already-exists', 'not-found'].includes(e.code) ? CHANGED : e;
     });
-    saved = next;
+    // Nobody needs these any more. If it fails, only a little room is lost.
+    const uses = next.map(v => v.picture);
+    await Promise.all(had.filter(p => p && !uses.includes(p)).map(p => fs.deleteDoc(doc('pictures', p)).catch(() => {})));
+    saved = structuredClone(next);
     items = left();
     draw();
   });
@@ -73,213 +133,317 @@ function publish() {
 
 // ---- The list ----
 
-const GONE = `<span><b></b> is removed</span><button type="button" class="btn line sm" data-do="undo">Undo</button>`;
-const ROW = `<span class="vi-ord"><button type="button" data-do="up">${icon('up', 's22')}</button><button type="button" data-do="down">${icon('down', 's22')}</button></span>
-<button type="button" class="vi-th" data-do="play"><img alt=""></button><div><b></b><small></small></div>
-<button type="button" class="sw" role="switch" data-do="on"><i></i></button><button type="button" class="vi-bin" data-do="remove">${icon('bin')}</button>`;
+// The videos of a group stand together, in the order the groups first appear: that is how the app shows them.
+function together() {
+  for (const v of items) v.group = v.group || 'More';
+  items = groups().flatMap(g => items.filter(v => v.group === g));
+}
+
+const TILE = `<button type="button" class="vi-tile" data-do="open"><img alt="" decoding="async"><b></b></button><button type="button" class="sw" role="switch" data-do="on"><i></i></button>`;
+const GONE = `<p><b></b> is removed</p><button type="button" class="btn line sm" data-do="undo">Undo</button>`;
+
+function tile(v) {
+  const li = document.createElement('li'), part = what => li.querySelector(`[data-do=${what}]`);
+  li.dataset.id = v.id;
+  li.className = v.gone ? 'gone' : v.on ? '' : 'off';
+  li.innerHTML = v.gone ? GONE : TILE;
+  li.querySelector('b').textContent = v.name;
+  if (v.gone) return part('undo').ariaLabel = `Undo: put ${v.name} back`, li;
+  const img = li.querySelector('img'), p = pictures.get(v.picture);
+  img.dataset.picture = v.picture;
+  if (p) img.src = source(p);
+  part('open').ariaLabel = `Change ${v.name}`;
+  part('on').setAttribute('aria-checked', v.on);
+  part('on').ariaLabel = `Show ${v.name} in the app`;
+  return li;
+}
 
 function draw() {
   if (!$('vi-body')) return; // signed out meanwhile
-  const there = left(), on = there.filter(v => v.on).length;
-  $('vi-list').replaceChildren(...items.map(v => {
-    const li = document.createElement('li'), part = what => li.querySelector(`[data-do=${what}]`), name = (what, label) => part(what).ariaLabel = label;
-    li.dataset.id = v.id;
-    li.innerHTML = v.gone ? GONE : ROW;
-    li.querySelector('b').textContent = v.name;
-    li.className = v.gone ? 'gone' : v.on ? '' : 'off';
-    if (v.gone) return name('undo', `Undo: put ${v.name} back`), li;
-    li.querySelector('small').textContent = `${long(v.seconds)} · ${size(v.bytes)}`;
-    li.querySelector('img').src = picture(v.thumb);
-    part('up').disabled = v === there[0];
-    part('down').disabled = v === there.at(-1);
-    part('on').setAttribute('aria-checked', v.on);
-    name('up', `Move ${v.name} up`);
-    name('down', `Move ${v.name} down`);
-    name('play', `Play ${v.name}`);
-    name('on', `Show ${v.name} in the app`);
-    name('remove', `Remove ${v.name}`);
-    return li;
+  const there = left(), on = there.filter(v => v.on).length, names = groups();
+  if (!names.includes(shown)) shown = '';
+  $('vi-chips').hidden = names.length < 2;
+  $('vi-chips').replaceChildren(...['', ...names].map(g => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.group = g;
+    b.ariaPressed = g === shown;
+    b.append(g || 'All', Object.assign(document.createElement('span'), {textContent: there.filter(v => !g || v.group === g).length}));
+    return b;
   }));
-  $('vi-list').hidden = !items.length;
+  $('vi-list').replaceChildren(...names.filter(g => !shown || g === shown).map(g => {
+    const box = document.createElement('section'), at = names.indexOf(g), mine = items.filter(v => v.group === g), some = mine.filter(v => !v.gone);
+    box.dataset.group = g;
+    box.innerHTML = `<div class="vi-gh"><input maxlength="20" autocomplete="off"><small></small><button type="button" data-do="up">${icon('up', 's22')}</button><button type="button" data-do="down">${icon('down', 's22')}</button></div><ol></ol>`;
+    const [name, , up, down] = box.firstChild.children;
+    name.value = name.defaultValue = g;
+    name.size = Math.max(5, g.length);
+    name.ariaLabel = `Name of the group ${g}`;
+    box.querySelector('small').textContent = `${some.filter(v => v.on).length} of ${some.length} on`;
+    up.ariaLabel = `Move ${g} up`;
+    down.ariaLabel = `Move ${g} down`;
+    up.disabled = at === 0;
+    down.disabled = at === names.length - 1;
+    box.lastChild.ariaLabel = `${g}, in the order of the app`;
+    box.lastChild.append(...mine.map(tile));
+    return box;
+  }));
   $('vi-none').hidden = items.length > 0;
   $('vi-hint').hidden = !items.length;
   const count = `${on} of ${there.length} on`;
   setState('vi-state', ...changed() ? ['wait', there.length ? count : 'No video', 'Changed here, not published yet']
     : there.length ? [on ? 'ok' : '', count, 'In the app: Share, Video, Background'] : ['', 'No video yet', 'In the app: Share, Video, Background']);
-}
-
-function act(id, what) {
-  const at = items.findIndex(v => v.id === id), v = items[at], step = what === 'up' ? -1 : 1;
-  let next = what, tell = '';
-  if (what === 'play') return play(v);
-  if (what === 'on') v.on = !v.on;
-  if (what === 'remove') v.gone = true, next = 'undo', tell = `${v.name} is removed. Nothing is public until you publish.`;
-  if (what === 'undo') {
-    if (left().length >= MOST) return say(`The list is full: ${MOST} is the most. Remove another one first.`, 'bad');
-    v.gone = false;
-    next = 'remove';
-    tell = `${v.name} is back.`;
-  }
-  if (what === 'up' || what === 'down') {
-    let to = at + step;
-    while (items[to].gone) to += step;
-    items.splice(at, 1);
-    items.splice(to, 0, v);
-    const place = left().indexOf(v) + 1, count = left().length;
-    if (place === 1) next = 'down';
-    if (place === count) next = 'up';
-    tell = `${v.name} is now number ${place} of ${count}.`;
-  }
-  edited();
-  $('vi-live').textContent = tell;
-  $('vi-list').querySelector(`[data-id="${id}"] [data-do=${next}]`).focus();
+  drawStock();
+  loadPictures();
 }
 
 // What was said is about the list before.
-function edited() {
+function edited(tell = '') {
   if (!is.busy && $$('#videos [data-reload]')[0].hidden) say();
   draw();
+  $('vi-live').textContent = tell;
 }
 
-// ---- Playing one ----
+const focus = s => $('vi-list').querySelector(s)?.focus();
 
-function play(v) {
-  $('vi-play-name').textContent = v.name;
+function moveGroup(g, step) {
+  const names = groups(), at = names.indexOf(g);
+  names.splice(at, 1);
+  names.splice(at + step, 0, g);
+  items = names.flatMap(n => items.filter(v => v.group === n));
+  edited(`${g} is now group ${at + step + 1} of ${names.length}.`);
+  const box = $$('#vi-list section').find(s => s.dataset.group === g), [up, down] = box.querySelectorAll('.vi-gh button');
+  (step < 0 && !up.disabled || down.disabled ? up : down).focus();
+}
+
+function renameGroup(field) {
+  const old = field.defaultValue, name = tidy(field.value);
+  if (!name || name === old) return field.value = old;
+  for (const v of items) if (v.group === old) v.group = name;
+  if (shown === old) shown = name;
+  together();
+  edited(`The group ${old} is now ${name}.`);
+}
+
+function remove(v, gone) {
+  if (!gone && left().length >= MOST) return say(`The list is full: ${MOST} is the most. Remove another one first.`, 'bad');
+  v.gone = gone;
+  edited(gone ? `${v.name} is removed. Nothing is public until you publish.` : `${v.name} is back.`);
+  focus(`[data-id="${v.id}"] [data-do=${gone ? 'undo' : 'open'}]`);
+}
+
+// ---- Our own files ----
+
+// Offered: those that are not on the list, and those whose file is another one now or whose text was measured again (`before`:
+// what was measured earlier). A text that was set by hand here stays.
+const fresh = () => stock.filter(s => !items.some(v => v.id === s.id));
+const newer = () => stock.filter(s => items.some(v => v.id === s.id && !v.gone && (v.url !== s.url || text(v.fit) !== text(s.fit) && !!s.before?.some(f => text(f) === text(v.fit)))));
+
+function drawStock() {
+  const f = fresh(), n = newer(), room = Math.max(0, MOST - left().length), box = $('vi-ready');
+  box.hidden = !ready || !(f.length && room) && !n.length;
+  if (box.hidden) return;
+  const add = Math.min(f.length, room);
+  box.querySelector('b').textContent = [f.length && `${several(add)} from our hosting ${add === 1 ? 'is' : 'are'} not on the list`, n.length && `${several(n.length)} ${n.length === 1 ? 'has' : 'have'} a newer version`].filter(Boolean).join(', ');
+  box.querySelector('span').textContent = 'With name, group and the place for the text. You can change all of it before you publish.';
+  box.querySelector('button').textContent = !f.length ? 'Take the newer' : add > 1 ? `Add all ${add}` : 'Add it';
+}
+
+function takeStock() {
+  const add = fresh().slice(0, Math.max(0, MOST - left().length)), swap = newer(), all = [...add, ...swap];
+  return run('Getting the small pictures…', `${[add.length && `${several(add.length)} added`, swap.length && `${several(swap.length)} brought up to date`].filter(Boolean).join(', ')}. Look through ${all.length === 1 ? 'it' : 'them'}, then press “Publish changes”.`, async () => {
+    const want = all.map(v => v.picture).filter(p => !pictures.has(p));
+    await Promise.all(Array.from({length: 6}, async () => {
+      for (let id; id = want.shift();) {
+        const r = await fetch(`${HOST}${id}.jpg`).catch(() => null);
+        if (!r?.ok) throw Object.assign(new Error('no picture'), {code: 'unavailable'});
+        pictures.set(id, {type: 'image/jpeg', data: base64(await r.arrayBuffer())});
+      }
+    }));
+    items.push(...add.map(v => plain({...structuredClone(v), on: true})));
+    // The name, the group and whether it is on stay as they were chosen here.
+    for (const s of swap) Object.assign(items.find(v => v.id === s.id), plain({...structuredClone(s), name: undefined, group: undefined}));
+    together();
+    draw();
+  });
+}
+const base64 = buffer => {
+  let s = '';
+  for (const b of new Uint8Array(buffer)) s += String.fromCharCode(b);
+  return btoa(s);
+};
+
+// ---- The box: one video ----
+
+const byId = id => items.find(v => v.id === id);
+const plays = () => !$('vi-video').hidden;
+
+function openBox(v) {
+  adding = !v;
+  now = v ?? {id: crypto.randomUUID(), name: '', url: '', seconds: 0, bytes: 0, on: true, picture: '', group: shown, loops: false};
+  $('vi-title').textContent = v ? 'Change this video' : 'Add a video';
+  $('vi-done').textContent = v ? 'Done' : 'Add to the list';
+  $('vi-close').hidden = !!v;
+  $('vi-file-part').hidden = !!v;
+  $('vi-remove').hidden = $('vi-move').hidden = !v;
+  $('vi-groups').replaceChildren(...groups().map(g => new Option(g)));
+  $('vi-name').value = now.name;
+  $('vi-group').value = now.group;
+  $('vi-url').value = '';
+  $('vi-how').open = false;
+  for (const f of ['name', 'group', 'url']) mark(f, '');
+  dropPick();
+  seen = {url: '', state: ''};
+  stop();
+  drawPick();
+  drawLink();
+  count();
+  drawBox();
+  $('vi-box').showModal();
+  drawCard(); // now that it has a size
+  $('vi-form').scrollTop = 0;
+  $(v ? 'vi-title' : 'vi-choose').focus({preventScroll: true}); // not the name: a phone would open its keyboard
+}
+
+function closed() {
+  if ($('vi-box').open) return draw(); // another one was opened at once
+  const v = now;
+  stop();
+  dropPick();
+  now = null;
+  if (adding) return $(items.includes(v) ? 'vi-publish' : 'vi-new').focus();
+  draw();
+  focus(`[data-id="${v?.id}"] [data-do=${v?.gone ? 'undo' : 'open'}]`);
+}
+
+const press = (id, value) => $(id).querySelectorAll('button').forEach(b => b.ariaPressed = b.dataset.is === value);
+
+function drawBox() {
+  const v = now, f = v.fit?.[card], mine = left().filter(x => x.group === v.group), at = mine.indexOf(v);
+  $('vi-about').textContent = v.seconds ? `${long(v.seconds)} · ${size(v.bytes)}${adding ? '' : ` · number ${at + 1} of ${mine.length} in ${v.group}`}` : '';
+  $('vi-about').hidden = adding;
+  $('vi-on').ariaChecked = v.on;
+  $('vi-loops').ariaChecked = v.loops;
+  press('vi-size', card);
+  $('vi-of').textContent = `for ${card[0].toUpperCase() + card.slice(1)}`;
+  $('vi-nofit').hidden = $('vi-set').hidden = !!f;
+  $('vi-knobs').hidden = !f;
+  if (f) {
+    press('vi-place', f.place);
+    press('vi-ink', f.ink);
+    press('vi-head', f.head);
+    press('vi-foot', f.foot);
+    $('vi-shade').value = Math.round(f.shade * 100);
+    $('vi-much').textContent = f.shade ? `${Math.round(f.shade * 100)}%` : 'none';
+  }
+  for (const b of $('vi-move').children) b.disabled = b.dataset.step === '1' ? at >= mine.length - 1 : at <= 0;
+  drawCard();
+}
+
+// The app's card (ShareCard in lib/ui/share_studio.dart) over the video, near enough to judge the text.
+function drawCard() {
+  const f = now.fit?.[card] ?? {place: 'middle', ink: 'light', shade: 0, head: 'light', foot: 'light'}, c = $('vi-card'), p = pictures.get(now.picture);
+  c.style.setProperty('--tall', SIZES[card]);
+  c.style.setProperty('--veil', f.shade);
+  c.className = `${card} ${f.place} ink-${f.ink} head-${f.head} foot-${f.foot}${now.fit ? '' : ' plain'}`;
+  $('vi-back').hidden = !p;
+  if (p) $('vi-back').src = source(p);
+  else $('vi-back').removeAttribute('src');
+  // The passage shrinks as a whole when the card has no room for it, as in the app.
+  const words = c.querySelector('.vc-text');
+  c.style.setProperty('--fit', Math.min(1, words.parentNode.clientHeight / words.offsetHeight || 1));
+  $('vi-play').disabled = !(now.url || pick?.url);
+  $('vi-play').textContent = plays() ? 'Stop' : 'Play the video';
+}
+
+function play() {
+  if (plays()) return stop(), drawCard();
+  const v = $('vi-video');
   $('vi-e-play').textContent = '';
-  $('vi-video').hidden = false;
-  $('vi-video').src = v.url;
-  $('vi-play').showModal();
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('vi-video').play().catch(() => {}); // what went wrong comes as an event
+  v.hidden = false;
+  v.src = pick?.url || now.url;
+  v.play().catch(() => {}); // what went wrong comes as an event
+  drawCard();
+}
+
+function stop() {
+  const v = $('vi-video');
+  $('vi-e-play').textContent = '';
+  if (v.getAttribute('src')) letGo(v);
+  v.hidden = true;
+}
+
+// Sets one thing of the text, for the card that is shown.
+function setFit(what, value) {
+  now.fit[card][what] = value;
+  drawBox();
+}
+
+function move(step) {
+  const mine = left().filter(v => v.group === now.group), at = mine.indexOf(now), to = mine[step === 'first' ? 0 : at + Number(step)];
+  items.splice(items.indexOf(now), 1);
+  items.splice(items.indexOf(to) + (step === '1' ? 1 : 0), 0, now);
+  drawBox();
+  $('vi-live').textContent = `${now.name} is now number ${mine.indexOf(to) + 1} of ${mine.length}.`;
+}
+
+// Name and group, for a video on the list: at once, as long as something is there.
+function setWord(what) {
+  const value = tidy($('vi-' + what).value);
+  mark(what, value ? '' : what === 'name' ? 'Write a name.' : 'Write a group, for example Sky.');
+  if (!value || adding || now[what] === value) return;
+  now[what] = value;
+  if (what === 'group') {
+    items.push(...items.splice(items.indexOf(now), 1)); // the last of its new group
+    together();
+  }
+  drawBox();
 }
 
 // The way back closes it too, or the page behind it could not be used.
-addEventListener('popstate', () => $('vi-play')?.close());
+addEventListener('popstate', () => $('vi-box')?.close());
 
 // ---- The chosen file ----
 
-// An MP4 is boxes in boxes, each with its length and four letters. Only the one called moov is needed, not the video itself.
-function boxes(view, from = 0, to = view.byteLength) {
-  const found = [];
-  while (from + 8 <= to) {
-    let length = view.getUint32(from), head = 8;
-    if (length === 1 && from + 16 <= to) length = Number(view.getBigUint64(from + 8)), head = 16;
-    if (length === 0) length = to - from;
-    if (length < head || from + length > to) break;
-    found.push({type: letters(view, from + 4), at: from + head, end: from + length});
-    from += length;
-  }
-  return found;
-}
-const letters = (view, at) => String.fromCharCode(...[0, 1, 2, 3].map(i => view.getUint8(at + i)));
-
-async function moov(file) {
-  for (let from = 0; from + 8 <= file.size;) {
-    const v = new DataView(await file.slice(from, from + 16).arrayBuffer()), type = letters(v, 4);
-    const length = v.getUint32(0) === 1 && v.byteLength === 16 ? Number(v.getBigUint64(8)) : v.getUint32(0) || file.size - from;
-    // "qt  " is a MOV file.
-    if (from === 0 && (type !== 'ftyp' || letters(v, 8) === 'qt  ') || length < 8) return null;
-    if (type === 'moov') return new DataView(await file.slice(from, from + length).arrayBuffer());
-    from += length;
-  }
-  return null;
-}
-
-// What kind of video is in the file. Null when it is no MP4.
-async function look(file) {
-  const v = await moov(file);
-  if (!v) return null;
-  const inside = (box, ...path) => path.reduce((b, type) => b && boxes(v, b.at, b.end).find(x => x.type === type), box);
-  const top = inside({at: 0, end: v.byteLength}, 'moov'), head = inside(top, 'mvhd');
-  const track = top && boxes(v, top.at, top.end).find(b => b.type === 'trak' && letters(v, inside(b, 'mdia', 'hdlr').at + 8) === 'vide');
-  if (!head || !track) return null;
-  const list = inside(track, 'mdia', 'minf', 'stbl', 'stsd'), [kind] = boxes(v, list.at + 8, list.end), size = inside(track, 'tkhd');
-  const wide = v.getUint8(head.at) === 1; // the times take 8 bytes instead of 4
-  const seconds = (wide ? Number(v.getBigUint64(head.at + 24)) : v.getUint32(head.at + 16)) / v.getUint32(head.at + (wide ? 20 : 12));
-  const turn = size.at + (v.getUint8(size.at) === 1 ? 52 : 40); // how a phone says that it was held upright
-  const [a, b] = [36, 40].map(i => v.getUint32(turn + i) / 65536), lies = v.getInt32(turn) === 0 && v.getInt32(turn + 16) === 0;
-  const setup = kind.type === 'avc1' && boxes(v, kind.at + 78, kind.end).find(x => x.type === 'avcC');
-  return {codec: kind.type, profile: setup ? v.getUint8(setup.at + 1) : 0, seconds, width: Math.round(lies ? b : a), height: Math.round(lies ? a : b)};
-}
-
-const CODECS = {hvc1: 'HEVC (H.265)', hev1: 'HEVC (H.265)', dvh1: 'HEVC (H.265)', dvhe: 'HEVC (H.265)', av01: 'AV1', vp09: 'VP9', mp4v: 'an old kind of MPEG-4'};
-const AGAIN = 'Save it again as MP4 with H.264, for example with HandBrake, which is free.';
-
-// What is wrong with it, and what to do.
-function mistakes(file, v) {
-  const wrong = [];
-  if (!v) wrong.push(`This is not an MP4 video. ${AGAIN}`);
-  else {
-    if (v.codec !== 'avc1') wrong.push(`The video in it is ${CODECS[v.codec] ?? 'not H.264'}, and old phones cannot play that. ${AGAIN}`);
-    // Baseline, Main, Extended and High. What comes after is for studios.
-    else if (![66, 77, 88, 100].includes(v.profile)) wrong.push('It is a kind of H.264 that phones cannot play. Save it again with 8 bit and 4:2:0, the usual setting.');
-    if (v.width >= v.height) wrong.push(`It is not upright: ${v.width} × ${v.height}. Choose an upright one, or cut it to 1080 × 1920.`);
-    if (Math.min(v.width, v.height) < WIDE || Math.max(v.width, v.height) < HIGH) wrong.push(`It is too small: ${v.width} × ${v.height}. It needs ${WIDE} × ${HIGH} or more.`);
-    if (!(v.seconds > 0)) wrong.push('Its length cannot be read. Save it again as a normal MP4.');
-    else if (v.seconds < 1) wrong.push('It is shorter than one second. Choose a longer one.');
-    else if (v.seconds > SECONDS + 0.1) wrong.push(`It is ${long(Math.ceil(v.seconds))} long. Cut it to ${SECONDS} seconds or less.`);
-  }
-  if (file.size > BYTES) wrong.push(`It is ${size(file.size)}. The most is 8 MB: save it again with a lower quality, or as ${WIDE} × ${HIGH}.`);
-  return wrong;
-}
-
-// Resolves when the browser has got as far as `event`; fails when it cannot, or after a while.
-const until = (v, event, ms = 15e3) => new Promise((done, fail) => {
-  const end = f => () => { clearTimeout(timer); v.onerror = v['on' + event] = null; f() }, timer = setTimeout(end(fail), ms);
-  v['on' + event] = end(done);
-  v.onerror = end(fail);
-});
-const player = src => Object.assign(document.createElement('video'), {muted: true, playsInline: true, preload: 'auto', src});
-const letGo = v => (v.removeAttribute('src'), v.load());
-
-// A picture from a little after the start, where many videos are still black. Smaller and with less quality until it is about 10 KB.
-async function still(url, seconds) {
-  const v = player(url), canvas = document.createElement('canvas'), c = canvas.getContext('2d');
-  try {
-    await until(v, 'loadeddata');
-    v.currentTime = Math.min(1, seconds / 3);
-    await until(v, 'seeked');
-    const w = Math.min(v.videoWidth, v.videoHeight * 9 / 16), h = w * 16 / 9;
-    const save = (type, q) => new Promise(done => canvas.toBlob(done, type, q));
-    c.imageSmoothingQuality = 'high';
-    for (const [width, height] of [[180, 320], [135, 240], [90, 160]]) {
-      canvas.width = width;
-      canvas.height = height;
-      c.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - h) / 2, w, h, 0, 0, width, height);
-      for (let q = 0.8; q > 0.35; q -= 0.1) {
-        let blob = await save('image/webp', q);
-        if (blob?.type !== 'image/webp') blob = await save('image/jpeg', q); // Safari
-        if (blob.size <= (width === 90 ? THUMB : 10e3)) return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
-      }
-    }
-    throw new Error('too detailed');
-  } finally {
-    letGo(v);
-  }
+function dropPick() {
+  if (pick?.url) URL.revokeObjectURL(pick.url);
+  pick = null;
 }
 
 async function choose(file) {
-  const mine = pick = {name: file.name, note: 'Checking…', wrong: []}, url = URL.createObjectURL(file);
+  dropPick();
+  stop();
+  const mine = pick = {name: file.name, note: 'Checking…', wrong: [], url: URL.createObjectURL(file)}, v = now;
+  delete v.fit;
+  Object.assign(v, {picture: '', loops: false, seconds: 0});
   drawPick();
-  const v = await look(file).catch(() => null), wrong = mistakes(file, v);
-  let thumb = '';
-  if (!wrong.length) thumb = await still(url, v.seconds).catch(() => (wrong.push(`This browser cannot show it. ${AGAIN}`), ''));
-  URL.revokeObjectURL(url);
-  if (pick !== mine) return; // another file was chosen meanwhile
-  pick = {name: file.name, wrong, thumb, ...v, bytes: file.size, note: (v ? `${long(v.seconds)} · ${v.width} × ${v.height} · ` : '') + size(file.size)};
+  drawBox();
+  const about = await look(file).catch(() => null), wrong = mistakes(file, about), note = (about ? `${long(about.seconds)} · ${about.width} × ${about.height} · ` : '') + size(file.size);
+  let found = null;
+  if (!wrong.length) {
+    mine.note = `${note} · finding the best place for the text…`;
+    if (pick === mine) drawPick();
+    found = await study(mine.url, about.seconds).catch(() => (wrong.push(`This browser cannot show it. ${AGAIN}`), null));
+  }
+  if (pick !== mine) return; // another file was chosen meanwhile, or the box was closed
+  Object.assign(mine, {wrong, note, ...about, bytes: file.size, good: !!found});
+  if (found) {
+    v.picture = crypto.randomUUID();
+    pictures.set(v.picture, found.picture);
+    Object.assign(v, {loops: found.loops, fit: found.fit, seconds: Math.min(SECONDS, Math.round(about.seconds)), bytes: file.size});
+  }
   drawPick();
+  drawBox();
   checkLink();
 }
 
 function drawPick() {
-  if (!$('vi-form')) return;
   const p = pick;
-  $('vi-thumb').hidden = !p?.thumb;
-  p?.thumb ? $('vi-thumb').src = picture(p.thumb) : $('vi-thumb').removeAttribute('src');
   $('vi-file-name').textContent = p?.name ?? 'No file yet';
   $('vi-file-note').textContent = (p?.note ?? 'MP4, upright, up to 30 seconds and 8 MB').replace(/ (?=[×\dKM])/g, '\u00a0').replace(/·\u00a0/g, '· '); // no break before a unit
   $('vi-choose').textContent = p ? 'Change' : 'Choose';
   $('vi-choose').ariaLabel = p ? 'Change the video' : 'Choose a video';
-  $('vi-good').hidden = !p?.thumb;
+  $('vi-good').hidden = !p?.good;
   $('vi-wrong').replaceChildren(...(p?.wrong ?? []).map(t => Object.assign(document.createElement('li'), {textContent: t})));
 }
 
@@ -294,13 +458,13 @@ function linkMistake() {
   }
   if (/(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(u.hostname)) return 'YouTube has no link to the file itself, only to a page that plays it, so the app cannot use it. See “How to get the link”.';
   if (/^(drive|photos)\.google\.com$|^photos\.app\.goo\.gl$/.test(u.hostname)) return 'This opens a page of Google, not the file, so the app cannot use it. See “How to get the link”.';
-  return items.some(v => !v.gone && v.url === u.href) ? 'This video is on the list already.' : '';
+  return left().some(v => v.url === u.href) ? 'This video is on the list already.' : '';
 }
 
 // Opens the link as the app will, and compares. The browser can see how long and how large the picture is, but not the bytes.
 async function checkLink() {
   const url = $('vi-url').value.trim() && !linkMistake() ? link($('vi-url').value.trim()).href : '';
-  if (!url || !pick?.thumb) return drawLink(seen = {url: '', state: ''});
+  if (!url || !pick?.good) return drawLink(seen = {url: '', state: ''});
   if (seen.url === url && seen.file === pick) return seen.done;
   const mine = seen = {url, file: pick, state: 'checking'}, v = player('');
   mine.done = (async () => {
@@ -339,49 +503,84 @@ function mark(field, mistake) {
 
 async function add() {
   if (is.busy) return;
-  if (left().length >= MOST) return say(`The list is full: ${MOST} is the most. Remove one first.`, 'bad');
-  const name = tidy($('vi-name').value), bad = linkMistake();
+  const name = tidy($('vi-name').value), group = tidy($('vi-group').value), bad = linkMistake();
   if (!pick) $('vi-wrong').replaceChildren(Object.assign(document.createElement('li'), {textContent: 'Choose the file.'}));
   mark('name', name ? '' : 'Write a name.');
+  mark('group', group ? '' : 'Write a group, for example Sky.');
   if (bad) mark('url', bad);
-  const first = !pick?.thumb ? 'vi-choose' : !name ? 'vi-name' : bad ? 'vi-url' : '';
+  const first = !pick?.good ? 'vi-choose' : bad ? 'vi-url' : !name ? 'vi-name' : !group ? 'vi-group' : '';
   if (first) return $(first).focus();
-  const file = pick;
+  const file = pick, v = now;
   if (!await run('Checking the link…', '', checkLink)) return;
   if (other()) return $('vi-url').focus();
   if (pick !== file || !seen.url) return; // changed while it was looked at
-  items.push({id: crypto.randomUUID(), name, url: seen.url, seconds: Math.min(SECONDS, Math.round(file.seconds)), bytes: file.bytes, on: true, thumb: file.thumb});
-  empty();
+  items.push(Object.assign(v, {name, group, url: seen.url}));
+  together();
+  $('vi-box').close();
   draw();
-  say('Added at the end of the list. Press “Publish changes” to show it in the app.', 'good');
-  $('vi-publish').focus();
-}
-
-function empty() {
-  pick = null;
-  seen = {url: '', state: ''};
-  $('vi-name').value = $('vi-url').value = '';
-  mark('name', '');
-  drawPick();
-  drawLink();
-  count();
+  say(`Added at the end of ${group}. Press “Publish changes” to show it in the app.`, 'good');
 }
 
 const count = () => $('vi-count').textContent = `${$('vi-name').value.length} / 40`;
 
 // ---- What app.js calls ----
 
-export const unsaved = () => changed() || !!(ready && $('vi-form') && (pick || $('vi-name').value || $('vi-url').value));
+export const unsaved = () => changed() || !!(ready && adding && $('vi-box')?.open && (pick || $('vi-name').value || $('vi-url').value));
 
 export function start() {
   saved = [];
   items = [];
+  stock = [];
+  shown = '';
   ready = false;
-  empty();
   $('vi-publish').onclick = publish;
+  $('vi-new').onclick = () => is.busy ? undefined : left().length >= MOST ? say(`The list is full: ${MOST} is the most. Remove one first.`, 'bad') : openBox();
+  $('vi-ready').querySelector('button').onclick = takeStock;
+  $('vi-chips').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    shown = b.dataset.group;
+    draw();
+    $('vi-chips').querySelector('[aria-pressed=true]').focus();
+  };
   $('vi-list').onclick = e => {
-    const b = e.target.closest('[data-do]');
-    if (b && !is.busy) act(b.closest('li').dataset.id, b.dataset.do);
+    const b = e.target.closest('[data-do]'), what = b?.dataset.do;
+    if (!b || is.busy) return;
+    if (what === 'up' || what === 'down') return moveGroup(b.closest('section').dataset.group, what === 'up' ? -1 : 1);
+    const v = byId(b.closest('li').dataset.id);
+    if (what === 'open') openBox(v);
+    if (what === 'undo') remove(v, false);
+    if (what === 'on') v.on = !v.on, edited(), focus(`[data-id="${v.id}"] [data-do=on]`);
+  };
+  $('vi-list').onchange = e => renameGroup(e.target);
+  // With braces: a handler that returns false stops the key or the click.
+  $('vi-list').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur() };
+
+  $('vi-form').onsubmit = e => (e.preventDefault(), adding ? add() : $('vi-box').close());
+  $('vi-close').onclick = () => $('vi-box').close();
+  $('vi-box').onclose = closed;
+  $('vi-box').onclick = e => { if (e.target === $('vi-box') && !adding) $('vi-box').close() }; // beside it
+  $('vi-size').onclick = e => e.target.dataset.is && (card = e.target.dataset.is, drawBox());
+  for (const what of ['place', 'ink', 'head', 'foot']) $('vi-' + what).onclick = e => e.target.dataset.is && setFit(what, e.target.dataset.is);
+  $('vi-shade').oninput = e => setFit('shade', Number(e.target.value) / 100);
+  $('vi-set').onclick = () => {
+    now.fit = Object.fromEntries(Object.keys(SIZES).map(s => [s, {place: 'middle', ink: 'light', shade: .5, head: 'light', foot: 'light'}]));
+    drawBox();
+    $('vi-place').querySelector('[aria-pressed=true]').focus();
+  };
+  for (const what of ['on', 'loops']) $('vi-' + what).onclick = () => (now[what] = !now[what], drawBox());
+  $('vi-move').onclick = e => e.target.dataset.step && move(e.target.dataset.step);
+  $('vi-remove').onclick = () => {
+    const v = now;
+    $('vi-box').close();
+    remove(v, true);
+  };
+  $('vi-play').onclick = play;
+  $('vi-video').onerror = () => {
+    if (!$('vi-video').getAttribute('src')) return; // stopped
+    stop();
+    drawCard();
+    $('vi-e-play').textContent = 'It does not play from its link. Check the internet, and whether the file is still there. If it is gone, remove the video from the list.';
   };
   $('vi-choose').onclick = () => $('vi-file').click();
   $('vi-file').onchange = e => {
@@ -390,16 +589,10 @@ export function start() {
     if (file) choose(file);
   };
   $('vi-name').oninput = () => (count(), mark('name', ''));
+  $('vi-name').onchange = () => setWord('name');
+  $('vi-group').onchange = () => setWord('group');
   $('vi-url').oninput = () => (seen = {url: '', state: ''}, drawLink());
   $('vi-url').onchange = () => $('vi-url').value.trim() && linkMistake() ? mark('url', linkMistake()) : checkLink();
-  $('vi-form').onsubmit = e => (e.preventDefault(), add());
-  $('vi-close').onclick = () => $('vi-play').close();
-  $('vi-play').onclose = () => letGo($('vi-video'));
-  $('vi-video').onerror = () => {
-    if (!$('vi-video').getAttribute('src')) return; // closed
-    $('vi-video').hidden = true;
-    $('vi-e-play').textContent = 'It does not play from its link. Check the internet, and whether the file is still there. If it is gone, remove the video from the list.';
-  };
 }
 
 // `again` is there for "Load the latest": then what was changed here goes. Else it stays while other pages are looked at.
@@ -407,6 +600,7 @@ export async function open(again) {
   while (is.busy) await new Promise(done => setTimeout(done, 100)); // something from the page before
   if (!$('vi-body') || $('videos').hidden || !again && changed()) return;
   if (!await run('Loading…', '', load, {retry: true}) || !$('vi-body')) return;
-  $('vi-body').hidden = $('vi-publish').hidden = false;
+  $('vi-body').hidden = $('vi-publish').hidden = $('vi-new').hidden = false;
   draw();
+  loadStock();
 }

@@ -5,8 +5,12 @@ const root = new URL('../', import.meta.url), gen = new URL('admin/public/gen/',
 rmSync(gen, {recursive: true, force: true});
 mkdirSync(gen, {recursive: true});
 
+// The Firebase version is in two places: common.js loads it, and index.html has it fetched early.
+const page = f => readFileSync(new URL(`admin/public/${f}`, root), 'utf8'), sdk = page('common.js').match(/https:[^']+firebase-/)[0];
+if (['app', 'auth', 'firestore-lite'].some(f => !page('index.html').includes(`"${sdk}${f}.js"`))) throw new Error('common.js and index.html have different Firebase versions.');
+
 // A browser loads a font when a text needs it, so the large Urdu ones cost nothing until Urdu is opened.
-const FONTS = ['Figtree-500', 'Figtree-600', 'Figtree-700', 'BricolageGrotesque-700', 'ReemKufi-700', 'NotoNastaliqUrdu-Regular', 'NotoNastaliqUrdu-Bold'];
+const FONTS = ['Figtree-500', 'Figtree-600', 'Figtree-700', 'BricolageGrotesque-700', 'ReemKufi-700', 'NotoNastaliqUrdu-Regular', 'NotoNastaliqUrdu-Bold', 'AmiriQuran-Regular'];
 for (const f of FONTS) copyFileSync(new URL(`assets/fonts/${f}.ttf`, root), new URL(`${f}.ttf`, gen));
 
 // The app's icon: assets/images/logo.png is the same picture and five times as heavy.

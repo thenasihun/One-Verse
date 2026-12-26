@@ -20,7 +20,7 @@ What each page writes, who reads it in the app, and who checks it:
 | Notice board, App update | `board/live`, `pictures/` | `lib/data/board.dart` | `tool/rules_test/rules_test.mjs` |
 | Notifications | `sent/`, `phones/` | `lib/state/news.dart` gets the messages from Google | `tool/rules_test/sent.mjs` |
 | Deletion requests | `deletions/`, which the app adds to | `lib/data/deletion.dart` | `tool/rules_test/lists.mjs` |
-| Video backgrounds | `board/videos` | `lib/data/backgrounds.dart` | `tool/rules_test/lists.mjs` |
+| Video backgrounds | `board/videos`, `pictures/` | `lib/data/backgrounds.dart` | `tool/rules_test/lists.mjs` |
 
 ## On this computer
 
@@ -53,7 +53,7 @@ videos. Each says where its screenshots are: `OUT=<folder>` keeps them there, `C
 
 ## Good to know
 
-- **A new Firebase version:** change the number in `SDK` in `common.js`, then run the test.
+- **A new Firebase version:** change the number in `SDK` in `common.js` and in the three `modulepreload` lines of `index.html`, then run the tests.
 - **A new address the page talks to** must be in `Content-Security-Policy` in `firebase.json`, or the browser blocks it. The two
   `127.0.0.1` addresses there are the emulators.
 - **Text from people** goes in with `textContent`, never as HTML.

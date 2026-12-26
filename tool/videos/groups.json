@@ -1,0 +1,8 @@
+{
+  "Mountains": ["mountains-in-mist", "ink-mountains", "crystal-lake", "red-canyon", "snow-valley", "karakoram-dawn", "moonlit-peaks", "starlit-peaks", "peaks-above-cloud", "volcano-dawn", "glacier", "storm-light", "misty-pines", "golden-hills", "green-hills", "golden-larches", "snowy-forest", "stone-towers", "pale-towers"],
+  "Sky": ["slow-clouds", "night-sky", "northern-lights", "above-the-clouds", "aurora-lake", "purple-nebula", "blue-planet", "first-snow"],
+  "Water": ["moonlit-sea", "calm-sea", "turquoise-shore", "forest-waterfall", "under-the-sea", "alpine-lake", "deep-fjord", "rain-on-window"],
+  "Plants": ["spring-blossom", "lavender-hills", "golden-wheat", "bamboo-grove", "autumn-forest", "heather-moor", "blossom-valley", "rice-terraces"],
+  "Desert": ["dunes-at-dusk", "palm-oasis", "desert-ranges", "red-mesas", "canyon-river", "painted-hills"],
+  "Light and stone": ["mosque-at-dawn", "sunlit-arches", "lantern-night", "emerald-pattern", "golden-dust", "palm-shadows"]
+}

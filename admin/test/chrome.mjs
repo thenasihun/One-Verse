@@ -26,7 +26,7 @@ export const owner = {Authorization: 'Bearer owner'};
 const plain = v => v === undefined ? undefined : 'mapValue' in v ? fields(v.mapValue) : 'arrayValue' in v ? (v.arrayValue.values ?? []).map(plain) : 'integerValue' in v ? Number(v.integerValue) : Object.values(v)[0];
 const fields = d => Object.fromEntries(Object.entries(d.fields ?? {}).map(([k, v]) => [k, plain(v)]));
 // A Date is a time, a Buffer is bytes.
-const value = v => typeof v === 'string' ? {stringValue: v} : typeof v === 'boolean' ? {booleanValue: v} : typeof v === 'number' ? {integerValue: String(v)}
+const value = v => typeof v === 'string' ? {stringValue: v} : typeof v === 'boolean' ? {booleanValue: v} : typeof v === 'number' ? Number.isInteger(v) ? {integerValue: String(v)} : {doubleValue: v}
   : v instanceof Date ? {timestampValue: v.toISOString()} : Buffer.isBuffer(v) ? {bytesValue: v.toString('base64')}
   : Array.isArray(v) ? {arrayValue: {values: v.map(value)}} : {mapValue: {fields: encode(v)}};
 const encode = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, value(v)]));
