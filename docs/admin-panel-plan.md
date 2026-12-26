@@ -123,27 +123,28 @@ but us can read the list, and Google simply does not know a made-up one.
 
 ## 5. Video backgrounds
 
-In the panel: the list with a small picture, name, length and size; the order, on or off, remove, and add. In the app:
-Share, Video, Background gets a second choice, "Videos", next to the colours. With no video on the list, or none that is
-on, the choice is not there and the screen is as it is today.
+In the panel: the videos in groups, as in the app; a group's name and order; for each video the order, on or off, name, and where
+the text goes on it. In the app: Share, Video, Background gets a second choice, "Videos", next to the colours. With no video on
+the list, or none that is on, the choice is not there and the screen is as it is today.
 
-- **The list** is one small document, read only when someone opens that choice. It holds the name, the link, the length,
-  the size and a small picture of about 10 KB for each video.
+- **The list** is one small document, read only when someone opens that choice: name, group, link, length, size, and the place
+  and colour of the text for each size of card. With 55 videos it is about 30 KB. The small pictures are documents of their own,
+  about 10 KB each. A picture never changes, so a phone reads each one once and keeps it.
 - **A video** is downloaded the first time someone picks it, with its progress shown, and kept on the phone. The app looks
   after the space, as it does for its other temporary files.
 - **What the panel accepts:** an upright MP4, 720 × 1280 or larger, up to 30 seconds, up to 8 MB. The page checks this and
-  makes the small picture when the file is chosen. The app repeats it for longer ayahs, with its end running into its
+  makes the small picture, and finds the best place for the text, when the file is chosen. The app repeats it for longer ayahs, with its end running into its
   beginning, cuts it to the shape for Post, Square and Wide, and darkens it a little so that the ayah is easy to read.
 - **Sharing:** the app puts its videos together on the phone with FFmpeg. A moving background is more work for the phone. If
   a phone cannot do it, the app offers the colour instead. **Not measured yet: how long it takes on a cheap phone.** Do that
   before the first video goes on the list.
 - **What they show:** nature and buildings only, no people, and videos we have the right to use.
 
-**Where the files are without a card.** On [GitHub Releases](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases)
-of this repository: up to 2 GiB a file and no limit on what is downloaded in total. GitHub may still
-[slow down or limit an account that uses far more than others](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies),
-so this is for the start. The panel keeps links, so the files can move to our own website or to Cloud Storage at any time
-without a new version of the app.
+**Where the files are without a card.** On a second website in the same Firebase project, `nasihun-one-verse-videos.web.app`, made
+by `tool/videos/site.mjs`. Not on GitHub: decided on 2026-12-26, to keep the repository small. The free plan gives 10 GB of space
+and 10 GB of downloads a month, for all our websites there together, which is about 1,500 videos a month. The panel keeps links,
+so the files can move at any time without a new version of the app. Best next place:
+[Cloudflare R2](https://developers.cloudflare.com/r2/pricing/), with 10 GB free and no limit on downloads.
 
 ## Free plan or card
 
@@ -153,7 +154,7 @@ without a new version of the app.
 | Notice board, update reminder | All of it | Nothing |
 | Push notifications | Written and sent in our panel | Sending at a set time |
 | Data deletion | One press in the panel | By itself, each night |
-| Video backgrounds | The files on GitHub or our own website, their links in the panel | The panel uploads them, to Cloud Storage, [which Spark no longer has](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024) |
+| Video backgrounds | The files on a second website of ours, 10 GB of downloads a month; their links in the panel | The panel uploads them, to Cloud Storage, [which Spark no longer has](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024) |
 | BigQuery | Data kept 60 days | Kept as long as we want |
 
 Blaze has the same free amounts first and charges only above them. Also free there: [2 million function calls a month](https://firebase.google.com/pricing)

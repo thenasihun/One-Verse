@@ -124,15 +124,16 @@ const x = (n) => 'x'.repeat(n);
 // Each video is checked by the page before it writes and by the app after it reads; the rules look at the list only, because
 // one request may take 1000 steps there. So here each field is as large as the page lets it be.
 const list = (n) => ({ items: Array.from({ length: n }, (_, i) => ({
-  id: `${x(62)}${10 + i}`, name: 'ک'.repeat(40), url: `https://nasihun.com/${x(480)}`, seconds: 30, bytes: 8_000_000, on: true, thumb: Buffer.alloc(15 * 1024, 7),
+  id: `${x(62)}${10 + i}`, name: 'ک'.repeat(40), url: `https://nasihun.com/${x(480)}`, seconds: 30, bytes: 8_000_000, on: true,
+  picture: x(64), group: 'ک'.repeat(20), loops: true, fit: Object.fromEntries(['story', 'post', 'square', 'wide'].map((s) => [s, { place: 'middle', ink: 'light', shade: 0.46, head: 'light', foot: 'light' }])),
 })) });
 
 await remove('board/videos', 'owner');
 for (const [name, who] of Object.entries(strangers)) await refuses(`${name} starts the list`, create('board/videos', list(1), who));
-await allows('an admin starts it, with a full list', create('board/videos', list(60), admin));
+await allows('an admin starts it, with a full list', create('board/videos', list(100), admin));
 await allows('the app reads it, without a sign-in', get('board/videos'));
-await refuses('a list of 61', update('board/videos', list(61), admin));
-for (const n of [0, 1, 59, 60]) await allows(`a list of ${n}`, update('board/videos', list(n), admin));
+await refuses('a list of 101', update('board/videos', list(101), admin));
+for (const n of [0, 1, 99, 100]) await allows(`a list of ${n}`, update('board/videos', list(n), admin));
 await refuses('no list', update('board/videos', {}, admin));
 await refuses('a list that is a map', update('board/videos', { items: { 0: list(1).items[0] } }, admin));
 await refuses('a list that is text', update('board/videos', { items: 'x' }, admin));
@@ -142,7 +143,7 @@ for (const [name, who] of Object.entries(strangers)) {
   await refuses(`${name} changes the list`, update('board/videos', list(2), who));
   await refuses(`${name} deletes the list`, remove('board/videos', who));
 }
-check('after all refusals it is the full list', JSON.parse((await get('board/videos')).body).fields.items.arrayValue.values.length === 60);
+check('after all refusals it is the full list', JSON.parse((await get('board/videos')).body).fields.items.arrayValue.values.length === 100);
 
 // ---- Leaving it as it was ----
 

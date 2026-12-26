@@ -13,7 +13,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | Notifications | News to people's phones, first to your own phone, then to everyone who allows it. English and Urdu, a picture, and what a tap opens. More than two a week asks twice | The next release |
 | App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it | The next release |
 | Deletion requests | "Delete my data" from the app arrives here. "Delete at Google" passes a request on; the page shows which ones are due | The next release. Until then people send an email |
-| Video backgrounds | The videos in Share › Video › Background: add, order, on or off, remove | The next release |
+| Video backgrounds | The videos in Share › Video › Background: groups, order, on or off, names, and where the text goes on each | The next release |
 
 **Notice board and App update:** people see a change the next time they open the app, but the app looks at most once every
 15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
@@ -29,6 +29,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | The update card and the important update | `lib/state/app_update.dart`, `lib/ui/widgets/update_card.dart`, `PlayUpdates.kt` |
 | Deletion requests in the app | `lib/data/deletion.dart`, `lib/ui/stats_sheet.dart` |
 | Video backgrounds in the app | `lib/data/backgrounds.dart`, `lib/ui/widgets/background_*.dart`, the end of `lib/data/exporter.dart` |
+| The website with the videos | `tool/videos/` |
 | Who may read and write | `firestore.rules`, tested by `tool/rules_test/` |
 | Hosting, database location, emulators | `firebase.json` |
 
@@ -36,8 +37,9 @@ In the database:
 
 | Where | What | Who reads it | Who writes it |
 |---|---|---|---|
-| `board/live`, `pictures/` | The notice and the important update | Anyone: the app has no sign-in | Admins |
+| `board/live` | The notice and the important update | Anyone: the app has no sign-in | Admins |
 | `board/videos` | The list of video backgrounds | Anyone | Admins |
+| `pictures/` | The notice's picture, and a small one of each video | Anyone | Admins |
 | `deletions/` | The codes of installs that asked for deletion | Admins | Anyone can add one, nobody can change it but an admin |
 | `sent/`, `phones/` | The notifications that were sent, and our own test phones | Admins | Admins |
 | `admins/` | The list of accounts | Each person only their own email | Nobody, only by hand in the console: a stolen sign-in cannot add another one |
@@ -180,17 +182,48 @@ Keep to what is about One Verse itself:
 ## Add a video background
 
 The file: an upright MP4 (H.264), 720 × 1280 or larger, 1 to 30 seconds, up to 8 MB. Nature and buildings, no people, and only
-videos we have the right to use. The page checks all it can and says how to correct the rest.
+videos we have the right to use. At most 100 on the list.
 
-1. Choose the file on the page.
-2. Put the file on GitHub as a release of this repository; the page has the steps under "How to get the link".
-   A YouTube link does not work, unlisted or not: YouTube gives out a page that plays the video, not the file, and the app needs
-   the file to make the shared video from it.
-3. Put its link on the page. The page opens it and compares.
-4. **Add to the list**, then **Publish changes**.
+**Our own videos** are on a website of ours, `https://nasihun-one-verse-videos.web.app`, not on GitHub: they would make the
+repository very large. The panel knows what is there and offers what is not on the list yet.
 
-The app makes the end of the video run into its beginning, so any calm video can be repeated. Do not remove a file from GitHub
-while it is on the list. An app keeps up to 60 MB of videos on the phone, those used last.
+1. Put the file in the folder with the others, add it to `backgrounds.json` there, and to a group in `tool/videos/groups.json`.
+2. Put the website online:
+
+   ```sh
+   node tool/videos/site.mjs <the folder>
+   firebase deploy --only hosting --config build/videos-site/firebase.json --project nasihun-one-verse
+   ```
+
+3. In the panel, on the page Video backgrounds: **Add all** (or **Add it**), look through them, then **Publish changes**.
+
+A deployment is the whole website: a video that is no longer in the folder is gone, also for phones that have it on their list.
+So remove it in the panel first. Keep a second copy of the folder somewhere: the videos are not in this repository.
+
+**A video from somewhere else:** **Add a video**, choose the file, write its name, group and link. The page checks the file, says
+how to correct what is wrong, finds the best place for the text, and compares the link with the file. A YouTube link does not
+work, unlisted or not: YouTube gives out a page that plays the video, not the file, and the app needs the file to make the shared
+video from it.
+
+### What can be changed without an app update
+
+Press a video to open it. The card there is the app's own, with a real ayah on the video.
+
+| In the panel | In the app |
+|---|---|
+| Groups: name and order | The row of groups above the videos |
+| Order in a group, on or off, remove | What is shown, and in which order |
+| Name | Read out by screen readers |
+| Place, text, veil, surah's name, credits, for each of the four sizes | What **Auto** does. People can still choose another place or colour |
+| Repeats by itself | On: played again as it is. Off: the app lets the end melt into the beginning |
+
+### How much the website can give out
+
+Firebase's free plan gives [10 GB a month](https://firebase.google.com/pricing), for all our websites there together. A video is about 6.6 MB, so
+that is about 1,500 downloads. Above it **the videos and this panel are both off until the next month**; an app without videos
+shows its colours, and videos already on a phone go on working. See how much is used: Firebase console › Hosting › Usage.
+Before many people have the release, move the files to a place without that limit. Only the links change, so the app needs no
+update: a different `HOST` in `admin/public/pages/videos.js` and `tool/videos/site.mjs`, then **Take the newer** in the panel.
 
 ## Test a notice
 

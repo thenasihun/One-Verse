@@ -11,6 +11,11 @@
 <link rel="stylesheet" href="/pages/notifications.css">
 <link rel="stylesheet" href="/pages/deletion.css">
 <link rel="stylesheet" href="/pages/videos.css">
+<!-- What app.js asks for next, so that it is fetched at once. build.mjs checks the version. -->
+<link rel="modulepreload" href="/common.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore-lite.js">
 <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -115,7 +120,7 @@
 <section id="analytics" class="roomy" hidden></section>
 <section id="notifications" hidden></section>
 <section id="deletion" hidden></section>
-<section id="videos" hidden></section>
+<section id="videos" class="roomy" hidden></section>
 
 </main>
 </div>
