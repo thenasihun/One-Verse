@@ -50,7 +50,9 @@ resource has its own Licence tab, which loads only in a browser, so read it befo
 | **AlfaazPlus/QuranAppTopicsCMS** (GitHub) | SQLite: about 2.5k topics, 3.5k titles, 1.7k relations, 31k topic-to-ayah links | The source is not stated; it has ontology and thematic flags like QUL's | The app using it (QuranApp) is GPL-3.0; the database licence is not stated | Looks close to QUL topics; prefer QUL, the documented source |
 | **talhamahamud/Quran-Index** (GitHub) | Verses "structured by topics and surah" | Not documented | None shown | Not usable without documentation |
 | **ymorsi7/QuranicSentiment** (GitHub) | All 6,236 ayahs in 6 emotions: joyful, peaceful, angry, fearful, remorseful, reflective | Emotion-word dictionaries with VADER and TextBlob, which are automatic sentiment tools made for English social media; no scholarly review mentioned | MIT | **Not recommended**: automatic labels are not right for the Quran |
-| **Kaggle: Quranic Thematic & Emotional Annotation Dataset** (nabeelqureshitiii) | Thematic and emotion annotations for emotion-aware recommendation | Not visible from here (kaggle.com is blocked in this environment) | MIT according to its metadata | Open it from a normal browser and check how the labels were made before using it |
+| **ELQV: Emotionally-Labeled Quran Verses** ([GitHub](https://github.com/Arwaalmrzoqi/ELQV); Almarzoqi and Alsuhaibani, *Journal of King Saud University CIS* 37, 2025) | 2,100 ayahs (2,087 different ones) in 4 emotions: fear 675, joy 589, anger 495, sadness 341. `ELQVv2.csv` adds 7 English translations | Ayahs chosen with the *Encyclopedia of Thematic Interpretation of Quranic Studies*; labelled by 24 specialists with PhDs in Islamic law or Arabic linguistics; 4 ayahs have conflicting labels | CC0 1.0 | The best scholarly dataset, but a label is the emotion **in** the ayah, not what to read when you feel it (44:22, a prophet's complaint about his people, is "sadness"; 55:13 is "anger"). Use as a pool, not as the list |
+| **Kaggle: Quranic Thematic & Emotional Annotation Dataset** (Ghulam Muhammad Nabeel, January 2026) | All 6,236 ayahs with Arabic, Urdu and English, plus tags, a category, an emotion and a context. Emotions include Fear, Awe, Hope, Determination, Anger at Injustice, Gratitude, Sadness, Comfort, Repentance, Patience, Love of Allah, Joy, Humility, Compassion, Brotherhood (15 with 15+ ayahs, 7 rarer) | Not stated (probably model-made). One paper under review uses it (AbdZam/quranic-emotion-classification-audit) | MIT | Useful candidates for feelings that have no agreed ayahs yet (Comfort, Hope, Repentance, Patience). The download needs a Kaggle login |
+| **Feelings lists in open-source apps**: Fathir2001/verses (12 feelings), Anikhe00/sakinah (13), muwattah/emotions (10), SalahSync PR 11 (8), and Tarteel's blog [Verses of Quran for when…](https://tarteel.ai/blog/verses-of-quran-for-when/) | Hand-picked "when you feel X, read this" ayahs, the same task as ours | Editorial; Sakinah cross-checks its text against the King Fahd Complex text | None of the four app repositories has a licence | Do not copy their text; use only which ayah goes with which feeling, to see where lists agree (table below) |
 | **Tanzil** (`tanzil.net`) | Quran text and many translations | Audited text | Tanzil terms (verbatim text, credit) | Text only, no topics |
 
 ---
@@ -61,8 +63,28 @@ resource has its own Licence tab, which loads only in a browser, so read it befo
    take QUL Ayah Topics. It is documented and scholarly, built on Ibn Kathir and *The Clear Quran*.
    - Show 5–10 ayahs a topic, with a "show all" option.
 2. **Moods** (sad, anxious, lonely, grateful, angry, hopeless, happy):
-   - No reliable dataset exists.
-   - Build a short hand-made list of well-known ayahs, for example:
+   - Updated 27 December: no dataset answers "what to read when you feel X" by scholars, but three sources help
+     (ELQV, the Kaggle set and the app lists in 2.2). Where 2 or more independent lists agree:
+
+     | Feeling | Ayahs (number of lists that agree) |
+     |---|---|
+     | Sad | 94:5–8 (5), 3:139 (3), 12:86–87 (2) |
+     | Anxious | 65:2–3 (4), 13:28 (4), 9:51 (3) |
+     | Guilty | 39:53 (5), 4:110 (2) |
+     | Grateful | 14:7 (5), 55:13 (2), 2:152 (2) |
+     | Angry | 3:134 (4), 41:34 (2) |
+     | Lonely | 50:16 (4), 2:186 (2) |
+     | Hopeless | 12:86–87 (4), 39:53 (2) |
+     | Overwhelmed | 2:286 (3), 94:5–8 (3) |
+     | Afraid | 3:173 (2), 20:46 (2) |
+     | Happy | 93:11 (2), 55:13 (2) |
+     | Peaceful | 13:28 (2) |
+     | Lazy in worship | 94:5–8 (2) |
+
+     Lists counted: the four apps, Tarteel's blog and our own list below. 18 of the 30 feelings have at least one
+     ayah from a list; the other 12 (such as grieving, wronged, worried about money) need candidates from the
+     Kaggle labels and QUL topics.
+   - Our first hand-made list, for example:
      - sad: 94:5–6, 2:286, 9:40, 12:86, 3:139
      - anxious: 13:28, 65:3, 2:152
      - hopeless: 39:53, 12:87
