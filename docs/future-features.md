@@ -15,6 +15,32 @@ Sudais & Shuraim) is built on the `feature/design-round1` branch.
 | 5 | Firebase Analytics, Crashlytics, Performance, BigQuery export | Farhan's Firebase project access first. No personal data; events for screens, playback errors and share exports. | Waiting for access |
 | 6 | Quran Reels | Last. On its own branch, local or beta builds only. Never deployed unless Farhan says so. | Not started |
 
+## Share studio: text and word by word (26 December 2026)
+
+Built on `feature/design-round1` after the boards on the canvas page "Studio: text aur videos":
+
+- A **Style** tool (between Background and Size) in three parts: Place (Auto, Top, Middle, Bottom; Together or Apart),
+  Text size (ayah and meaning, two steps smaller or larger each) and Ink and veil (Auto, Light, Dark, five inks; a soft
+  veil behind the text only). One button puts everything back to Auto. The code is in `lib/ui/widgets/card_text.dart`.
+- **Word by word** in a video's Audio tool: on by default for reciters with word timings, styles Fill, Colour and Glow,
+  a preview that lights one word after another, and a warning before the export when the passage has too many words.
+- With nothing changed, a colour card draws the same pixels as before (checked on 144 cards).
+- Waiting for the video backgrounds code (`feature/admin-panel`): Auto from each video's measured `fit`
+  (`CardFit.fromJson` reads it), the grouped picker for 55 videos, and loops without the dissolve.
+
+## Boards waiting for approval (canvas page "Aage ke features")
+
+| Board | What it shows |
+|---|---|
+| Topics, and one topic | Browse by topic from QUL (Tarteel's Quranic Universal Library), passages of 1–5 ayahs, Play all, Save as playlist |
+| Studio: matched to this ayah | A first row of videos chosen by the ayah's theme |
+| Quran Reels (beta) | The vertical feed and its filter sheet. Never released without Farhan's word |
+| Storage and downloads | The cache rules (row 1 above) and a download queue of 10–12 files at a time (row 3) |
+| Settings | A full settings screen with a "Share anonymous usage" switch (row 5) |
+
+Open points on these boards: QUL's "ayah themes" needs Tarteel's permission ("ayah topics" is CC BY 4.0); the topic
+counts and sizes on the boards are examples.
+
 ## Open decisions for Farhan
 
 - **Player switch:** Player A (the three-icon switch at the top) is built. Player B (two buttons under the controls) is not.

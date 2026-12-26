@@ -22,12 +22,13 @@ import 'widgets/quran_text.dart';
 /// there instead of to the player, and [selected] is the one ticked.
 /// [surah] puts the reciters it is saved with first (default: the surah in
 /// the player).
-void showReciterSheet(BuildContext context, {bool voices = false, ValueChanged<Reciter>? onPick, String? selected, int? surah}) {
+/// [filter]: the chip it opens on, such as 'Word sync'.
+void showReciterSheet(BuildContext context, {bool voices = false, ValueChanged<Reciter>? onPick, String? selected, int? surah, String filter = 'All'}) {
   final pb = context.read<Playback>();
   showOvSheet(context,
       title: voices ? 'Translation voice' : 'Choose a reciter',
       scroll: false,
-      builder: (_) => _ReciterPicker(voices: voices, onPick: onPick, selected: selected, surah: surah ?? (pb.hasSession ? pb.surah : null)));
+      builder: (_) => _ReciterPicker(voices: voices, onPick: onPick, selected: selected, surah: surah ?? (pb.hasSession ? pb.surah : null), filter: filter));
 }
 
 class _ReciterPicker extends StatefulWidget {
@@ -35,14 +36,15 @@ class _ReciterPicker extends StatefulWidget {
   final ValueChanged<Reciter>? onPick;
   final String? selected;
   final int? surah;
-  const _ReciterPicker({required this.voices, this.onPick, this.selected, this.surah});
+  final String filter;
+  const _ReciterPicker({required this.voices, this.onPick, this.selected, this.surah, this.filter = 'All'});
   @override
   State<_ReciterPicker> createState() => _ReciterPickerState();
 }
 
 class _ReciterPickerState extends State<_ReciterPicker> {
   String q = '';
-  String filter = 'All';
+  late String filter = widget.filter;
 
   @override
   Widget build(BuildContext context) {

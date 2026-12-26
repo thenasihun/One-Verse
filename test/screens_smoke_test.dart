@@ -39,6 +39,8 @@ import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/listen/listen_screen.dart';
 import 'package:oneverse/ui/playlists_screen.dart';
 import 'package:oneverse/ui/screens/about_screen.dart';
+import 'package:oneverse/ui/share_studio.dart';
+import 'package:oneverse/ui/widgets/card_text.dart';
 import 'package:oneverse/ui/sheets.dart';
 import 'package:oneverse/ui/shell.dart';
 import 'package:oneverse/ui/study.dart';
@@ -527,6 +529,19 @@ _Open _sheet(void Function(BuildContext context) show) => (t, w) async {
       await t.pump(const Duration(milliseconds: 400));
     };
 
+/// The share studio, with [steps] tapped in turn (texts on screen), each
+/// followed by a short wait.
+_Open _studio(List<String> steps) => (t, w) async {
+      await t.pumpWidget(w.app(const ShareStudio(surah: 67, ayah: 2)));
+      await t.pump();
+      for (final s in steps) {
+        await t.tap(find.text(s).last);
+        await t.pump(const Duration(milliseconds: 300));
+      }
+      // The preview lights the next word.
+      await t.pump(const Duration(milliseconds: 700));
+    };
+
 // ---------------------------------------------------------------- the cases
 
 const _reciters = {
@@ -573,6 +588,44 @@ void main() {
     });
   });
 
+  testWidgets('the studio card takes the Style choices, and word by word follows the reciter', (t) async {
+    _phone(t, 1);
+    final w = (await t.runAsync(() => _World.create(reciterId: 'ar.alafasy', livedIn: true, playing: false)))!;
+    try {
+      await t.pumpWidget(w.app(const ShareStudio(surah: 67, ayah: 2)));
+      await t.pump();
+      ShareCard card() => t.widget<ShareCard>(find.byType(ShareCard));
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.tap(f);
+        await t.pump(const Duration(milliseconds: 300));
+      }
+
+      await tap(find.text('Style'));
+      await tap(find.text('Top'));
+      expect(card().text.place, CardPlace.top);
+      await tap(find.text('Ink and veil'));
+      await tap(find.text('Strong'));
+      expect(card().text.veil, CardVeil.strong);
+      await tap(find.byTooltip('All to Auto'));
+      expect(card().text.isAuto, isTrue);
+
+      await tap(find.text('Video'));
+      expect(find.text('Word by word'), findsOneWidget);
+      expect(find.text('Glow'), findsOneWidget);
+      expect(card().wordStyle, WordStyle.glow);
+      await t.pump(const Duration(milliseconds: 1400));
+      expect(card().highlight, isNot(-2), reason: 'the preview lights a word');
+      await tap(find.byType(Switch));
+      expect(find.text('Glow'), findsNothing);
+      await t.pump(const Duration(milliseconds: 700));
+      expect(card().highlight, -2, reason: 'no word lit with word by word off');
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      await t.runAsync(w.dispose);
+    }
+  });
+
   for (final scale in [1.0, 1.3]) {
     final x = '${scale}x';
 
@@ -604,6 +657,10 @@ void main() {
       each('Listen: focus', _listen(ListenView.focus));
       each('Go to ayah sheet', _sheet((c) => showJumpSheet(c, 67, (_) {})));
       each('Memorise sheet', _sheet(showLoopSheet));
+      each('Share studio: Style, place', _studio(['Style', 'Top', 'Apart']));
+      each('Share studio: Style, text size', _studio(['Style', 'Text size']));
+      each('Share studio: Style, ink and veil', _studio(['Style', 'Ink and veil', 'Dark', 'Strong']));
+      each('Share studio: video, word by word', _studio(['Video', 'Audio']));
     }
   }
 }

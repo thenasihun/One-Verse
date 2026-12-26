@@ -18,6 +18,8 @@ class LineIcons {
   static const translation = 'M4 5h8M8 3v2m3 0c-1 5-4 8-7 9m2-5c1 2 3 4 6 5M13 21l4-9 4 9m-7-3h6';
   static const sleep = 'M20 14A8 8 0 1110 4a7 7 0 0010 10z';
   static const upNext = 'M4 6h16M4 12h10M4 18h7M17 15l4 3-4 3z';
+  /// The share studio's Style tool: a large A and a small a.
+  static const textStyle = 'M3 19L8.5 5 14 19M5.2 14h6.6M15.6 15.6a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0M21 12.6V19';
   /// A status ring: the board's dashed circle (dash 4.2, gap 2.6) as eight
   /// arcs, around a play mark.
   static const status = 'M13.18 3.58A8.5 8.5 0 0 1 16.97 5.11M18.79 6.88A8.5 8.5 0 0 1 20.39 10.64'
