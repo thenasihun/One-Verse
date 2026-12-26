@@ -8,6 +8,7 @@ import '../../state/playback.dart';
 import '../../state/settings.dart';
 import '../sheets.dart';
 import '../widgets/common.dart';
+import '../widgets/line_icon.dart';
 import 'ayah_list_view.dart';
 import 'dock.dart';
 import 'focus_view.dart';
@@ -130,26 +131,11 @@ class _ListenScreenState extends State<ListenScreen> {
         ),
         child: SafeArea(
           bottom: false,
-          child: Column(children: [
-            GestureDetector(
-              // Pull the top bar down to close.
-              onVerticalDragUpdate: (d) => _pull += d.delta.dy,
-              onVerticalDragEnd: (d) {
-                if (_pull > 70 || (d.primaryVelocity ?? 0) > 700) Navigator.maybePop(context);
-                _pull = 0;
-              },
-              child: SizedBox(
-                height: 60,
-                child: Row(children: [
-                  const SizedBox(width: 8),
-                  RoundIcon(Icons.keyboard_arrow_down_rounded, tooltip: 'Close', size: 44, onTap: () => Navigator.maybePop(context)),
-                  Expanded(child: Center(child: ViewSwitch(value: view, onChanged: _switch))),
-                  _SavedButton(surah: seed),
-                  const SizedBox(width: 8),
-                ]),
-              ),
-            ),
-            Expanded(
+          // The top bar over the view, so the name a long press shows on
+          // the switch is not covered by the card under it.
+          child: Stack(children: [
+            Positioned.fill(
+              top: 64,
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 220),
                 switchInCurve: Curves.easeOutCubic,
@@ -159,6 +145,44 @@ class _ListenScreenState extends State<ListenScreen> {
                   child: SlideTransition(position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(a), child: child),
                 ),
                 child: KeyedSubtree(key: ValueKey(view), child: body),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              height: 64,
+              child: GestureDetector(
+                // Pull the top bar down to close, from anywhere on it.
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragUpdate: (d) => _pull += d.delta.dy,
+                onVerticalDragEnd: (d) {
+                  if (_pull > 70 || (d.primaryVelocity ?? 0) > 700) Navigator.maybePop(context);
+                  _pull = 0;
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  // As wide on both sides, so the switch sits in the middle.
+                  child: Row(children: [
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: IconButton(
+                        tooltip: 'Close',
+                        padding: EdgeInsets.zero,
+                        style: IconButton.styleFrom(minimumSize: const Size(44, 44), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: LineIcon(LineIcons.chevronDown, size: 26, color: c.fg),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Center(child: ViewSwitch(value: view, onChanged: _switch))),
+                    const SizedBox(width: 8),
+                    _SavedButton(surah: seed),
+                    const SizedBox(width: 12),
+                  ]),
+                ),
               ),
             ),
           ]),

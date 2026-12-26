@@ -13,6 +13,9 @@ import '../../data/exporter.dart';
 class BackgroundShade extends StatelessWidget {
   const BackgroundShade({super.key});
 
+  /// What the card's ink is chosen for: under the shade every video counts as dark.
+  static const ground = [Color(0xFF120608)];
+
   @override
   Widget build(BuildContext context) => const DecoratedBox(
         decoration: BoxDecoration(

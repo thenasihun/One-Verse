@@ -11,8 +11,9 @@ import '../widgets/common.dart';
 
 /// The surah as a strip of ayahs, each as long as its recitation. Played
 /// ayahs are light, the current one is gold with the thumb at its progress.
-/// Sliding across it names the ayah under the finger with a light tick, and
-/// letting go plays from there.
+/// Sliding across it names the ayah under the finger in a bubble, with a
+/// light tick at each ayah, and a larger thumb; the ayah playing stays a
+/// light gold. Letting go plays from there.
 class AyahSeek extends StatefulWidget {
   /// The time under the strip and "Ayah 2 of 30", which opens Go to ayah.
   final bool showTimes;
@@ -91,6 +92,7 @@ class _AyahSeekState extends State<AyahSeek> {
                             current: pb.ayah,
                             progress: p,
                             drag: _drag,
+                            dragX: _dragX,
                             played: c.fg.withValues(alpha: 0.62),
                             rest: c.fg.withValues(alpha: 0.2),
                             gold: c.gold,
@@ -100,10 +102,12 @@ class _AyahSeekState extends State<AyahSeek> {
                       ),
                     ),
                     if (_drag != null)
+                      // Centred over the finger, its point just above the
+                      // thumb, kept on the screen at the ends.
                       Positioned(
-                        left: (_dragX - 40).clamp(-8.0, w - 72),
-                        bottom: 30,
-                        width: 80,
+                        left: (_dragX - 50).clamp(-20.0, w - 80),
+                        bottom: 39,
+                        width: 100,
                         child: IgnorePointer(child: Center(child: _Bubble('Ayah $_drag'))),
                       ),
                   ]),
@@ -114,26 +118,30 @@ class _AyahSeekState extends State<AyahSeek> {
           if (widget.showTimes)
             ValueListenableBuilder<Duration>(
               valueListenable: pb.surahPosition,
-              builder: (_, pos, _) => Row(children: [
-                SizedBox(width: 64, child: Text(fmtDur(pos), style: T.ui(12, w: FontWeight.w600, color: c.fg3))),
-                Expanded(
-                  child: Center(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => showJumpSheet(context, pb.surah, (a) => pb.seekToAyah(a, autoplay: true)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        child: Text('Ayah ${_drag ?? pb.ayah} of ${spans.length}',
-                            style: T.ui(12.5, w: FontWeight.w700, color: _drag != null ? c.gold : c.fg)),
+              // 24 high at least, the times centred on the "Ayah N of M" button.
+              builder: (_, pos, _) => ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 24),
+                child: Row(children: [
+                  SizedBox(width: 64, child: Text(fmtDur(pos), style: T.ui(12, w: FontWeight.w600, color: c.fg3))),
+                  Expanded(
+                    child: Center(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => showJumpSheet(context, pb.surah, (a) => pb.seekToAyah(a, autoplay: true)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          child: Text('Ayah ${_drag ?? pb.ayah} of ${spans.length}',
+                              style: T.ui(12.5, w: FontWeight.w700, color: _drag != null ? c.gold : c.fg)),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  width: 64,
-                  child: Text('−${fmtDur(len - pos)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
-                ),
-              ]),
+                  SizedBox(
+                    width: 64,
+                    child: Text(fmtLeft(len, pos), textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                  ),
+                ]),
+              ),
             ),
         ]);
       },
@@ -147,20 +155,18 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
+    return Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
       Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: c.gold,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 14, offset: Offset(0, 6))],
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 24, offset: Offset(0, 10))],
         ),
-        child: Text(text, style: T.ui(12.5, w: FontWeight.w800, color: c.goldInk)),
+        child: Text(text, maxLines: 1, style: T.ui(13.5, w: FontWeight.w800, color: c.bg)),
       ),
-      Transform.translate(
-        offset: const Offset(0, -5),
-        child: Transform.rotate(angle: math.pi / 4, child: Container(width: 9, height: 9, color: c.gold)),
-      ),
+      // The point, centred on the bottom edge.
+      Positioned(bottom: -5, child: Transform.rotate(angle: math.pi / 4, child: Container(width: 10, height: 10, color: c.gold))),
     ]);
   }
 }
@@ -170,12 +176,14 @@ class _StripPainter extends CustomPainter {
   final int current;
   final double progress;
   final int? drag;
+  final double dragX; // where the finger is, while [drag] is set
   final Color played, rest, gold, thumb;
   _StripPainter({
     required this.spans,
     required this.current,
     required this.progress,
     required this.drag,
+    required this.dragX,
     required this.played,
     required this.rest,
     required this.gold,
@@ -199,24 +207,31 @@ class _StripPainter extends CustomPainter {
       x += w;
       if (right <= left) continue;
       final isCur = a == current, isDrag = a == drag;
-      final h = isCur || isDrag ? 12.0 : 6.0;
-      final color = isDrag
+      // While sliding, the strip fills up to the finger and the ayah playing
+      // stays a thin light gold.
+      final big = drag != null ? isDrag : isCur;
+      final h = big ? 12.0 : 6.0;
+      final color = big
           ? gold
           : isCur
-              ? (drag != null ? gold.withValues(alpha: 0.6) : gold)
-              : a < current
+              ? gold.withValues(alpha: 0.6)
+              : a < (drag ?? current)
                   ? played
                   : rest;
       canvas.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTRB(left, mid - h / 2, right, mid + h / 2), Radius.circular(h >= 12 ? 4 : 3)),
         Paint()..color = color,
       );
-      if (isCur && drag == null) thumbAt = Offset(left + (right - left) * progress.clamp(0.0, 1.0), mid);
+      if (big) thumbAt = Offset(drag != null ? dragX.clamp(left, right) : left + (right - left) * progress.clamp(0.0, 1.0), mid);
     }
-    if (thumbAt != null) {
-      canvas.drawCircle(thumbAt, 13, Paint()..color = gold.withValues(alpha: 0.35));
-      canvas.drawCircle(thumbAt, 9, Paint()..color = thumb);
-    }
+    if (thumbAt != null) _thumb(canvas, thumbAt);
+  }
+
+  /// The thumb with a gold ring; larger while it is held.
+  void _thumb(Canvas canvas, Offset at) {
+    final r = drag != null ? 12.0 : 9.0;
+    canvas.drawCircle(at, r + 4, Paint()..color = gold.withValues(alpha: 0.35));
+    canvas.drawCircle(at, r, Paint()..color = thumb);
   }
 
   /// Too many ayahs to tell apart: played and coming as two bars, the
@@ -237,23 +252,26 @@ class _StripPainter extends CustomPainter {
       canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(l, mid - h / 2, r, mid + h / 2), Radius.circular(h >= 12 ? 4 : 3)), Paint()..color = color);
     }
 
-    final (cl, cr) = at(current);
-    bar(0, cl - 2, 6, played);
-    bar(cr + 2, size.width, 6, rest);
-    bar(cl, cr, 12, drag != null ? gold.withValues(alpha: 0.6) : gold);
     if (drag != null) {
+      final (cl, cr) = at(current);
       final (dl, dr) = at(drag!);
+      bar(0, dl - 2, 6, played);
+      bar(dr + 2, size.width, 6, rest);
+      if (current != drag) bar(cl, cr, 6, gold.withValues(alpha: 0.6));
       bar(dl, dr, 12, gold);
+      _thumb(canvas, Offset(dragX.clamp(dl, dr), mid));
     } else {
-      final t = Offset(cl + (cr - cl) * progress.clamp(0.0, 1.0), mid);
-      canvas.drawCircle(t, 13, Paint()..color = gold.withValues(alpha: 0.35));
-      canvas.drawCircle(t, 9, Paint()..color = thumb);
+      final (cl, cr) = at(current);
+      bar(0, cl - 2, 6, played);
+      bar(cr + 2, size.width, 6, rest);
+      bar(cl, cr, 12, gold);
+      _thumb(canvas, Offset(cl + (cr - cl) * progress.clamp(0.0, 1.0), mid));
     }
   }
 
   @override
   bool shouldRepaint(_StripPainter o) =>
-      o.current != current || o.progress != progress || o.drag != drag || o.spans != spans || o.played != played || o.gold != gold;
+      o.current != current || o.progress != progress || o.drag != drag || o.dragX != dragX || o.spans != spans || o.played != played || o.gold != gold;
 }
 
 /// For a recording without ayah timings: one bar across the whole surah.
@@ -284,11 +302,11 @@ class _SurahSeekState extends State<SurahSeek> {
               height: 30,
               child: SliderTheme(
                 data: SliderTheme.of(context).copyWith(
-                  trackHeight: 4,
+                  trackHeight: 5,
                   activeTrackColor: c.fg,
                   thumbColor: c.fg,
-                  inactiveTrackColor: c.fg.withValues(alpha: 0.2),
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                  inactiveTrackColor: c.fg.withValues(alpha: 0.16),
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7, elevation: 0, pressedElevation: 0),
                   overlayShape: SliderComponentShape.noOverlay,
                   trackShape: const RoundedRectSliderTrackShape(),
                   // Full width, so the track lines up with the text above.
@@ -313,7 +331,7 @@ class _SurahSeekState extends State<SurahSeek> {
                 ),
                 SizedBox(
                   width: 64,
-                  child: Text('−${fmtDur(len - shown)}', textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                  child: Text(fmtLeft(len, shown), textAlign: TextAlign.right, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
                 ),
               ]),
           ]);

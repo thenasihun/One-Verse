@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/core/theme.dart';
 import 'package:oneverse/data/cache_store.dart';
@@ -189,6 +190,50 @@ void main() {
       await t.tap(find.text('Remove'));
       await t.pumpAndSettle();
       expect(dl.removed, ['ar.alafasy']);
+    });
+  });
+
+  group('small leftovers', () {
+    test('the time left is blank until the length is known', () {
+      expect(fmtLeft(Duration.zero, const Duration(seconds: 118)), '');
+      expect(fmtLeft(const Duration(seconds: 60), const Duration(seconds: 118)), '');
+      expect(fmtLeft(const Duration(seconds: 200), const Duration(seconds: 118)), '−1:22');
+      expect(fmtLeft(const Duration(seconds: 200), Duration.zero), '−3:20');
+    });
+
+    testWidgets('a reciter monogram keeps its initials inside the avatar at any text size', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final store = MemoryCacheStore();
+      CacheStore.instance = store;
+      final repo = QuranRepository(store: store);
+      // Not in the catalogue, so no photo: the monogram shows.
+      const r = Reciter(id: 'ov.test.monogram', name: 'Wide Wide', initials: 'WW');
+      for (final scale in [1.0, 2.0, 3.2]) {
+        for (final size in [24.0, 40.0, 64.0]) {
+          await t.pumpWidget(MultiProvider(
+            providers: [
+              ChangeNotifierProvider.value(value: repo),
+              ChangeNotifierProvider.value(value: OfflineSync(repo)),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.build(Brightness.dark),
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: Center(child: ReciterAvatar(r, size: size)),
+              ),
+            ),
+          ));
+          expect(t.takeException(), isNull, reason: 'size $size at $scale×');
+          // The text was laid out whole, not wrapped or squeezed into the box...
+          final p = t.renderObject<RenderParagraph>(find.text(r.initials));
+          expect(p.getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(p.size.width + 0.5), reason: 'squeezed at size $size, $scale×');
+          // ...and what is drawn sits inside the avatar.
+          final box = t.getRect(find.byType(ReciterAvatar));
+          final text = t.getRect(find.text(r.initials));
+          expect(box.contains(text.topLeft) && box.contains(text.bottomRight - const Offset(0.01, 0.01)), isTrue,
+              reason: 'initials $text outside $box (size $size at $scale×)');
+        }
+      }
     });
   });
 }

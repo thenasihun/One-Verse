@@ -15,6 +15,37 @@ Sudais & Shuraim) is built on the `feature/design-round1` branch.
 | 5 | Firebase Analytics, Crashlytics, Performance, BigQuery export | No name or account; a random code for each install. What is counted and who is asked: [analytics.md](analytics.md). | Built on `feature/analytics`, not released |
 | 6 | Quran Reels | Last. On its own branch, local or beta builds only. Never deployed unless Farhan says so. | Not started |
 
+## Share studio: text and word by word (26 December 2026)
+
+Built on `feature/design-round1` after the boards on the canvas page "Studio: text aur videos":
+
+- A **Style** tool (between Background and Size) in three parts: Place (Auto, Top, Middle, Bottom; Together or Apart),
+  Text size (ayah and meaning, two steps smaller or larger each) and Ink and veil (Auto, Light, Dark, five inks; a soft
+  veil behind the text only). One button puts everything back to Auto. The code is in `lib/ui/widgets/card_text.dart`.
+- **Word by word** in a video's Audio tool: on by default for reciters with word timings, styles Fill, Colour and Glow,
+  a preview that lights one word after another, and a warning before the export when the passage has too many words.
+- With nothing changed, a colour card draws the same pixels as before (checked on 144 cards).
+- Checked on the emulator (26 December): Place, Apart, Dark ink with its veil, all three word styles, a real word by word
+  export of 3:190 (the words light on time) and a reciter without word timings. On the emulator the word video fell
+  back from `h264_mediacodec` to `mpeg4`; check once on a phone that the hardware encoder passes.
+- Waiting for the video backgrounds code (`feature/admin-panel`): Auto from each video's measured `fit`
+  (`CardFit.fromJson` reads it), the grouped picker for 55 videos, and loops without the dissolve.
+
+## Boards waiting for approval (canvas page "Aage ke features")
+
+| Board | What it shows |
+|---|---|
+| Topics, and one topic | Browse by topic from QUL (Tarteel's Quranic Universal Library), passages of 1–5 ayahs, Play all, Save as playlist |
+| Studio: matched to this ayah | A first row of videos chosen by the ayah's theme |
+| Quran Reels (beta) | The vertical feed and its filter sheet. Never released without Farhan's word |
+| Storage and downloads | The cache rules (row 1 above) and a download queue of 10–12 files at a time (row 3) |
+| Settings | A full settings screen with a "Share anonymous usage" switch (row 5) |
+| Mood (TODO 19), asked for by Farhan on 27 December | A Home card "How is your heart today?"; a screen to pick a feeling (sad, anxious, lonely, hopeless, angry, grateful, happy) or a moment (on a mountain, travelling, in the rain, at night, by the sea, after a loss); then the passages one at a time, with Play, Share, Save, Tafseer and Next. Moments use QUL topics and a matching picture; feelings use plain colours |
+
+Open points on these boards: QUL's "ayah themes" needs Tarteel's permission ("ayah topics" is CC BY 4.0); the topic
+counts and sizes on the boards are examples. The ayahs for feelings are a short hand-made list (see `datasets.md`)
+that a scholar checks before release; nothing plays until the reader taps Play, which is how it differs from Reels.
+
 ## Open decisions for Farhan
 
 - **Player switch:** Player A (the three-icon switch at the top) is built. Player B (two buttons under the controls) is not.

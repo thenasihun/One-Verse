@@ -464,7 +464,7 @@ void main() {
       expect(board.taps, 1);
     }
 
-    int tab(WidgetTester t) => t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+    int tab(WidgetTester t) => t.widget<IndexedStack>(find.byType(IndexedStack).first).index!;
 
     tearDown(() {
       goToTab(0);

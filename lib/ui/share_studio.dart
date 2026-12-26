@@ -27,6 +27,8 @@ import 'sheets.dart';
 import 'widgets/background_preview.dart';
 import 'widgets/background_tool.dart';
 import 'widgets/common.dart';
+import 'widgets/card_text.dart';
+import 'widgets/line_icon.dart';
 import 'widgets/quran_text.dart';
 
 const _storeLink = 'https://play.google.com/store/apps/details?id=com.nasihun.oneverse';
@@ -68,8 +70,8 @@ enum CardSize {
 /// The star lattice behind the text.
 enum CardPattern {
   off('Off', 0),
-  faint('Faint', 0.045),
-  classic('Classic', 0.09);
+  faint('Faint', 0.035),
+  classic('Classic', 0.06);
 
   final String label;
   final double alpha;
@@ -99,6 +101,16 @@ class ShareCard extends StatelessWidget {
 
   /// Who recites, for cards that go with the recitation (videos).
   final String? reciter;
+
+  /// Where the text stands, its sizes, ink and veil.
+  final CardText text;
+
+  /// What was measured on the background behind the card, for Auto; none on
+  /// the colours.
+  final CardFit? fit;
+
+  /// How the word being recited stands out.
+  final WordStyle wordStyle;
   const ShareCard({
     super.key,
     required this.info,
@@ -112,12 +124,18 @@ class ShareCard extends StatelessWidget {
     this.overVideo = false,
     this.highlight = -2,
     this.reciter,
+    this.text = CardText.auto,
+    this.fit,
+    this.wordStyle = WordStyle.fill,
   });
 
   static const width = 360.0;
 
   /// How high a card is in a video 1080 wide: even, as video needs.
   static int pixelHeight(CardSize size) => (size.height * 3 / 2).ceil() * 2;
+
+  /// Words still to come in a video: faint, yet read on light and dark grounds.
+  static const upcoming = 0.62;
   double get height => size.height;
 
   @override
@@ -135,20 +153,89 @@ class ShareCard extends StatelessWidget {
       CardSize.square => translations == null ? 0.95 : 0.74,
       CardSize.wide => 0.56,
     };
+    final look = text.resolve(ground: overVideo ? BackgroundShade.ground : style.colors ?? artFor(info.number), lightGround: light, fit: fit);
     // Letters with their marks: a short ayah is about 60.
-    final arSize = (30 * math.sqrt(120 / math.max(arLen, 40)) * f).clamp(12.0, 40.0 * f);
-    final trSize = (15 * math.sqrt(140 / math.max(trLen, 60)) * (wide ? 0.72 : f.clamp(0.8, 1.0))).clamp(8.0, 15.5);
+    final arSize = (30 * math.sqrt(120 / math.max(arLen, 40)) * f).clamp(12.0, 40.0 * f) * look.ayahScale;
+    final trSize = (15 * math.sqrt(140 / math.max(trLen, 60)) * (wide ? 0.72 : f.clamp(0.8, 1.0))).clamp(8.0, 15.5) * look.meaningScale;
     final first = verses.first.ayah, last = verses.last.ayah;
     final ref = first == last ? '${info.number}:$first' : '${info.number}:$first–$last';
-    final ink = light ? const Color(0xFF2A2116) : Colors.white;
-    final accent = light ? const Color(0xFF8A5A12) : const Color(0xFFE9C46A);
-    Widget diamond(double d, {double opacity = 0.8}) =>
-        Transform.rotate(angle: math.pi / 4, child: Container(width: d, height: d, color: accent.withValues(alpha: opacity)));
+    // The frame and its corners keep the ground's own ink; the text takes
+    // the chosen one, the name and the credits theirs.
+    final frameAccent = light ? const Color(0xFF8A5A12) : const Color(0xFFE9C46A);
+    final frameInk = light ? const Color(0xFF2A2116) : Colors.white;
+    final ink = look.ink, accent = look.accent;
+    Widget diamond(double d, {double opacity = 0.8, Color? color}) =>
+        Transform.rotate(angle: math.pi / 4, child: Container(width: d, height: d, color: (color ?? frameAccent).withValues(alpha: opacity)));
     final pad = switch (size) {
       CardSize.story => const EdgeInsets.fromLTRB(26, 40, 26, 22),
       CardSize.wide => const EdgeInsets.fromLTRB(30, 14, 30, 13),
       _ => const EdgeInsets.fromLTRB(26, 26, 26, 22),
     };
+    final passageWidth = width - pad.horizontal;
+    final ayahs = [
+      for (final v in verses)
+        QuranText(
+          words: v.of(s),
+          script: s,
+          fontSize: arSize,
+          ayahNumber: v.ayah,
+          align: TextAlign.center,
+          color: ink,
+          // In a video the word being recited stands out; the ones still to
+          // come are faint.
+          currentColor: wordStyle == WordStyle.colour ? accent : ink,
+          currentStyle: wordStyle == WordStyle.glow
+              ? TextStyle(
+                  background: Paint()
+                    ..color = accent.withValues(alpha: look.darkInk ? 0.30 : 0.36)
+                    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+                  shadows: [Shadow(color: accent.withValues(alpha: 0.75), blurRadius: 14)],
+                )
+              : null,
+          upcomingColor: ink.withValues(alpha: upcoming),
+          numberColor: accent,
+          highlight: verses.length == 1 ? highlight : -2,
+          active: verses.length == 1 && highlight != -2,
+        ),
+    ];
+    final meaning = translations == null
+        ? const <Widget>[]
+        : [
+            Center(child: Container(height: 1, width: 70, color: accent.withValues(alpha: 0.6))),
+            SizedBox(height: wide ? 6 : 14),
+            for (final (i, t) in translations!.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  verses.length > 1 ? '(${verses[i].ayah}) $t' : t,
+                  textAlign: TextAlign.center,
+                  textDirection: edition.rtl ? TextDirection.rtl : TextDirection.ltr,
+                  style: TextStyle(
+                    fontFamily: edition.urdu ? AppFonts.urdu : edition.rtl ? 'NotoNaskhArabic' : AppFonts.ui,
+                    fontSize: trSize,
+                    height: edition.urdu ? 2.15 : 1.5,
+                    color: ink.withValues(alpha: 0.9),
+                  ),
+                ),
+              ),
+          ];
+    // A block of the passage, scaled down as a whole when it is too tall,
+    // with the veil behind it when there is one.
+    Widget block(List<Widget> children, Alignment align) => Align(
+          alignment: align,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: passageWidth,
+              child: _Veil(
+                color: look.veilColor,
+                alpha: look.veil,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+              ),
+            ),
+          ),
+        );
+    final apart = look.layout == CardLayout.apart && meaning.isNotEmpty;
     return Theme(
       data: theme,
       child: Material(
@@ -159,7 +246,7 @@ class ShareCard extends StatelessWidget {
           child: Stack(children: [
             Positioned.fill(child: overVideo ? const BackgroundShade() : Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: 0)),
             // The star lattice in the card's ink: dark on the light styles.
-            if (pattern.alpha > 0 && !overVideo) Positioned.fill(child: CustomPaint(painter: _CardLattice(ink.withValues(alpha: pattern.alpha)))),
+            if (pattern.alpha > 0 && !overVideo) Positioned.fill(child: CustomPaint(painter: _CardLattice(frameInk.withValues(alpha: pattern.alpha)))),
             if (!overVideo)
               Positioned.fill(
                 child: DecoratedBox(
@@ -167,7 +254,7 @@ class ShareCard extends StatelessWidget {
                     gradient: RadialGradient(
                       center: Alignment.topCenter,
                       radius: 0.95,
-                      colors: [accent.withValues(alpha: light ? 0.10 : 0.14), accent.withValues(alpha: 0)],
+                      colors: [frameAccent.withValues(alpha: light ? 0.10 : 0.14), frameAccent.withValues(alpha: 0)],
                     ),
                   ),
                 ),
@@ -175,7 +262,7 @@ class ShareCard extends StatelessWidget {
             Positioned.fill(
               child: Container(
                 margin: const EdgeInsets.all(11),
-                decoration: BoxDecoration(border: Border.all(color: accent.withValues(alpha: 0.5)), borderRadius: BorderRadius.circular(4)),
+                decoration: BoxDecoration(border: Border.all(color: frameAccent.withValues(alpha: 0.5)), borderRadius: BorderRadius.circular(4)),
               ),
             ),
             for (final (x, y) in const [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)])
@@ -190,65 +277,30 @@ class ShareCard extends StatelessWidget {
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  diamond(6),
+                  diamond(6, color: look.headAccent),
                   SizedBox(width: wide ? 8 : 12),
-                  Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: accent).copyWith(height: 1.25)),
+                  Text(info.nameArPlain, textDirection: TextDirection.rtl, style: T.kufi(wide ? 20 : 36, color: look.headAccent).copyWith(height: 1.25)),
                   SizedBox(width: wide ? 8 : 12),
-                  diamond(6),
+                  diamond(6, color: look.headAccent),
                 ]),
                 Text('${info.nameEn} · $ref',
                     textAlign: TextAlign.center,
-                    style: T.ui(wide ? 9 : 11.5, w: FontWeight.w700, color: ink.withValues(alpha: light ? 0.72 : 0.78)).copyWith(letterSpacing: 0.7)),
-                // The passage is scaled down as a whole when it is too tall.
+                    style: T.ui(wide ? 9 : 11.5, w: FontWeight.w700, color: look.headInk.withValues(alpha: look.headDark ? 0.72 : 0.78))
+                        .copyWith(letterSpacing: 0.7)),
                 Expanded(
                   child: Padding(
                     padding: EdgeInsets.symmetric(vertical: wide ? 4 : 10),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: SizedBox(
-                          width: width - pad.horizontal,
-                          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                            for (final v in verses)
-                              QuranText(
-                                words: v.of(s),
-                                script: s,
-                                fontSize: arSize,
-                                ayahNumber: v.ayah,
-                                align: TextAlign.center,
-                                color: ink,
-                                // In a video, words light up in the ink; the
-                                // ones still to come are faint.
-                                currentColor: ink,
-                                upcomingColor: ink.withValues(alpha: 0.55),
-                                numberColor: accent,
-                                highlight: verses.length == 1 ? highlight : -2,
-                                active: verses.length == 1 && highlight != -2,
-                              ),
-                            if (translations != null) ...[
-                              SizedBox(height: wide ? 6 : 14),
-                              Center(child: Container(height: 1, width: 70, color: accent.withValues(alpha: 0.6))),
-                              SizedBox(height: wide ? 6 : 14),
-                              for (final (i, t) in translations!.indexed)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 6),
-                                  child: Text(
-                                    verses.length > 1 ? '(${verses[i].ayah}) $t' : t,
-                                    textAlign: TextAlign.center,
-                                    textDirection: edition.rtl ? TextDirection.rtl : TextDirection.ltr,
-                                    style: TextStyle(
-                                      fontFamily: edition.urdu ? AppFonts.urdu : edition.rtl ? 'NotoNaskhArabic' : AppFonts.ui,
-                                      fontSize: trSize,
-                                      height: edition.urdu ? 2.15 : 1.5,
-                                      color: ink.withValues(alpha: 0.9),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ]),
-                        ),
-                      ),
-                    ),
+                    child: apart
+                        ? Column(children: [
+                            Expanded(flex: 3, child: block(ayahs, Alignment.topCenter)),
+                            SizedBox(height: wide ? 4 : 10),
+                            Expanded(flex: 2, child: block(meaning, Alignment.bottomCenter)),
+                          ])
+                        : block([
+                            ...ayahs,
+                            if (meaning.isNotEmpty) SizedBox(height: wide ? 6 : 14),
+                            ...meaning,
+                          ], look.align),
                   ),
                 ),
                 Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -256,15 +308,23 @@ class ShareCard extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       if (reciter != null)
                         Text('Recited by $reciter',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(wide ? 8.5 : 10.5, w: FontWeight.w700, color: ink.withValues(alpha: light ? 0.72 : 0.78))),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(wide ? 8.5 : 10.5, w: FontWeight.w700, color: look.footInk.withValues(alpha: look.footDark ? 0.72 : 0.78))),
                       if (translations != null && edition.englishName.isNotEmpty)
                         Text('Translation: ${edition.englishName}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(wide ? 7.5 : 9.5, color: ink.withValues(alpha: light ? 0.6 : 0.62))),
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(wide ? 7.5 : 9.5, color: look.footInk.withValues(alpha: look.footDark ? 0.6 : 0.62))),
                     ]),
                   ),
-                  ClipOval(child: Image.asset('assets/images/logo.png', width: wide ? 16 : 22, height: wide ? 16 : 22, fit: BoxFit.cover)),
-                  const SizedBox(width: 6),
-                  Text('One Verse', style: T.display(wide ? 10.5 : 13, w: FontWeight.w700, color: ink)),
+                  // The mark: the logo, with the name and the site centred on it.
+                  Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    ClipOval(child: Image.asset('assets/images/logo.png', width: wide ? 19 : 26, height: wide ? 19 : 26, fit: BoxFit.cover)),
+                    SizedBox(width: wide ? 5 : 7),
+                    Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('One Verse', style: T.display(wide ? 10.5 : 13, w: FontWeight.w700, color: look.footInk).copyWith(height: 1)),
+                      SizedBox(height: wide ? 1.5 : 2),
+                      Text('nasihun.com',
+                          style: T.ui(wide ? 7 : 9, w: FontWeight.w600, color: look.footInk.withValues(alpha: 0.8)).copyWith(height: 1, letterSpacing: 0.2)),
+                    ]),
+                  ]),
                 ]),
               ]),
             ),
@@ -272,6 +332,31 @@ class ShareCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// A soft veil behind [child] only: [color] at [alpha], fading at the edges.
+class _Veil extends StatelessWidget {
+  final Color color;
+  final double alpha;
+  final Widget child;
+  const _Veil({required this.color, required this.alpha, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    if (alpha <= 0) return child;
+    // Only a blurred shadow: full behind the words, fading past them, with
+    // no edge to see.
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned.fill(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [BoxShadow(color: color.withValues(alpha: alpha), blurRadius: 20, spreadRadius: 14)],
+          ),
+        ),
+      ),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: child),
+    ]);
   }
 }
 
@@ -283,12 +368,12 @@ class _CardLattice extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
+      ..strokeWidth = 1.2
       ..color = ink;
-    const step = 56.0, r = 12.0;
+    const step = 64.0, r = 14.0;
     for (var y = 0.0; y < size.height + step; y += step) {
       for (var x = 0.0; x < size.width + step; x += step) {
-        final o = Offset(x + 28, y + 28);
+        final o = Offset(x + step / 2, y + step / 2);
         canvas.drawRect(Rect.fromCenter(center: o, width: r * 2, height: r * 2), p);
         canvas
           ..save()
@@ -304,7 +389,7 @@ class _CardLattice extends CustomPainter {
   bool shouldRepaint(covariant _CardLattice old) => old.ink != ink;
 }
 
-enum _Tool { ayahs, background, size, audio }
+enum _Tool { ayahs, background, style, size, audio }
 
 class ShareStudio extends StatefulWidget {
   final int surah, ayah;
@@ -377,6 +462,17 @@ class _ShareStudioState extends State<ShareStudio> {
   /// The video behind the ayah; null for the colour.
   ({BackgroundVideo video, String path})? get _video => format == ShareFormat.video && _moving ? _backgrounds.shown : null;
 
+  // The text: where, how big, which ink and veil. Kept when the background
+  // or the size changes.
+  CardText cardText = CardText.auto;
+  int _stylePage = 0; // Place, Text size, Ink
+  // Word by word in a video, when the recitation has word timings.
+  bool wordByWord = true;
+  WordStyle wordStyle = WordStyle.glow;
+  // The studio's preview of word by word: the word lit now.
+  Timer? _wordTick;
+  int _previewWord = -2;
+
   static const _status = MethodChannel('oneverse/share');
 
   /// WhatsApp Status takes text up to this length.
@@ -390,6 +486,7 @@ class _ShareStudioState extends State<ShareStudio> {
     super.initState();
     _load();
     unawaited(_cleared);
+    _wordTick = Timer.periodic(const Duration(milliseconds: 650), (_) => _tickPreview());
     // A message from the screen before is not about this one.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
@@ -399,6 +496,7 @@ class _ShareStudioState extends State<ShareStudio> {
   @override
   void dispose() {
     _backgrounds.dispose();
+    _wordTick?.cancel();
     super.dispose();
   }
 
@@ -477,6 +575,40 @@ class _ShareStudioState extends State<ShareStudio> {
 
   bool get _visual => format == ShareFormat.image || format == ShareFormat.video;
 
+  /// Words can light up: a video of the recitation, by a reciter with word timings.
+  bool get _wordsCan => format == ShareFormat.video && hear != ListenMode.translation && _reciter.hasWordSync;
+  bool get _wordsOn => _wordsCan && wordByWord;
+
+  /// Words in the chosen ayahs.
+  int get _wordCount {
+    if (verses.isEmpty) return 0;
+    var n = 0;
+    for (var a = from; a <= to; a++) {
+      n += verses[a - 1].of(_cardScript).length;
+    }
+    return n;
+  }
+
+  /// Too many words to light each one: the video gets one card per ayah.
+  /// Each ayah draws a frame before its first word and one after its last.
+  bool get _wordsTooMany => _wordCount + 2 * count > Exporter.maxWordFrames;
+
+  /// The preview lights one word after another, as the video will; with
+  /// reduced motion, one word stays lit.
+  bool get _previewOn => _wordsOn && count == 1 && _busy == null && verses.isNotEmpty;
+
+  void _tickPreview() {
+    if (!mounted) return;
+    final on = _previewOn;
+    if (!on) {
+      if (_previewWord != -2) setState(() => _previewWord = -2);
+      return;
+    }
+    final n = verses[from - 1].of(_cardScript).length;
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    setState(() => _previewWord = still ? math.min(2, n - 1) : (_previewWord < 0 ? 0 : (_previewWord + 1) % (n + 2)));
+  }
+
   String? get problem {
     if (kIsWeb && (format == ShareFormat.video || format == ShareFormat.audio)) return 'Audio and video sharing work in the Android and iOS app.';
     if (format == ShareFormat.image && count > maxImage) return 'An image holds up to $maxImage ayahs. Choose fewer, or share audio.';
@@ -540,8 +672,9 @@ class _ShareStudioState extends State<ShareStudio> {
             },
             oneCard: one,
             // Each word lights up as it is recited, where the reciter has word
-            // timings. A word held over several timings is drawn once.
-            wordCardFor: (a, t, ms) async {
+            // timings and word by word is on. A word held over several timings
+            // is drawn once.
+            wordCardFor: !_wordsOn ? null : (a, t, ms) async {
               final w = ms == -2 ? -2 : wordAt(t, ms, verses[a - 1].of(_cardScript).length);
               final key = '${a}_$w';
               final done = drawn[key];
@@ -709,7 +842,7 @@ class _ShareStudioState extends State<ShareStudio> {
 
   bool _toolOn(_Tool t) => switch (t) {
         _Tool.ayahs => true,
-        _Tool.background || _Tool.size => _visual,
+        _Tool.background || _Tool.style || _Tool.size => _visual,
         _Tool.audio => format == ShareFormat.video || format == ShareFormat.audio,
       };
 
@@ -743,10 +876,11 @@ class _ShareStudioState extends State<ShareStudio> {
               size: size,
               pattern: pattern,
               overVideo: video != null,
-              highlight: _cardAyah != null ? _cardWord : -2,
-              reciter: format == ShareFormat.image || format == ShareFormat.video
-                  ? (hear == ListenMode.translation && format == ShareFormat.video ? voice?.name : _reciter.name)
-                  : null,
+              highlight: _cardAyah != null ? _cardWord : (_previewOn ? _previewWord : -2),
+              text: cardText,
+              wordStyle: wordStyle,
+              // Only a video is heard: an image names no reciter.
+              reciter: format == ShareFormat.video ? (hear == ListenMode.translation ? voice?.name : _reciter.name) : null,
             ),
           );
     final card = video == null || shownVerses.isEmpty ? layer : BackgroundPreview(background: video, exporter: ex, playing: _busy == null, child: layer);
@@ -757,24 +891,25 @@ class _ShareStudioState extends State<ShareStudio> {
         bottom: false,
         child: Column(children: [
           // Back, then Save, Status and Share within thumb reach of each other.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+          Container(
+            height: 60,
+            padding: const EdgeInsets.fromLTRB(10, 8, 12, 0),
             child: Row(children: [
-              RoundIcon(Icons.arrow_back_rounded, tooltip: 'Back', size: 44, onTap: () => Navigator.maybePop(context)),
+              RoundIcon(Icons.chevron_left_rounded, tooltip: 'Back', size: 44, iconSize: 26, onTap: () => Navigator.maybePop(context)),
               const Spacer(),
               if (format != ShareFormat.text && !kIsWeb) ...[
                 _Pill('Save', icon: Icons.download_rounded, onTap: _busy == null ? () => _go('save') : null),
                 const SizedBox(width: 8),
               ],
               if (_statusOn) ...[
-                _Pill('Status', icon: Icons.motion_photos_on_outlined, color: c.emerald, onTap: _busy == null ? () => _go('status') : null),
+                _Pill('Status', icon: Icons.motion_photos_on_outlined, line: LineIcons.status, color: _onPhone(context), onTap: _busy == null ? () => _go('status') : null),
                 const SizedBox(width: 8),
               ],
               _SharePill(progress: ex.progress, busy: _busy != null, onTap: () => _go('share')),
             ]),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
             child: _Tabs(
               options: const [(ShareFormat.image, 'Image'), (ShareFormat.video, 'Video'), (ShareFormat.audio, 'Audio'), (ShareFormat.text, 'Text')],
               value: format,
@@ -791,17 +926,17 @@ class _ShareStudioState extends State<ShareStudio> {
                       if (v.abs() > 250) _nextStyle(v < 0 ? 1 : -1);
                     },
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: Column(children: [
                   Expanded(
                     child: _visual
                         ? Center(
                             child: Container(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 14))],
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18))],
                               ),
-                              child: ClipRRect(borderRadius: BorderRadius.circular(12), child: FittedBox(child: card)),
+                              child: ClipRRect(borderRadius: BorderRadius.circular(14), child: FittedBox(child: card)),
                             ),
                           )
                         : Stack(children: [
@@ -812,17 +947,25 @@ class _ShareStudioState extends State<ShareStudio> {
                   ),
                   if (_busy != null && format != ShareFormat.text)
                     Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(top: 8),
                       child: ValueListenableBuilder<double?>(
                         valueListenable: ex.progress,
                         builder: (_, v, _) => Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.gold.withValues(alpha: 0.5))),
+                          height: 30,
+                          padding: const EdgeInsets.fromLTRB(6, 0, 10, 0),
+                          decoration: BoxDecoration(
+                            color: c.bg.withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(15),
+                            border: Border.all(color: c.gold.withValues(alpha: 0.35)),
+                          ),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(value: v, strokeWidth: 2.4, color: c.gold)),
-                            const SizedBox(width: 8),
-                            Text(v == null ? _busy! : '${_busy!} · ${(v * 100).round()}%', style: T.ui(13, w: FontWeight.w700, color: c.fg)),
+                            SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(value: v, strokeWidth: 2.6, strokeCap: StrokeCap.round, color: c.gold, backgroundColor: c.line2),
+                            ),
+                            const SizedBox(width: 7),
+                            Text(v == null ? _busy! : '${_busy!} · ${(v * 100).round()}%', style: T.ui(12, w: FontWeight.w800, color: c.fg)),
                           ]),
                         ),
                       ),
@@ -831,72 +974,89 @@ class _ShareStudioState extends State<ShareStudio> {
               ),
             ),
           ),
-          // The chosen tool's options, at one height so the card does not
-          // jump. Nothing changes while an export runs.
-          AbsorbPointer(
-            absorbing: _busy != null,
-            child: Container(
-              width: double.infinity,
-              height: 222,
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              decoration: BoxDecoration(
-                color: c.surface,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                border: Border(top: BorderSide(color: c.line)),
-              ),
-              child: AnimatedOpacity(
-                opacity: _busy != null ? 0.5 : 1,
-                duration: const Duration(milliseconds: 150),
-                child: SingleChildScrollView(
-                  key: ValueKey(tool),
-                  child: switch (tool) {
-                    _Tool.ayahs => _ayahsTool(c, edition),
-                    _Tool.background => _backgroundTool(c),
-                    _Tool.size => _sizeTool(c),
-                    _Tool.audio => _audioTool(c, voice),
-                  },
+          // One panel, 222 high: the chosen tool's options, at one height so
+          // the card does not jump, then the tools. Nothing changes while an
+          // export runs.
+          Container(
+            width: double.infinity,
+            height: 222 + bottom,
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: Column(children: [
+              Expanded(
+                child: AbsorbPointer(
+                  absorbing: _busy != null,
+                  child: AnimatedOpacity(
+                    opacity: _busy != null ? 0.5 : 1,
+                    duration: const Duration(milliseconds: 150),
+                    child: SingleChildScrollView(
+                      key: ValueKey(tool),
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      child: switch (tool) {
+                        _Tool.ayahs => _ayahsTool(c, edition),
+                        _Tool.background => _backgroundTool(c),
+                        _Tool.style => _styleTool(c),
+                        _Tool.size => _sizeTool(c),
+                        _Tool.audio => _audioTool(c, voice),
+                      },
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          Container(
-            padding: EdgeInsets.only(bottom: bottom),
-            decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.line))),
-            child: SizedBox(
-              height: 60,
-              child: Row(children: [
-                for (final (t, icon, label) in const [
-                  (_Tool.ayahs, Icons.format_list_bulleted_rounded, 'Ayahs'),
-                  (_Tool.background, Icons.image_outlined, 'Background'),
-                  (_Tool.size, Icons.crop_portrait_rounded, 'Size'),
-                  (_Tool.audio, Icons.headphones_rounded, 'Audio'),
-                ])
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: tool == t,
-                      label: label,
-                      excludeSemantics: true,
-                      child: InkWell(
-                        onTap: () {
-                          if (!_toolOn(t)) {
-                            return toast(context, t == _Tool.audio ? 'Audio is for video and audio shares' : 'For image and video shares');
-                          }
-                          setState(() => tool = t);
-                        },
-                        child: Opacity(
-                          opacity: _toolOn(t) ? 1 : 0.35,
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(icon, size: 22, color: tool == t ? c.gold : c.fg2),
-                            const SizedBox(height: 4),
-                            Text(label, style: T.ui(11.5, w: FontWeight.w700, color: tool == t ? c.gold : c.fg2)),
-                          ]),
+              Container(
+                padding: EdgeInsets.fromLTRB(8, 0, 8, 6 + bottom),
+                decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+                child: Row(children: [
+                  for (final (t, icon, label) in const [
+                    (_Tool.ayahs, Icons.format_list_bulleted_rounded, 'Ayahs'),
+                    (_Tool.background, Icons.image_outlined, 'Background'),
+                    (_Tool.style, null, 'Style'),
+                    (_Tool.size, null, 'Size'),
+                    (_Tool.audio, Icons.headphones_rounded, 'Audio'),
+                  ])
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: tool == t,
+                        label: label,
+                        excludeSemantics: true,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            if (!_toolOn(t)) {
+                              return toast(context, t == _Tool.audio ? 'Audio is for video and audio shares' : 'For image and video shares');
+                            }
+                            setState(() => tool = t);
+                          },
+                          child: Opacity(
+                            opacity: _toolOn(t) ? 1 : 0.35,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 52),
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                if (t == _Tool.style)
+                                  LineIcon(LineIcons.textStyle, size: 21, color: tool == t ? c.gold : c.fg2)
+                                else if (icon == null)
+                                  _SizesIcon(color: tool == t ? c.gold : c.fg2)
+                                else
+                                  Icon(icon, size: 21, color: tool == t ? c.gold : c.fg2),
+                                const SizedBox(height: 4),
+                                // Five tools on a narrow phone: a long name shrinks.
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(label, maxLines: 1, style: T.ui(11.5, w: FontWeight.w700, color: tool == t ? c.gold : c.fg2)),
+                                ),
+                              ]),
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ]),
-            ),
+                ]),
+              ),
+            ]),
           ),
         ]),
       ),
@@ -904,7 +1064,7 @@ class _ShareStudioState extends State<ShareStudio> {
   }
 
   Widget _caption(OvColors c, String text) =>
-      Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(text, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)));
+      Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(text, style: T.ui(12, w: FontWeight.w700, color: c.fg2)));
 
   Widget _ayahsTool(OvColors c, TranslationEdition edition) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
@@ -959,24 +1119,36 @@ class _ShareStudioState extends State<ShareStudio> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'Colour · ${CardStyle.values.length} styles, or swipe the card'),
       SizedBox(
-        height: 52,
+        height: 60,
         child: ListView(scrollDirection: Axis.horizontal, children: [
           for (final st in CardStyle.values)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Semantics(
-                button: true,
-                selected: st == style,
-                label: 'Colour ${st.label}',
-                excludeSemantics: true,
-                child: GestureDetector(
-                  onTap: () => setState(() => style = st),
-                  child: Container(
-                    width: 42,
+            Semantics(
+              button: true,
+              selected: st == style,
+              label: 'Colour ${st.label}',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => setState(() => style = st),
+                // 4px around each swatch for the ring; 9px between swatches.
+                child: Container(
+                  margin: const EdgeInsets.only(right: 1),
+                  child: DecoratedBox(
+                    position: DecorationPosition.foreground,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: st == style ? c.gold : c.line2, width: st == style ? 2.5 : 1),
-                      gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: st.colors ?? artFor(widget.surah)),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: st == style ? c.gold : Colors.transparent, width: 2),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Container(
+                        width: 42,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: st.colors ?? artFor(widget.surah)),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -984,7 +1156,7 @@ class _ShareStudioState extends State<ShareStudio> {
             ),
         ]),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       _caption(c, 'Pattern'),
       Row(children: [
         for (final p in CardPattern.values) ...[
@@ -992,6 +1164,114 @@ class _ShareStudioState extends State<ShareStudio> {
           const SizedBox(width: 8),
         ],
       ]),
+    ]);
+  }
+
+  /// One line of the Style tool: its name, then its choices (they scroll
+  /// sideways on a narrow phone).
+  Widget _styleRow(OvColors c, String name, List<Widget> choices) => SizedBox(
+        height: 46,
+        child: Row(children: [
+          SizedBox(width: 62, child: Text(name, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final (i, w) in choices.indexed) ...[if (i > 0) const SizedBox(width: 8), w],
+              ]),
+            ),
+          ),
+        ]),
+      );
+
+  /// Where the text stands, its sizes, its ink and the veil behind it. Each
+  /// left on Auto follows the background.
+  Widget _styleTool(OvColors c) {
+    final t = cardText;
+    void set(CardText v) {
+      HapticFeedback.selectionClick();
+      setState(() => cardText = v);
+    }
+
+    final hasMeaning = showTr && tr != null;
+    Widget step(String name, int value, ValueChanged<int> onChanged, {bool on = true, String? why}) => Opacity(
+          opacity: on ? 1 : 0.4,
+          child: SizedBox(
+            height: 46,
+            child: Row(children: [
+              SizedBox(width: 62, child: Text(name, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+              RoundIcon(Icons.remove_rounded, tooltip: '$name smaller', size: 44, iconSize: 20,
+                  onTap: !on ? () => toast(context, why!) : value > textSteps.first ? () => onChanged(value - 1) : null),
+              Expanded(
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  for (final v in textSteps) ...[
+                    if (v != textSteps.first) const SizedBox(width: 7),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      width: v == value ? 9 : 6,
+                      height: v == value ? 9 : 6,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: v == value ? c.gold : c.line2),
+                    ),
+                  ],
+                ]),
+              ),
+              RoundIcon(Icons.add_rounded, tooltip: '$name larger', size: 44, iconSize: 20,
+                  onTap: !on ? () => toast(context, why!) : value < textSteps.last ? () => onChanged(value + 1) : null),
+              SizedBox(
+                width: 58,
+                child: Text(stepLabel(value), textAlign: TextAlign.right, style: T.ui(12.5, w: FontWeight.w700, color: value == 0 ? c.fg3 : c.gold)),
+              ),
+            ]),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Row(children: [
+        Expanded(
+          child: _Tabs(
+            options: const [(0, 'Place'), (1, 'Text size'), (2, 'Ink and veil')],
+            value: _stylePage,
+            onChanged: (v) => setState(() => _stylePage = v),
+            small: true,
+          ),
+        ),
+        if (!t.isAuto) ...[
+          const SizedBox(width: 4),
+          RoundIcon(Icons.restart_alt_rounded, tooltip: 'All to Auto', size: 44, iconSize: 22, color: c.gold, onTap: () => set(CardText.auto)),
+        ],
+      ]),
+      const SizedBox(height: 6),
+      ...switch (_stylePage) {
+        0 => [
+            _styleRow(c, 'Place', [
+              for (final p in CardPlace.values) _Choice(p.label, selected: t.place == p, onTap: () => set(t.copyWith(place: p))),
+            ]),
+            _styleRow(c, 'Layout', [
+              for (final l in CardLayout.values)
+                Opacity(
+                  opacity: hasMeaning || l == CardLayout.together ? 1 : 0.4,
+                  child: _Choice(l.label,
+                      selected: t.layout == l,
+                      onTap: () => hasMeaning || l == CardLayout.together
+                          ? set(t.copyWith(layout: l))
+                          : toast(context, 'Apart sets the meaning near the foot: show the translation first (Ayahs).')),
+                ),
+            ]),
+          ],
+        1 => [
+            step('Ayah', t.ayahStep, (v) => set(t.copyWith(ayahStep: v))),
+            step('Meaning', t.meaningStep, (v) => set(t.copyWith(meaningStep: v)),
+                on: hasMeaning, why: 'This card shows no meaning. Turn on the translation in Ayahs.'),
+          ],
+        _ => [
+            _styleRow(c, 'Ink', [
+              for (final i in const [CardInk.auto, CardInk.light, CardInk.dark]) _Choice(i.label, selected: t.ink == i, onTap: () => set(t.copyWith(ink: i))),
+              for (final i in CardInk.swatches) _InkSwatch(i, selected: t.ink == i, onTap: () => set(t.copyWith(ink: i))),
+            ]),
+            _styleRow(c, 'Veil', [
+              for (final v in CardVeil.values) _Choice(v.label, selected: t.veil == v, onTap: () => set(t.copyWith(veil: v))),
+            ]),
+          ],
+      },
     ]);
   }
 
@@ -1008,22 +1288,25 @@ class _ShareStudioState extends State<ShareStudio> {
               label: '${z.label} ${z.ratio}',
               excludeSemantics: true,
               child: Material(
-                color: size == z ? c.goldWash : c.raised,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: size == z ? c.gold : c.line, width: size == z ? 1.5 : 1)),
+                color: size == z ? c.gold.withValues(alpha: 0.12) : Colors.transparent,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: size == z ? c.gold : c.line2)),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(14),
                   onTap: () => setState(() => size = z),
-                  child: SizedBox(
-                    height: 92,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 92),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      // The shape, drawn to its ratio.
                       Container(
-                        width: 26 * math.min(1.0, ShareCard.width / z.height * 0.9).clamp(0.5, 1.4),
-                        height: 26 * math.min(1.0, z.height / ShareCard.width * 0.9).clamp(0.5, 1.4),
-                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: size == z ? c.gold : c.fg2, width: 1.6)),
+                        // Outer sizes, the 2-wide border included.
+                        width: switch (z) { CardSize.story => 22, CardSize.post => 28, CardSize.square => 32, CardSize.wide => 38 },
+                        height: switch (z) { CardSize.story => 36, CardSize.post => 34, CardSize.square => 32, CardSize.wide => 23 },
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(4), border: Border.all(color: size == z ? c.gold : c.fg2, width: 2)),
                       ),
                       const SizedBox(height: 6),
                       Text(z.label, style: T.ui(13, w: FontWeight.w800, color: c.fg)),
-                      Text(z.ratio, style: T.ui(11, w: FontWeight.w600, color: c.fg3)),
+                      const SizedBox(height: 6),
+                      Text(z.ratio, style: T.ui(11.5, w: FontWeight.w600, color: c.fg2)),
                     ]),
                   ),
                 ),
@@ -1050,7 +1333,7 @@ class _ShareStudioState extends State<ShareStudio> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'You hear'),
       _Tabs(
-        options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'With meaning'), (ListenMode.translation, 'Meaning only')],
+        options: const [(ListenMode.arabic, 'Arabic'), (ListenMode.arabicTranslation, 'Arabic + meaning'), (ListenMode.translation, 'Meaning only')],
         value: hear,
         off: {if (meaningOff != null) ListenMode.arabicTranslation},
         onChanged: (v) {
@@ -1070,14 +1353,15 @@ class _ShareStudioState extends State<ShareStudio> {
           voice != null ? 'Reads the meaning in ${(voice.language ?? '').split(' · ').first} · for this share only' : 'This translation has no audio',
           pickVoice,
         ),
-      const SizedBox(height: 4),
+      if (format == ShareFormat.video && hear != ListenMode.translation) _wordsRows(c, r),
+      const SizedBox(height: 8),
       Row(children: [
-        Icon(offline ? Icons.check_rounded : Icons.cloud_download_outlined, size: 16, color: offline ? c.emerald : c.fg3),
-        const SizedBox(width: 6),
+        Icon(offline ? Icons.check_rounded : Icons.cloud_download_outlined, size: 16, color: offline ? _onPhone(context) : c.fg3),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
             offline ? 'Audio is on this phone, so the ${format == ShareFormat.video ? 'video' : 'file'} is made offline' : 'The audio is downloaded once to make this',
-            style: T.ui(12.5, w: FontWeight.w600, color: offline ? c.emerald : c.fg3),
+            style: T.ui(12.5, w: FontWeight.w600, color: offline ? _onPhone(context) : c.fg3),
           ),
         ),
       ]),
@@ -1085,51 +1369,117 @@ class _ShareStudioState extends State<ShareStudio> {
     ]);
   }
 
+  /// Word by word in a video: the switch, its styles, and why it is off.
+  Widget _wordsRows(OvColors c, Reciter r) {
+    final can = r.hasWordSync;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      // A row of its own, not a ListTile: the panel's colour would hide a tile's ink.
+      MergeSemantics(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: can ? () => setState(() => wordByWord = !wordByWord) : null,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Row(children: [
+              Expanded(
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Word by word', style: T.ui(14, w: FontWeight.w800, color: can ? c.fg : c.fg3)),
+                  Text(can ? 'Each word lights up as it is recited' : "${r.name}'s recording has no word timings",
+                      style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                ]),
+              ),
+              Switch(
+                value: can && wordByWord,
+                activeTrackColor: c.emerald,
+                onChanged: can ? (v) => setState(() => wordByWord = v) : null,
+              ),
+            ]),
+          ),
+        ),
+      ),
+      if (!can)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _Choice('Reciters with word sync',
+              selected: false,
+              onTap: () => showReciterSheet(context, surah: widget.surah, selected: _reciterId, filter: 'Word sync', onPick: _setReciter)),
+        )
+      else if (wordByWord) ...[
+        Row(children: [
+          for (final w in WordStyle.values) ...[
+            if (w != WordStyle.values.first) const SizedBox(width: 8),
+            Expanded(child: _WordStyleChoice(w, selected: wordStyle == w, onTap: () => setState(() => wordStyle = w))),
+          ],
+        ]),
+        if (_wordsTooMany)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'These $count ayahs have $_wordCount words. Words light up for ${Exporter.maxWordFrames} at most, '
+              'so this video would play without it. Choose fewer ayahs in Ayahs.',
+              style: T.ui(12.5, color: c.gold),
+            ),
+          ),
+      ],
+    ]);
+  }
+
   /// Who is heard, and Change to pick another.
   Widget _voiceRow(OvColors c, Reciter? who, String title, String subtitle, VoidCallback onTap) => InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 46),
           child: Row(children: [
             if (who != null) ReciterAvatar(who, size: 36) else SizedBox(width: 36, height: 36, child: Icon(Icons.volume_off_rounded, color: c.fg3)),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14.5, w: FontWeight.w800, color: c.fg)),
-                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg3)),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14, w: FontWeight.w700, color: c.fg)),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
               ]),
             ),
-            Text('Change', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('Change', style: T.ui(13, w: FontWeight.w800, color: c.gold)),
+            ),
           ]),
         ),
       );
 }
 
+/// Text on the studio's dark panels that says the audio is on the phone, and
+/// the Status pill: a light emerald (the emerald itself on the light theme).
+const _mint = Color(0xFF7FE0BC);
+Color _onPhone(BuildContext context) => context.isDark ? _mint : context.ov.emerald;
+
+/// An outlined pill: Save, or Status (emerald) with [color].
 class _Pill extends StatelessWidget {
   final String label;
   final IconData icon;
+  /// A line icon from the boards, drawn in place of [icon].
+  final String? line;
   final Color? color;
   final VoidCallback? onTap;
-  const _Pill(this.label, {required this.icon, this.color, this.onTap});
+  const _Pill(this.label, {required this.icon, this.line, this.color, this.onTap});
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
     final fg = color ?? c.fg;
     return Material(
-      color: color != null ? color!.withValues(alpha: 0.12) : Colors.transparent,
-      shape: StadiumBorder(side: BorderSide(color: (color ?? c.fg).withValues(alpha: color != null ? 0.55 : 0.25))),
+      color: Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: color != null ? c.emerald.withValues(alpha: 0.6) : c.line2)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: SizedBox(
             height: 40,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 19, color: fg),
+              if (line != null) LineIcon(line!, size: 18, color: fg) else Icon(icon, size: 18, color: fg),
               const SizedBox(width: 6),
-              Text(label, style: T.ui(14, w: FontWeight.w800, color: fg)),
+              Text(label, style: T.ui(14, w: FontWeight.w700, color: fg)),
             ]),
           ),
         ),
@@ -1177,7 +1527,7 @@ class _SharePill extends StatelessWidget {
                       if (busy && !known)
                         SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2.2, color: c.goldInk))
                       else
-                        Icon(Icons.ios_share_rounded, size: 19, color: c.goldInk),
+                        Icon(Icons.ios_share_rounded, size: 18, color: c.goldInk),
                       const SizedBox(width: 6),
                       Text(known ? '${(p * 100).round()}%' : 'Share', style: T.ui(14, w: FontWeight.w800, color: c.goldInk)),
                     ]),
@@ -1206,10 +1556,11 @@ class _Tabs<V> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ov;
     return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: c.raised, borderRadius: BorderRadius.circular(24), border: Border.all(color: c.line)),
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: small ? c.bg : c.surface, borderRadius: BorderRadius.circular(small ? 22 : 20), border: Border.all(color: c.line)),
       child: Row(children: [
-        for (final (v, label) in options)
+        for (final (i, (v, label)) in options.indexed) ...[
+          if (i > 0) const SizedBox(width: 2),
           Expanded(
             child: Semantics(
               button: true,
@@ -1223,20 +1574,25 @@ class _Tabs<V> extends StatelessWidget {
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  height: 34,
+                  height: small ? 38 : 34,
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: v == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(17)),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(color: v == value ? c.fg : Colors.transparent, borderRadius: BorderRadius.circular(small ? 19 : 17)),
                   child: Opacity(
                     opacity: off.contains(v) ? 0.4 : 1,
-                    child: Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: T.ui(small ? 13 : 13.5, w: FontWeight.w800, color: v == value ? c.bg : c.fg2)),
+                    // A long label shrinks rather than cut off.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          maxLines: 1,
+                          style: T.ui(small ? 12.5 : 13.5, w: v == value ? FontWeight.w800 : FontWeight.w600, color: v == value ? c.bg : c.fg2)),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+        ],
       ]),
     );
   }
@@ -1251,21 +1607,132 @@ class _Choice extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ov;
     return Material(
-      color: selected ? c.gold : c.raised,
-      shape: StadiumBorder(side: BorderSide(color: selected ? c.gold : c.line)),
+      color: selected ? c.gold : Colors.transparent,
+      shape: StadiumBorder(side: BorderSide(color: selected ? c.gold : c.line2)),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           child: SizedBox(
-            height: 40,
-            child: Center(child: Text(label, style: T.ui(14, w: FontWeight.w800, color: selected ? c.goldInk : c.fg))),
+            height: 36,
+            child: Center(child: Text(label, style: T.ui(13, w: FontWeight.w700, color: selected ? c.bg : c.fg))),
           ),
         ),
       ),
     );
   }
+}
+
+/// One way for the word being recited to stand out, shown on a word.
+class _WordStyleChoice extends StatelessWidget {
+  final WordStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+  const _WordStyleChoice(this.style, {required this.selected, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    const gold = Color(0xFFE9C46A);
+    final now = switch (style) {
+      WordStyle.fill => const TextStyle(color: Colors.white),
+      WordStyle.colour => const TextStyle(color: gold),
+      WordStyle.glow => TextStyle(
+          color: Colors.white,
+          background: Paint()
+            ..color = gold.withValues(alpha: 0.36)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+          shadows: const [Shadow(color: Color(0xBFE9C46A), blurRadius: 10)],
+        ),
+    };
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${style.label} style',
+      excludeSemantics: true,
+      child: Material(
+        color: const Color(0xFF0A1411),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: selected ? c.gold : c.line2, width: selected ? 2 : 1)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: SizedBox(
+            height: 64,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text.rich(
+                TextSpan(style: const TextStyle(fontFamily: 'UthmanicHafs', fontSize: 17, height: 1.5, color: Colors.white), children: [
+                  TextSpan(text: 'بِذِكۡرِ', style: now),
+                  TextSpan(text: ' ٱللَّهِ', style: TextStyle(color: Colors.white.withValues(alpha: ShareCard.upcoming))),
+                ]),
+                textDirection: TextDirection.rtl,
+                textScaler: TextScaler.noScaling,
+              ),
+              Text(style.label, style: T.ui(12, w: FontWeight.w800, color: selected ? c.gold : c.fg2)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One ink of the Style tool, as a round swatch with its name.
+class _InkSwatch extends StatelessWidget {
+  final CardInk ink;
+  final bool selected;
+  final VoidCallback onTap;
+  const _InkSwatch(this.ink, {required this.selected, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${ink.label} ink',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: selected ? c.gold : Colors.transparent, width: 2)),
+          child: Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: ink.ink, border: Border.all(color: Colors.white.withValues(alpha: 0.25))),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tall card beside a small one: the Size tool.
+class _SizesIcon extends StatelessWidget {
+  final Color color;
+  const _SizesIcon({required this.color});
+  @override
+  Widget build(BuildContext context) => SizedBox(width: 21, height: 21, child: CustomPaint(painter: _SizesPainter(color)));
+}
+
+class _SizesPainter extends CustomPainter {
+  final Color color;
+  const _SizesPainter(this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.width / 24;
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2 * k
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(3.5 * k, 3.5 * k, 8 * k, 17 * k), Radius.circular(1.5 * k)), p);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(14 * k, 8.5 * k, 6.5 * k, 7 * k), Radius.circular(1.2 * k)), p);
+  }
+
+  @override
+  bool shouldRepaint(_SizesPainter old) => old.color != color;
 }
 
 class _AudioPreview extends StatelessWidget {

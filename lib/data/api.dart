@@ -35,16 +35,19 @@ class Api {
   Api._();
   static final Api instance = Api._();
 
+  /// The connect limit also covers the address lookup. Some Wi-Fi networks
+  /// make Android wait 30 s for its private DNS before it falls back to
+  /// plain DNS, so a shorter limit fails the first request every time.
   final Dio dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
+    connectTimeout: const Duration(seconds: 35),
     receiveTimeout: const Duration(seconds: 40),
     headers: kIsWeb ? null : {'User-Agent': 'OneVerse/2.0 (Flutter)'},
     responseType: ResponseType.json,
   ));
 
-  /// JSON requests give up after about 15 s per attempt, two attempts, so a
-  /// dead server is reported in well under a minute (downloads keep the
-  /// longer timeouts of [dio]).
+  /// JSON requests wait 15 s for the answer once connected, two attempts
+  /// (downloads keep the longer receive limit of [dio]). A server that
+  /// cannot be reached at all is reported after about a minute.
   static const jsonTimeout = Duration(seconds: 15);
   static const jsonAttempts = 2;
 

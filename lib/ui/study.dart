@@ -124,7 +124,7 @@ class _TafsirSheetState extends State<_TafsirSheet> {
                   ]),
                 );
               }
-              if (!snap.hasData) return Center(child: CircularProgressIndicator(color: c.gold, strokeWidth: 2.4));
+              if (!snap.hasData) return Center(child: LoadingSpinner(color: c.gold, strokeWidth: 2.4));
               final e = snap.data!;
               final others = e.verses.where((k) => k != '${widget.surah}:$ayah').toList();
               return ListView(controller: _scroll, padding: const EdgeInsets.only(bottom: 28), children: [

@@ -30,6 +30,8 @@ class _FakePlayer extends AudioPlayerPlatform {
   ProcessingStateMessage state = ProcessingStateMessage.idle;
   final seeks = <(Duration?, int?)>[];
   int loads = 0, pauses = 0;
+  /// Seeks that send no playback event, as a paused player on the phone did.
+  bool quietSeeks = false;
 
   @override
   Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
@@ -102,7 +104,7 @@ class _FakePlayer extends AudioPlayerPlatform {
     pos = r.position ?? Duration.zero;
     // A seek after the end plays again, as on a phone.
     if (state == ProcessingStateMessage.completed) state = ProcessingStateMessage.ready;
-    emit();
+    if (!quietSeeks) emit();
     return SeekResponse();
   }
 
@@ -353,6 +355,18 @@ void main() {
     expect(pb.surah, 67);
     expect(pb.error, isNull);
     expect(pb.loading, isFalse);
+  });
+
+  test('paused, a jump to an ayah moves the clock under the slider', () async {
+    await pb.play(67, autoplay: false);
+    await _settle();
+    expect(pb.singleFile, isFalse);
+    audio.last.quietSeeks = true;
+    await pb.seekToAyah(5);
+    await _settle();
+    expect(pb.ayah, 5);
+    expect(pb.player.playing, isFalse);
+    expect(pb.surahPosition.value, greaterThan(Duration.zero), reason: 'the times stayed at 0:00 on the phone');
   });
 
   test('the fake player moves to the next ayah', () async {
