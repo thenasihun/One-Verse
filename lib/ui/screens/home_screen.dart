@@ -6,6 +6,7 @@ import '../../data/catalog.dart';
 import '../../data/models.dart';
 import '../../data/recommend.dart';
 import '../../data/repository.dart';
+import '../../data/tafsir.dart' show tafsirById;
 import '../../state/listening_log.dart';
 import '../../state/playback.dart';
 import '../../state/playlists.dart';
@@ -450,20 +451,22 @@ class _BookmarkTile extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => Nav.surah(context, b.surah, ayah: b.ayah),
+          // A tafseer opens in the same book at the same ayah.
+          onTap: () => openBookmark(context, b),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               Row(children: [
-                Icon(Icons.bookmark_rounded, size: 16, color: c.gold),
+                Icon(b.isTafsir ? Icons.menu_book_rounded : Icons.bookmark_rounded, size: 16, color: c.gold),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text('${info.nameEn} ${b.surah}:${b.ayah}',
+                  child: Text('${b.isTafsir ? 'Tafseer · ' : ''}${info.nameEn} ${b.surah}:${b.ayah}',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13.5, w: FontWeight.w700, color: c.fg)),
                 ),
               ]),
               const SizedBox(height: 4),
-              Text(b.note.isNotEmpty ? b.note : info.meaning, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg2)),
+              Text(b.note.isNotEmpty ? b.note : b.isTafsir ? tafsirById(b.book).name : info.meaning,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg2)),
             ]),
           ),
         ),

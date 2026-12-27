@@ -8,169 +8,14 @@ import '../data/repository.dart';
 import '../data/tafsir.dart';
 import '../state/playback.dart';
 import '../state/settings.dart';
+import '../state/tafsir_marks.dart';
 import 'shell.dart';
+import 'tafseer_sheet.dart';
 import 'widgets/common.dart';
+import 'widgets/line_icon.dart';
 import 'widgets/quran_text.dart';
 
-// ------------------------------------------------------------------ tafsir
-
-void showTafsirSheet(BuildContext context, int surah, int ayah) {
-  showOvSheet(context, title: 'Tafseer', scroll: false, builder: (_) => _TafsirSheet(surah: surah, ayah: ayah));
-}
-
-class _TafsirSheet extends StatefulWidget {
-  final int surah, ayah;
-  const _TafsirSheet({required this.surah, required this.ayah});
-  @override
-  State<_TafsirSheet> createState() => _TafsirSheetState();
-}
-
-class _TafsirSheetState extends State<_TafsirSheet> {
-  late int ayah = widget.ayah;
-  late Future<TafsirEntry> _entry;
-  int _book = 0;
-  int _groupEnd = 0; // last ayah the loaded commentary covers
-  final _scroll = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    _book = context.read<Settings>().tafsir.id;
-    _load();
-  }
-
-  void _load() {
-    final at = ayah, book = _book;
-    _groupEnd = ayah;
-    _entry = context.read<QuranRepository>().tafsir(_book, widget.surah, ayah).then((e) {
-      var end = at;
-      for (final k in e.verses) {
-        final p = k.split(':');
-        final a = int.tryParse(p.last) ?? 0;
-        if (p.first == '${widget.surah}' && a > end) end = a;
-      }
-      // Rebuild, so Next knows where the group ends (off past the last ayah).
-      if (mounted && ayah == at && _book == book && end != _groupEnd) setState(() => _groupEnd = end);
-      return e;
-    });
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
-  void _pickBook(int id) {
-    setState(() {
-      _book = id;
-      _load();
-    });
-    context.read<Settings>().update((x) => x.tafsirId = id);
-  }
-
-  void _go(int a) => setState(() {
-        ayah = a;
-        _load();
-      });
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.ov;
-    final repo = context.read<QuranRepository>();
-    final info = repo.surah(widget.surah);
-    final book = tafsirById(_book);
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.72,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(
-          height: 40,
-          child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final b in tafsirBooks) ...[
-              OvChip('${b.name} · ${b.languageName}', selected: b.id == _book, onTap: () => _pickBook(b.id)),
-              const SizedBox(width: 8),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 10),
-        Row(children: [
-          RoundIcon(Icons.chevron_left_rounded, tooltip: 'Previous ayah', onTap: ayah > 1 ? () => _go(ayah - 1) : null),
-          Expanded(
-            child: Column(children: [
-              Text('${info.nameEn} ${widget.surah}:$ayah', style: T.ui(14.5, w: FontWeight.w700, color: c.fg)),
-              Text('${book.name} · ${book.author}', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg3)),
-            ]),
-          ),
-          // A commentary that covers a group of ayahs moves on past the group.
-          RoundIcon(Icons.chevron_right_rounded,
-              tooltip: 'Next ayah',
-              onTap: _groupEnd < info.ayahs ? () => _go((_groupEnd + 1).clamp(1, info.ayahs)) : null),
-        ]),
-        const SizedBox(height: 6),
-        Expanded(
-          child: FutureBuilder<TafsirEntry>(
-            future: _entry,
-            builder: (context, snap) {
-              if (snap.hasError) {
-                return Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.cloud_off_rounded, color: c.fg3, size: 34),
-                    const SizedBox(height: 10),
-                    Text('Tafseer needs the internet the first time.\nAfter that it stays on your phone.',
-                        textAlign: TextAlign.center, style: T.ui(13.5, color: c.fg2)),
-                    const SizedBox(height: 12),
-                    GhostButton('Try again', icon: Icons.refresh_rounded, onTap: () => setState(_load)),
-                  ]),
-                );
-              }
-              if (!snap.hasData) return Center(child: LoadingSpinner(color: c.gold, strokeWidth: 2.4));
-              final e = snap.data!;
-              final others = e.verses.where((k) => k != '${widget.surah}:$ayah').toList();
-              return ListView(controller: _scroll, padding: const EdgeInsets.only(bottom: 28), children: [
-                if (others.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text('Explains ayahs ${e.verses.join(', ')} together', style: T.ui(12, color: c.gold)),
-                  ),
-                if (e.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 30),
-                    child: Text('This book explains this ayah together with the ayahs around it. Try the previous ayah.',
-                        textAlign: TextAlign.center, style: T.ui(13.5, color: c.fg2)),
-                  ),
-                for (final b in e.blocks)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      b.text,
-                      textDirection: _isRtl(b.text) ? TextDirection.rtl : TextDirection.ltr,
-                      textAlign: _isRtl(b.text) ? TextAlign.right : TextAlign.left,
-                      style: TextStyle(
-                        fontFamily: book.urdu ? AppFonts.urdu : book.rtl ? 'NotoNaskhArabic' : AppFonts.ui,
-                        fontSize: (book.urdu ? 15.5 : book.rtl ? 18 : 15) + (b.heading ? 1.5 : 0),
-                        fontWeight: b.heading ? FontWeight.w700 : FontWeight.w400,
-                        height: book.urdu ? 2.2 : book.rtl ? 1.9 : 1.6,
-                        color: b.heading ? c.fg : c.fg2,
-                      ),
-                    ),
-                  ),
-              ]);
-            },
-          ),
-        ),
-      ]),
-    );
-  }
-
-  static bool _isRtl(String s) {
-    for (final r in s.runes) {
-      if (r >= 0x0600 && r <= 0x06FF || r >= 0x0750 && r <= 0x077F || r >= 0xFB50 && r <= 0xFEFF) return true;
-      if (r >= 0x41 && r <= 0x7A) return false;
-    }
-    return false;
-  }
-}
+export 'tafseer_sheet.dart' show showTafsirSheet;
 
 // ------------------------------------------------------------------ bookmarks
 
@@ -288,6 +133,36 @@ class BookmarkButton extends StatelessWidget {
   }
 }
 
+/// Opens what a bookmark keeps: the ayah in the reader, or the tafseer in
+/// the same book at the same ayah.
+void openBookmark(BuildContext context, Bookmark b) {
+  if (b.isTafsir) {
+    showTafsirSheet(context, b.surah, b.ayah, book: b.book);
+  } else {
+    Nav.surah(context, b.surah, ayah: b.ayah);
+  }
+}
+
+/// How long ago something was saved: "now", "today", "yesterday", "3 days",
+/// then the date.
+String savedAgo(DateTime at, DateTime now) {
+  if (now.difference(at).inMinutes.abs() < 2) return 'now';
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(at.year, at.month, at.day)).inDays;
+  if (days <= 0) return 'today';
+  if (days == 1) return 'yesterday';
+  if (days < 7) return '$days days';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${at.day} ${months[at.month - 1]}${at.year == now.year ? '' : ' ${at.year}'}';
+}
+
+final _rtlStart = RegExp(r'^[^A-Za-z\u0600-\u06FF\u0750-\u077F\uFB50-\uFEFF]*[\u0600-\u06FF\u0750-\u077F\uFB50-\uFEFF]');
+
+/// Right to left when the text starts in Urdu or Arabic.
+TextDirection directionOf(String s) => _rtlStart.hasMatch(s) ? TextDirection.rtl : TextDirection.ltr;
+
+/// Ayah bookmarks, whole tafseer, chosen lines and notes, in one list,
+/// newest first. A tafseer card has a Tafseer tag and opens the same book at
+/// the same ayah; press and hold a card to remove it or change the note.
 class BookmarksScreen extends StatelessWidget {
   const BookmarksScreen({super.key});
 
@@ -297,124 +172,291 @@ class BookmarksScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ov;
     final s = context.watch<Settings>();
-    final repo = context.read<QuranRepository>();
     final list = s.bookmarks;
+    final now = DateTime.now();
+    final back = Navigator.of(context).canPop();
     return Scaffold(
-      appBar: AppBar(title: Text('Bookmarks', style: T.display(20, w: FontWeight.w700, color: c.fg)), backgroundColor: c.bg),
-      body: list.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.bookmark_border_rounded, size: 44, color: c.fg3),
-                  const SizedBox(height: 12),
-                  Text('No bookmarks yet', style: T.ui(16, w: FontWeight.w700, color: c.fg)),
-                  const SizedBox(height: 6),
-                  Text('Tap the bookmark on any ayah in the reader to keep it here, with your own note.',
-                      textAlign: TextAlign.center, style: T.ui(13.5, color: c.fg2)),
-                ]),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, i) {
-                final b = list[i];
-                final info = repo.surah(b.surah);
-                return Material(
-                  key: ValueKey('${b.surah}:${b.ayah}'),
-                  color: c.surface,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => Nav.surah(context, b.surah, ayah: b.ayah),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 10, 6, 12),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Row(children: [
-                          Expanded(
-                            child: Text('${info.nameEn} · ${b.surah}:${b.ayah}', style: T.ui(15, w: FontWeight.w700, color: c.fg)),
-                          ),
-                          RoundIcon(Icons.play_arrow_rounded, tooltip: 'Play from this ayah', size: 36, color: c.gold,
-                              onTap: () => context.read<Playback>().playAyah(b.surah, b.ayah)),
-                          RoundIcon(Icons.edit_note_rounded, tooltip: 'Edit note', size: 36, color: c.fg2,
-                              onTap: () => showBookmarkSheet(context, b.surah, b.ayah)),
-                        ]),
-                        _BookmarkPreview(b),
-                        if (b.note.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8, right: 8),
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(color: c.goldWash, borderRadius: BorderRadius.circular(12)),
-                              child: Text(b.note, style: T.ui(13.5, color: c.fg)),
-                            ),
-                          ),
-                      ]),
+      backgroundColor: c.bg,
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: context.isDark
+              ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF12302A), Color(0xFF060D0B)], stops: [0, 0.46])
+              : null,
+          color: context.isDark ? null : c.bg,
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(back ? 8 : 20, 10, 16, 0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 54),
+                child: Row(children: [
+                  if (back) ...[
+                    IconButton(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      style: IconButton.styleFrom(minimumSize: const Size(44, 44), fixedSize: const Size(44, 44), padding: EdgeInsets.zero),
+                      icon: LineIcon(TafsirIcons.back, size: 22, color: c.fg),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text('Bookmarks', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(23, w: FontWeight.w800, color: c.fg).copyWith(letterSpacing: -0.46)),
                     ),
                   ),
-                );
-              },
+                  if (list.isNotEmpty) Text('${list.length} saved', style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)),
+                ]),
+              ),
             ),
+            Expanded(
+              child: list.isEmpty
+                  ? Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.bookmark_border_rounded, size: 44, color: c.fg3),
+                          const SizedBox(height: 12),
+                          Text('No bookmarks yet', style: T.ui(16, w: FontWeight.w700, color: c.fg)),
+                          const SizedBox(height: 6),
+                          Text('Tap the bookmark on any ayah to keep it here, with your own note. A tafseer, or lines from it, can be kept here too.',
+                              textAlign: TextAlign.center, style: T.ui(13.5, color: c.fg2, height: 1.45)),
+                        ]),
+                      ),
+                    )
+                  : ListView(
+                      padding: EdgeInsets.fromLTRB(16, 10, 16, 120 + MediaQuery.paddingOf(context).bottom),
+                      children: [
+                        for (final b in list) BookmarkCard(b, now: now, key: ObjectKey(b)),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+                          child: Text('A tafseer card opens the same book at the same ayah. Press and hold a card to remove it or change the note.',
+                              style: T.ui(12.5, color: c.fg3, height: 1.5)),
+                        ),
+                      ],
+                    ),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
 
-class _BookmarkPreview extends StatefulWidget {
+/// One saved ayah, tafseer, or lines with a note.
+class BookmarkCard extends StatelessWidget {
   final Bookmark b;
-  const _BookmarkPreview(this.b);
-  @override
-  State<_BookmarkPreview> createState() => _BookmarkPreviewState();
-}
-
-class _BookmarkPreviewState extends State<_BookmarkPreview> {
-  Future<(List<VerseText>, List<String>?)>? _f;
-  String? _key;
-
-  /// Looked up once per surah and translation, not on every settings change.
-  Future<(List<VerseText>, List<String>?)> _load(QuranRepository repo, String translationId) async {
-    final v = await repo.words(widget.b.surah);
-    List<String>? tr;
-    try {
-      tr = await repo.translation(translationId, widget.b.surah);
-    } catch (e) {
-      debugPrint('Bookmark translation: $e'); // shown without the translation
-    }
-    return (v, tr);
-  }
+  final DateTime now;
+  const BookmarkCard(this.b, {super.key, required this.now});
 
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    final repo = context.read<QuranRepository>();
-    final s = context.read<Settings>();
+    final k = TafsirInk(context);
+    final info = context.read<QuranRepository>().surah(b.surah);
+    final book = b.isTafsir ? tafsirById(b.book) : null;
+    final ref = '${info.nameEn} ${b.surah}:${b.ayah}';
+    final ago = savedAgo(b.at, now);
+    final lines = b.lines.isEmpty ? const <String>[] : b.lines.split('\n');
+    final said = [
+      if (book != null) 'Tafseer, ${book.name}, $ref' else 'Ayah, $ref',
+      'saved $ago',
+      if (book != null && lines.isEmpty) 'the whole tafseer',
+      if (lines.isNotEmpty) '${lines.length == 1 ? 'one line' : '${lines.length} lines'}: ${lines.join('. ')}',
+      if (b.note.isNotEmpty) 'your note: ${b.note}',
+    ].join('. ');
+    final type = book == null ? null : TafsirType(book, 0, k);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Semantics(
+        button: true,
+        label: said,
+        onLongPressHint: 'remove it or change the note',
+        excludeSemantics: true,
+        child: Material(
+          color: c.surface,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: k.line(0.12))),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => openBookmark(context, b),
+            onLongPress: () => showBookmarkActions(context, b),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  if (book != null) ...[
+                    const _TafsirTag(),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+                  ] else
+                    Text('Ayah', style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)),
+                  const Spacer(),
+                  const SizedBox(width: 8),
+                  Text(ref, style: T.ui(12.5, w: FontWeight.w800, color: c.gold)),
+                  Text(' · $ago', style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
+                ]),
+                const SizedBox(height: 8),
+                if (lines.isNotEmpty)
+                  Text(lines.join(' · '),
+                      textDirection: book!.rtl ? TextDirection.rtl : TextDirection.ltr,
+                      textAlign: book.rtl ? TextAlign.right : TextAlign.left,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: type!.lines(15).copyWith(height: book.urdu ? 2.1 : null))
+                else ...[
+                  _AyahLine(b),
+                  if (book != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('The whole tafseer of this ayah', style: T.ui(12.5, w: FontWeight.w600, color: c.fg2)),
+                    ),
+                ],
+                if (b.note.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(color: k.line(0.05), borderRadius: BorderRadius.circular(12)),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Padding(padding: const EdgeInsets.only(top: 1), child: LineIcon(TafsirIcons.note, size: 16, color: c.fg2)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(b.note,
+                              textDirection: directionOf(b.note), maxLines: 4, overflow: TextOverflow.ellipsis, style: T.ui(13, color: k.soft, height: 1.45)),
+                        ),
+                      ]),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TafsirTag extends StatelessWidget {
+  const _TafsirTag();
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 22),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(11), border: Border.all(color: c.gold.withValues(alpha: 0.55))),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        LineIcon(TafsirIcons.book, size: 12, stroke: 2.4, color: c.gold),
+        const SizedBox(width: 4),
+        Text('Tafseer', style: T.ui(11.5, w: FontWeight.w800, color: c.gold)),
+      ]),
+    );
+  }
+}
+
+/// The ayah's Arabic on one line, in the reader's script.
+class _AyahLine extends StatefulWidget {
+  final Bookmark b;
+  const _AyahLine(this.b);
+  @override
+  State<_AyahLine> createState() => _AyahLineState();
+}
+
+class _AyahLineState extends State<_AyahLine> {
+  late final Future<List<VerseText>> _f = context.read<QuranRepository>().words(widget.b.surah);
+
+  @override
+  Widget build(BuildContext context) {
+    final k = TafsirInk(context);
+    final script = context.select<Settings, QuranScript>((s) => s.script);
     final b = widget.b;
-    final key = '${b.surah}|${s.translationId}';
-    if (_f == null || _key != key) {
-      _key = key;
-      _f = _load(repo, s.translationId);
-    }
-    return FutureBuilder<(List<VerseText>, List<String>?)>(
+    return FutureBuilder<List<VerseText>>(
       future: _f,
       builder: (context, snap) {
-        if (!snap.hasData || b.ayah > snap.data!.$1.length) return const SizedBox(height: 6);
-        final v = snap.data!.$1[b.ayah - 1];
-        final tr = snap.data!.$2;
-        return Padding(
-          padding: const EdgeInsets.only(top: 4, right: 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(v.plain(QuranScript.uthmani),
-                textDirection: TextDirection.rtl, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontFamily: 'UthmanicHafs', fontSize: 19, height: 1.8, color: c.fg)),
-            if (tr != null && b.ayah <= tr.length)
-              TranslationText(tr[b.ayah - 1], repo.translationById(s.translationId), size: 13, maxLines: 2),
-          ]),
-        );
+        if (!snap.hasData || b.ayah > snap.data!.length) return const SizedBox(height: 32);
+        return QuranText(words: snap.data![b.ayah - 1].of(script), script: script, fontSize: 19, color: k.arabic, maxLines: 1);
       },
     );
   }
 }
+
+/// Press and hold on a bookmark: change or add the note, remove it, and for
+/// an ayah, play from it.
+void showBookmarkActions(BuildContext context, Bookmark b) {
+  final s = context.read<Settings>();
+  final info = context.read<QuranRepository>().surah(b.surah);
+  final book = b.isTafsir ? tafsirById(b.book) : null;
+  final ref = '${info.nameEn} ${b.surah}:${b.ayah}';
+  final messenger = ScaffoldMessenger.of(context);
+  showOvSheet(
+    context,
+    title: book != null ? 'Tafseer · $ref' : 'Bookmark · $ref',
+    name: book != null ? 'Tafseer bookmark' : 'Bookmark',
+    builder: (ctx) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (book != null)
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(book.name, style: T.ui(13, w: FontWeight.w700, color: ctx.ov.fg2))),
+      if (book == null)
+        _ActionRow(Icons.play_arrow_rounded, 'Play from this ayah', onTap: () {
+          Navigator.pop(ctx);
+          context.read<Playback>().playAyah(b.surah, b.ayah);
+        }),
+      _ActionRow(Icons.edit_note_rounded, b.note.isEmpty ? 'Add a note' : 'Change the note', onTap: () async {
+        Navigator.pop(ctx);
+        if (book == null) return showBookmarkSheet(context, b.surah, b.ayah);
+        final note = await showTafsirNote(context,
+            book: book, where: '$ref · ${book.name}', lines: b.lines, note: b.note, bottom: 16, scrim: true);
+        if (note != null && context.mounted) s.noteMark(b, note);
+      }),
+      _ActionRow(Icons.bookmark_remove_rounded, 'Remove from Bookmarks', onTap: () {
+        Navigator.pop(ctx);
+        final gone = s.removeMarks([b]);
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(book != null ? 'Tafseer removed from Bookmarks' : 'Bookmark removed'),
+            duration: const Duration(milliseconds: 4000),
+            action: SnackBarAction(label: 'Undo', onPressed: () => s.restoreMarks(gone)),
+          ));
+      }),
+    ]),
+  );
+}
+
+class _ActionRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  const _ActionRow(this.icon, this.title, {required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.ov;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: c.raised,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(children: [
+                Icon(icon, color: c.fg2),
+                const SizedBox(width: 14),
+                Expanded(child: Text(title, style: T.ui(15, w: FontWeight.w700, color: c.fg))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 
 // ------------------------------------------------------------------ memorise
 
