@@ -41,11 +41,21 @@ service cloud.firestore {
 
     // A field that is missing is an error, and an error is a refusal.
     function isBoard(b) {
-      return b.keys().hasOnly(['every', 'importantBelow', 'notice'])
+      return b.keys().hasOnly(['every', 'importantBelow', 'notice', 'stamps'])
         && isWhole(b.every, 15, 1440)
         && isVersion(b.importantBelow)
         // Missing until the first notice is written.
-        && (!('notice' in b) || isNotice(b.notice));
+        && (!('notice' in b) || isNotice(b.notice))
+        // Missing until Home suggestions or the catalog is first published.
+        && (!('stamps' in b) || isStamps(b.stamps));
+    }
+
+    // When board/home and board/catalog were last published, in milliseconds: the app reads one of them only when its stamp
+    // is not the one it read it with. Until 2100, as the notice's times.
+    function isStamps(s) {
+      return s is map && s.keys().hasOnly(['home', 'catalog'])
+        && (!('home' in s) || isWhole(s.home, 0, 4102444800000))
+        && (!('catalog' in s) || isWhole(s.catalog, 0, 4102444800000));
     }
 
     function isNotice(n) {
@@ -153,7 +163,11 @@ service cloud.firestore {
     // The app reads this without a sign-in or a key.
     match /board/live {
       allow get: if true;
-      allow create, update: if isAdmin() && isBoard(request.resource.data);
+      allow create: if isAdmin() && isBoard(request.resource.data);
+      // Or the stamps alone, which the pages of Home suggestions and the catalog set when they publish: the rest stays as it is,
+      // so they publish even when it is something isBoard would refuse.
+      allow update: if isAdmin() && (isBoard(request.resource.data)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stamps']) && isStamps(request.resource.data.stamps)));
     }
 
     // Never changed: a new picture is a new document, because phones keep the one they have.

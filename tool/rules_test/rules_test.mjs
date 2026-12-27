@@ -49,6 +49,9 @@ async function call(method, url, who, body) {
 const get = (path, who) => call('GET', `${api}/${path}`, who);
 const create = (path, data, who) => call('PATCH', `${api}/${path}?currentDocument.exists=false`, who, { fields: fields(data) });
 const update = (path, data, who) => call('PATCH', `${api}/${path}?currentDocument.exists=true`, who, { fields: fields(data) });
+/** Only the fields named in [mask], as Firebase's library writes an update. */
+const updateOnly = (path, mask, data, who) =>
+  call('PATCH', `${api}/${path}?currentDocument.exists=true&updateMask.fieldPaths=${mask}`, who, { fields: fields(data) });
 const remove = (path, who) => call('DELETE', `${api}/${path}?currentDocument.exists=true`, who);
 const query = (collection, who) => call('POST', `${api}:runQuery`, who, { structuredQuery: { from: [{ collectionId: collection }] } });
 
@@ -93,6 +96,7 @@ const notice = {
   picture: 'p1', opens: { kind: 'surah', surah: 18, ayah: 1 }, from, until, below: '2.4.0', closable: true,
 };
 const board = { every: 15, importantBelow: '2.3.0', notice };
+const stamps = { home: 1766620800000, catalog: 1766707200000 };
 const withNotice = (changes) => ({ ...board, notice: { ...notice, ...changes } });
 const without = (o, key) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
 const picture = (bytes = 100 * 1024, type = 'image/jpeg') => ({ type, data: Buffer.alloc(bytes, 7) });
@@ -126,6 +130,8 @@ if (loaded.status !== 200) throw new Error(`The rules do not load: ${loaded.body
 await prepare();
 await allows('the app looks before there is any board', get('board/live'), 404);
 await put('board/live', board);
+const unstamped = await allows('the app reads a board without stamps', get('board/live'));
+await put('board/live', { ...board, stamps });
 await put('board/draft', board);
 await put('pictures/p1', picture());
 const live = await allows('the app reads the board', get('board/live'));
@@ -139,8 +145,9 @@ function inTheApp(json, ...args) {
 const same = (name, got, want) => check(name, got === JSON.stringify(want), `\n  got  ${got}\n  want ${JSON.stringify(want)}`);
 same('the app understands the board', inTheApp(live.body), {
   every: 15, importantBelow: '2.3.0', id: 'n1', title: notice.en.title, button: 'Open', urdu: notice.ur.title,
-  picture: 'p1', surah: 18, ayah: 1, from, until, below: '2.4.0', closable: true,
+  picture: 'p1', surah: 18, ayah: 1, from, until, below: '2.4.0', closable: true, stamps,
 });
+same('the app reads no stamps as none', JSON.stringify(JSON.parse(inTheApp(unstamped.body)).stamps), {});
 same('the app understands the picture', inTheApp(pic.body, 'picture'), { type: 'image/jpeg', bytes: 100 * 1024 });
 
 for (const [name, who] of Object.entries({ 'nobody signed in': undefined, 'an admin': admin })) {
@@ -163,6 +170,7 @@ for (const [name, who] of Object.entries(notAdmins)) {
   await put('board/live', board);
   await put('pictures/p1', picture());
   await refuses(`${name} updates the board`, update('board/live', board, who));
+  await refuses(`${name} sets a stamp alone`, updateOnly('board/live', 'stamps', { stamps }, who));
   await refuses(`${name} deletes a picture`, remove('pictures/p1', who));
 }
 for (const [name, who] of Object.entries({ 'an admin (capitals in the email)': admin, 'a second admin': second })) {
@@ -224,6 +232,11 @@ const good = {
   'no notice yet': without(board, 'notice'),
   'no important update': { ...board, importantBelow: '' },
   'every 1440': { ...board, every: 1440 },
+  'both stamps': { ...board, stamps },
+  'the stamp of Home alone, 0': { ...board, stamps: { home: 0 } },
+  'the stamp of the catalog alone, at the start of 2100': { ...board, stamps: { catalog: 4102444800000 } },
+  'stamps, and no notice yet': { ...without(board, 'notice'), stamps },
+  'an empty map of stamps': { ...board, stamps: {} },
   'the last ayah of the longest surah': withNotice({ opens: { kind: 'surah', surah: 2, ayah: 286 } }),
   'surah 114': withNotice({ opens: { kind: 'surah', surah: 114, ayah: 6 } }),
   'a link': withNotice({ opens: { kind: 'web', url: 'https://nasihun.com/one-verse?a=1#b' } }),
@@ -241,6 +254,11 @@ const bad = {
   'every 15.5': { ...board, every: 15.5 },
   'every as text': { ...board, every: '15' },
   'no importantBelow': without(board, 'importantBelow'),
+  ...Object.fromEntries([5, 'home', null, true, [1], [stamps]].map((v) => [`stamps ${JSON.stringify(v)}`, { ...board, stamps: v }])),
+  'the stamp of another document': { ...board, stamps: { ...stamps, mood: 1 } },
+  ...Object.fromEntries([['as text', '1766620800000'], ['below 0', -1], ['after 2100', 4102444800001], ['with a fraction', 1.5],
+    ['that is null', null], ['that is a map', { at: 1 }], ['that is true', true]]
+    .flatMap(([name, v]) => [[`a stamp of Home ${name}`, { ...board, stamps: { home: v } }], [`a stamp of the catalog ${name}`, { ...board, stamps: { ...stamps, catalog: v } }]])),
   ...Object.fromEntries(['2.4', '2.4.0.1', 'v2.4.0', '2.4.0+12', '2.4.x', ' 2.4.0', 'all', 240, null]
     .flatMap((v) => [[`importantBelow ${v}`, { ...board, importantBelow: v }], [`below ${v}`, withNotice({ below: v })]])),
   'a notice that is not a map': { ...board, notice: 'x' },
@@ -303,6 +321,41 @@ for (const [name, data] of Object.entries(bad)) await refuses(`create, ${name}`,
 await put('board/live', board);
 for (const [name, data] of Object.entries(bad)) await refuses(`update, ${name}`, update('board/live', data, admin));
 check('after all refusals the board is as it was', (await get('board/live')).body.includes(notice.en.title));
+
+// The stamps alone: the pages of Home suggestions and the catalog publish even when the rest of the board is something isBoard
+// refuses, such as a board changed by hand in the console, and they cannot change that rest.
+const odd = { ...board, every: 5, by: 'the console' };
+const stored = async () => JSON.parse((await get('board/live')).body).fields;
+const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
+const stampsOf = (f) => JSON.stringify(sorted(Object.fromEntries(Object.entries(f.stamps?.mapValue.fields ?? {}).map(([k, v]) => [k, Number(v.integerValue)]))));
+await prepare();
+await put('board/live', odd);
+await allows('an admin sets the stamps alone, as the page does', updateOnly('board/live', 'stamps', { stamps: { home: 1 } }, admin));
+await allows('an admin sets one stamp by its path', updateOnly('board/live', 'stamps.catalog', { stamps: { catalog: 2 } }, admin));
+let now = await stored();
+check('the stamps are there, and the rest as it was', now.every.integerValue === '5' && now.by.stringValue === 'the console'
+  && now.notice.mapValue.fields.id.stringValue === 'n1' && stampsOf(now) === JSON.stringify({ catalog: 2, home: 1 }),
+  JSON.stringify(now).slice(0, 300));
+await allows('an admin writes the whole board with only the stamps changed', update('board/live', { ...odd, stamps: { home: 3, catalog: 2 } }, admin));
+await refuses('an admin changes a stamp and something else', update('board/live', { ...odd, every: 6, stamps: { home: 4, catalog: 2 } }, admin));
+await refuses('an admin changes a stamp and something else, by their paths',
+  updateOnly('board/live', 'stamps&updateMask.fieldPaths=by', { stamps: { home: 4 }, by: 'me' }, admin));
+for (const [name, v] of Object.entries({ 'odd stamps alone': { home: 'x' }, 'the stamp of another document alone': { mood: 1 }, 'stamps that are not a map alone': 7 })) {
+  await refuses(`an admin sets ${name}`, updateOnly('board/live', 'stamps', { stamps: v }, admin));
+}
+await refuses('an admin takes the stamps away from a board isBoard refuses', updateOnly('board/live', 'stamps', {}, admin));
+now = await stored();
+same('after these refusals the board and its stamps are as they were', JSON.stringify([now.every, now.by, stampsOf(now)]),
+  [{ integerValue: '5' }, { stringValue: 'the console' }, JSON.stringify({ catalog: 2, home: 3 })]);
+await prepare();
+await refuses('an admin creates a board of stamps alone', create('board/live', { stamps }, admin));
+await put('board/live', { ...board, stamps });
+await allows('the notice page takes a notice down and keeps them', updateOnly('board/live', 'notice.on', { notice: { on: false } }, admin));
+await allows('the update page changes the update and keeps them', updateOnly('board/live', 'importantBelow', { importantBelow: '' }, admin));
+await allows('the notice page writes the whole board with them', update('board/live', { ...withNotice({ id: 'n2' }), stamps }, admin));
+same('they are kept', stampsOf(await stored()), sorted(stamps));
+await allows('the notice page of an older panel leaves them out', update('board/live', board, admin));
+same('then there are none', stampsOf(await stored()), {});
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`FAILED ${f}`);
