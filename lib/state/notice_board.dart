@@ -74,6 +74,13 @@ class NoticeBoard extends ChangeNotifier {
   /// Empty: none, or not known. Known once [check] is done.
   String get importantBelow => _board?.importantBelow ?? '';
 
+  /// How long the app waits between looks, as board/live last said. The
+  /// panel's other documents are not looked at more often either.
+  Future<Duration> every() async {
+    await (_loading ??= _load());
+    return _board?.every ?? Board.minEvery;
+  }
+
   static Future<String> _installed() async => (await PackageInfo.fromPlatform()).version;
 
   /// One attempt: the next opening is the second.
