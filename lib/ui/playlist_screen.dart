@@ -795,7 +795,7 @@ class _Tile extends StatelessWidget {
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(14, w: FontWeight.w700, color: pl.fg)),
                     const SizedBox(height: 1),
-                    Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, color: pl.fg2)),
+                    Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(12, color: pl.fg2, height: 1.25)),
                   ]),
                 ),
               ]),

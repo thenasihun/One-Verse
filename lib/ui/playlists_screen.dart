@@ -412,7 +412,7 @@ class _ListRow extends StatelessWidget {
     final repo = context.read<QuranRepository>();
     final here = pb.run?.id == p.id;
     final playing = here && pb.playing;
-    final off = facts.offline(p);
+    final off = facts.offline(p, estimate: false);
     final savedOffline = off.count > 0 && off.saved == off.count;
     final status = p.remind && p.items.isNotEmpty
         ? (LineIcons.bell, remindLabel(context, p), pl.gold)

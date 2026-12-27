@@ -25,6 +25,7 @@ Future<void> showAddSheet(BuildContext context, String id, {void Function(int co
     routeSettings: RouteSettings(name: 'sheet ${Analytics.label('Add to playlist')}'),
     isScrollControlled: true,
     useSafeArea: false,
+    showDragHandle: false, // it draws the board's own grabber
     backgroundColor: Colors.transparent,
     barrierColor: const Color(0xA3030605),
     constraints: BoxConstraints(maxWidth: 640, maxHeight: mq.size.height - top),

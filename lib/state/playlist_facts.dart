@@ -183,8 +183,10 @@ class PlaylistFacts extends ChangeNotifier {
   Reciter? get _voice => settings.listenMode == ListenMode.arabic ? null : settings.translationVoice;
 
   /// What saving [p] for offline takes: the surahs saved already, their
-  /// bytes, and the bytes still to download (null while not known).
-  ({int count, int saved, int savedBytes, int? leftBytes}) offline(Playlist p) {
+  /// bytes, and the bytes still to download (null while not known). Without
+  /// [estimate] the server is not asked for sizes (where only the count of
+  /// saved surahs is shown).
+  ({int count, int saved, int savedBytes, int? leftBytes}) offline(Playlist p, {bool estimate = true}) {
     var saved = 0, savedBytes = 0;
     int? left = 0;
     final all = surahsOf(p);
@@ -199,7 +201,7 @@ class PlaylistFacts extends ChangeNotifier {
       final key = 'b|${who.id}|${voice?.id}|$n';
       if (!_bytes.containsKey(key)) {
         left = null;
-        if (NetworkStatus.instance.online) {
+        if (estimate && NetworkStatus.instance.online) {
           _ask(key, () async => _bytes[key] = await downloads.estimateSurahBytes(who, n, voice: voice));
         }
         continue;
