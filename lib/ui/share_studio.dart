@@ -579,7 +579,7 @@ class _ShareStudioState extends State<ShareStudio> {
   bool get _visual => format == ShareFormat.image || format == ShareFormat.video;
 
   /// Words can light up: a video of the recitation, by a reciter with word timings.
-  bool get _wordsCan => format == ShareFormat.video && hear != ListenMode.translation && _reciter.hasWordSync;
+  bool get _wordsCan => format == ShareFormat.video && hear != ListenMode.translation && _reciter.hasWordSyncIn(widget.surah);
   bool get _wordsOn => _wordsCan && wordByWord;
 
   /// Words in the chosen ayahs.
@@ -1353,7 +1353,7 @@ class _ShareStudioState extends State<ShareStudio> {
       ),
       const SizedBox(height: 8),
       if (hear != ListenMode.translation)
-        _voiceRow(c, r, r.name, hear == ListenMode.arabic ? '${r.syncLabel} · for this share only' : 'Recites · for this share only', pickReciter),
+        _voiceRow(c, r, r.name, hear == ListenMode.arabic ? '${r.hasWordSync && !r.hasWordSyncIn(widget.surah) ? 'Ayah sync' : r.syncLabel} · for this share only' : 'Recites · for this share only', pickReciter),
       if (hear != ListenMode.arabic)
         _voiceRow(
           c,
@@ -1380,7 +1380,7 @@ class _ShareStudioState extends State<ShareStudio> {
 
   /// Word by word in a video: the switch, its styles, and why it is off.
   Widget _wordsRows(OvColors c, Reciter r) {
-    final can = r.hasWordSync;
+    final can = r.hasWordSyncIn(widget.surah);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       // A row of its own, not a ListTile: the panel's colour would hide a tile's ink.
       MergeSemantics(
@@ -1393,7 +1393,7 @@ class _ShareStudioState extends State<ShareStudio> {
               Expanded(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Word by word', style: T.ui(14, w: FontWeight.w800, color: can ? c.fg : c.fg3)),
-                  Text(can ? 'Each word lights up as it is recited' : "${r.name}'s recording has no word timings",
+                  Text(can ? 'Each word lights up as it is recited' : "${r.name}'s recording${r.hasWordSync ? ' of this surah' : ''} has no word timings",
                       style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
                 ]),
               ),

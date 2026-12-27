@@ -60,7 +60,7 @@ class _ReciterPickerState extends State<_ReciterPicker> {
       final p = repo.profileOf(r);
       final hay = '${r.name} ${r.language ?? ''} ${p?.country ?? ''}'.toLowerCase();
       if (q.isNotEmpty && !hay.contains(q.toLowerCase())) return false;
-      if (filter == 'Word sync') return r.hasWordSync;
+      if (filter == 'Word sync') return widget.surah == null ? r.hasWordSync : r.hasWordSyncIn(widget.surah!);
       if (filter == 'Favourites') return settings.isFavReciter(r.id);
       if (filter == 'Saved') return saved.contains(r.id);
       if (filter != 'All') return r.style == filter;
