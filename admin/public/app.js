@@ -414,7 +414,7 @@ $('u-form').onsubmit = async e => {
 //   start()    once for each sign-in, when the html is there: listeners, and whatever the page remembers set back
 //   open()     each time the page is shown, and for its "Load the latest" button
 //   unsaved()  optional: true while leaving would lose something
-const HERE = ['notice', 'update'], PAGES = ['analytics', 'notice', 'notifications', 'update', 'deletion', 'videos'];
+const HERE = ['notice', 'update'], PAGES = ['analytics', 'notice', 'notifications', 'update', 'deletion', 'videos', 'mood'];
 const pages = new Map(); // name → its module, once it is loaded and started
 let page = '';
 

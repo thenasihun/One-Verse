@@ -92,6 +92,21 @@ service cloud.firestore {
       allow create, update: if isAdmin() && isVideos(request.resource.data);
     }
 
+    // The Mood screen's feelings and moments, each {groups, items}: one document, like the videos. What is inside each item is
+    // checked by the page (admin/public/pages/mood.js), for the same reason.
+    function isMoodList(m) {
+      return m is map && m.keys().hasOnly(['groups', 'items'])
+        && m.groups is list && m.groups.size() <= 20
+        && m.items is list && m.items.size() <= 100;
+    }
+
+    match /board/mood {
+      allow get: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['feelings', 'moments'])
+        && isMoodList(request.resource.data.feelings) && isMoodList(request.resource.data.moments);
+    }
+
     // The app reads this without a sign-in or a key.
     match /board/live {
       allow get: if true;
