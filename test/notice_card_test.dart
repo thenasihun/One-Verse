@@ -497,6 +497,8 @@ void main() {
         await tapButton(t);
         await t.pump();
         expect(tab(t), index);
+        // The Library, now on screen, asks the size of a whole download: let it answer.
+        await t.pump(const Duration(seconds: 1));
       });
     }
 
