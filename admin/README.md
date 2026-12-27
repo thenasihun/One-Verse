@@ -1,7 +1,7 @@
 # Admin page
 
-The private page that controls the app: statistics, the notice on Home, notifications, the important update, deletion requests
-and the video backgrounds. Plain HTML, CSS and JavaScript: no framework, no bundler, no server, nothing to install. Setting
+The private page that controls the app: statistics, the notice on Home, notifications, the important update, deletion requests,
+the video backgrounds and the audio. Plain HTML, CSS and JavaScript: no framework, no bundler, no server, nothing to install. Setting
 up Firebase and putting the page online: `docs/admin-panel.md`.
 
 | File | |
@@ -9,7 +9,7 @@ up Firebase and putting the page online: `docs/admin-panel.md`.
 | `public/index.html`, `style.css`, `app.js` | The frame, the sign-in, and the two pages that write `board/live`: Notice board and App update |
 | `public/common.js` | What every page uses: messages, Firebase, and Google's APIs with the signed-in person's own permission |
 | `public/pages/` | The other pages, one `.js` and one `.css` each, loaded when they are opened. What a page exports is described in `app.js` |
-| `public/gen/` | Fonts, logo, surah list and names of the reciters, made from the app's own files by `build.mjs`. Not in git |
+| `public/gen/` | Fonts, logo, surah list, names of the reciters and their recordings, made from the app's own files by `build.mjs`. Not in git |
 | `test/` | `chrome.mjs` drives a real Chrome; the others use the pages with it as a person does |
 
 What each page writes, who reads it in the app, and who checks it:
@@ -21,6 +21,7 @@ What each page writes, who reads it in the app, and who checks it:
 | Notifications | `sent/`, `phones/` | `lib/state/news.dart` gets the messages from Google | `tool/rules_test/sent.mjs` |
 | Deletion requests | `deletions/`, which the app adds to | `lib/data/deletion.dart` | `tool/rules_test/lists.mjs` |
 | Video backgrounds | `board/videos`, `pictures/` | `lib/data/backgrounds.dart` | `tool/rules_test/lists.mjs` |
+| Audio | `board/audio` | `lib/data/audio_choices.dart`, by way of `lib/state/audio_board.dart` | `tool/rules_test/audio.mjs` |
 
 ## On this computer
 
@@ -47,8 +48,8 @@ node admin/build.mjs
 npx -y firebase-tools emulators:exec --project demo-oneverse "node admin/test/panel.mjs"
 ```
 
-`panel.mjs` is the frame, the notice and the update; `analytics.mjs`, `notifications.mjs`, `deletion.mjs` and `videos.mjs` are run
-the same way. They never reach Google: the answers of its APIs are played by the test. `videos.mjs` needs ffmpeg, to make small
+`panel.mjs` is the frame, the notice and the update; `analytics.mjs`, `notifications.mjs`, `deletion.mjs`, `videos.mjs` and
+`audio.mjs` are run the same way. `audio.mjs` needs Dart, to read what it wrote with the app's own code. They never reach Google: the answers of its APIs are played by the test. `videos.mjs` needs ffmpeg, to make small
 videos. Each says where its screenshots are: `OUT=<folder>` keeps them there, `CHROME=<path>` uses another Chrome.
 
 ## Good to know

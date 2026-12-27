@@ -14,6 +14,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it | The next release |
 | Deletion requests | "Delete my data" from the app arrives here. "Delete at Google" passes a request on; the page shows which ones are due | The next release. Until then people send an email |
 | Video backgrounds | The videos in Share › Video › Background: groups, order, on or off, names, and where the text goes on each | The next release |
+| Audio | Hide a reciter, and choose the recording of a surah that has more than one: as built in, Quran.com with its own timings, Quran.com with QUL's timings, or the other recording. See "Choose a recording" | The next release |
 
 **Notice board and App update:** people see a change the next time they open the app, but the app looks at most once every
 15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
@@ -30,6 +31,8 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | Deletion requests in the app | `lib/data/deletion.dart`, `lib/ui/stats_sheet.dart` |
 | Video backgrounds in the app | `lib/data/backgrounds.dart`, `lib/ui/widgets/background_*.dart`, the end of `lib/data/exporter.dart` |
 | The website with the videos | `tool/videos/` |
+| Audio in the app | `lib/data/audio_choices.dart`, `lib/state/audio_board.dart`; the recordings themselves in `lib/data/catalog.dart` |
+| The website with QUL's timings | `tool/qul/` |
 | Who may read and write | `firestore.rules`, tested by `tool/rules_test/` |
 | Hosting, database location, emulators | `firebase.json` |
 
@@ -39,6 +42,7 @@ In the database:
 |---|---|---|---|
 | `board/live` | The notice and the important update | Anyone: the app has no sign-in | Admins |
 | `board/videos` | The list of video backgrounds | Anyone | Admins |
+| `board/audio` | The reciters hidden, and the recording chosen for a surah | Anyone | Admins |
 | `pictures/` | The notice's picture, and a small one of each video | Anyone | Admins |
 | `deletions/` | The codes of installs that asked for deletion | Admins | Anyone can add one, nobody can change it but an admin |
 | `sent/`, `phones/` | The notifications that were sent, and our own test phones | Admins | Admins |
@@ -228,6 +232,23 @@ that is about 1,500 downloads. Above it **the videos and this panel are both off
 shows its colours, and videos already on a phone go on working. See how much is used: Firebase console › Hosting › Usage.
 Before many people have the release, move the files to a place without that limit. Only the links change, so the app needs no
 update: a different `HOST` in `admin/public/pages/videos.js` and `tool/videos/site.mjs`, then **Take the newer** in the panel.
+
+## Choose a recording
+
+The page Audio lists the reciters in the order of the app.
+
+- **Shown:** off hides the reciter everywhere in the app. Someone who chose them hears the first reciter that is still shown
+  (Mishary Alafasy, unless he is hidden too) and is told so once. One reciter at least stays shown.
+- **The recording of a surah:** only the 16 surahs in section 2.6 of [reciters-and-sources.md](reciters-and-sources.md) have more
+  than one. Each shows what is built in, and for the 8 on our data site the share of ayah ends that fall in a pause of the
+  recording with QUL's timings and with Quran.com's. **As built in** follows `catalog.dart`, also after an app update changes it.
+  QUL's timings are offered only where our data site has the file (`tool/qul/timings.json`).
+- Phones take a change the next time the app looks for news, as for the notice board. A copy saved of another recording is no
+  longer counted as saved; its file is kept as a played one, so it still plays offline when it is needed.
+
+QUL's timings are on `https://nasihun-one-verse-data.web.app`, made by `tool/qul/site.mjs` (the commands are at its top). When a
+phone cannot reach it and has not kept the timings yet, the surah plays the recording built in before them (mp3quran.net, or
+Abdul Basit's ayah files) with ayah sync, and saving it waits until the site answers.
 
 ## Test a notice
 
