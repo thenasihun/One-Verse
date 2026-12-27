@@ -384,7 +384,7 @@ test(async () => {
   await a.click('#mo-publish');
   await a.says(/^Published/);
   await a.size(390, 844);
-  const [fx, fy, tx, ty] = await a.run(`const f = $('${card('happy')} .mo-grip').getBoundingClientRect(), t = $('${card('grateful')}').getBoundingClientRect(); return [f.x + f.width / 2, f.y + f.height / 2, t.x + 10, t.y + t.height / 2]`);
+  const [fx, fy, tx, ty] = await a.run(`$('${card('happy')}').scrollIntoView({block: 'center'}); const f = $('${card('happy')} .mo-grip').getBoundingClientRect(), t = $('${card('grateful')}').getBoundingClientRect(); return [f.x + f.width / 2, f.y + f.height / 2, t.x + 10, t.y + t.height / 2]`);
   const finger = (type, x, y) => a.send('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x, y}]});
   await finger('touchStart', fx, fy);
   for (let i = 1; i <= 8; i++) await finger('touchMove', fx + (tx - fx) * i / 8, fy + (ty - fy) * i / 8), await sleep(10);

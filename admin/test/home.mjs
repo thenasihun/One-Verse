@@ -61,7 +61,7 @@ test(async () => {
   check('the app’s own cannot be changed here', await a.run(`return [document.querySelectorAll('#ho-lists ol.own button').length, [...document.querySelectorAll('.ho-foot')].every(f => f.hidden)]`), [0, true]);
   check('when each is used', [await a.text('#ho-l-morning .ho-lh small'), await a.text('#ho-l-ramadanOddNights .ho-lh small'), await a.text('#ho-l-arafah .ho-lh small'), await a.text('#ho-l-ramadan .ho-lh small'), await a.text('#ho-l-newYear .ho-lh small')],
     ['From 4 to 11 in the morning. Usually two of them, others each day.', 'On 21, 23, 25, 27 and 29 Ramadan. The verse of the day is 97:3.', 'On 9 Dhul Hijjah. The verse of the day is 5:3.', 'All of Ramadan.', '1 to 9 Muharram.']);
-  check('in the nav, after Video backgrounds', await a.run(`return [...document.querySelectorAll('nav a')].map(a => a.pathname).slice(-2).concat(document.title)`), ['/videos', '/home', 'Home suggestions · One Verse admin']);
+  check('in the nav, after Video backgrounds', await a.run(`const p = [...document.querySelectorAll('nav a')].map(a => a.pathname), i = p.indexOf('/videos'); return p.slice(i, i + 2).concat(document.title)`), ['/videos', '/home', 'Home suggestions · One Verse admin']);
   await fits('own');
   await a.click('#ho-publish');
   await a.says(/^Nothing has changed/);
