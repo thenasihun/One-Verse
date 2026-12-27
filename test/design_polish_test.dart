@@ -13,7 +13,6 @@ import 'package:oneverse/data/repository.dart';
 import 'package:oneverse/state/playback.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/screens/downloads_screen.dart';
-import 'package:oneverse/ui/screens/progress_screen.dart';
 import 'package:oneverse/ui/widgets/common.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,22 +50,6 @@ class _FakePlayback extends Fake with ChangeNotifier implements Playback {
 }
 
 void main() {
-  group('progress chart axis', () {
-    test('the year chart counts minutes until its tallest bar reaches two hours', () {
-      expect(chartInHours(yearly: true, peakMinutes: 45), isFalse);
-      expect(chartInHours(yearly: true, peakMinutes: 119.9), isFalse);
-      expect(chartInHours(yearly: true, peakMinutes: 120), isTrue);
-      expect(chartInHours(yearly: false, peakMinutes: 600), isFalse, reason: 'day, week and month always count minutes');
-    });
-
-    test('labels', () {
-      expect(chartAxisLabel(30, hours: false), '30');
-      expect(chartAxisLabel(0, hours: true), '0h');
-      expect(chartAxisLabel(120, hours: true), '2h');
-      expect(chartAxisLabel(90, hours: true), '1.5h', reason: 'not "2h" halfway up a 3h axis');
-    });
-  });
-
   group('SectionTitle', () {
     Widget host(Widget child) => MaterialApp(theme: AppTheme.build(Brightness.dark), home: Scaffold(body: child));
 

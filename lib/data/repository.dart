@@ -180,9 +180,17 @@ class QuranRepository extends ChangeNotifier {
         },
         (j) {
           final m = Map<String, dynamic>.from(j as Map);
-          return TafsirEntry(parseTafsirHtml(m['text'] as String), List<String>.from(m['verses'] as List));
+          return TafsirEntry(parseTafsirHtml(m['text'] as String, surahNamed: surahNamed), List<String>.from(m['verses'] as List));
         },
       );
+
+  List<String>? _arabicNames;
+
+  /// The surah a tafseer names in Arabic or Urdu ("البقرۃ"), or null.
+  int? surahNamed(String name) {
+    if (surahs.isEmpty) return null;
+    return surahByName(_arabicNames ??= [for (final s in surahs) s.nameAr], name);
+  }
 
   Future<void> loadTranslationList() async {
     try {

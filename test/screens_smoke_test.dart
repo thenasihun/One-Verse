@@ -310,6 +310,9 @@ class _World {
         Bookmark(67, 12, note: 'Read this to the family after Maghrib, and ask about the meaning of "the unseen"', at: now),
         Bookmark(2, 255, at: now),
         Bookmark(60, 8, note: 'Kindness', at: now),
+        // Tafseer in the same list: chosen lines with a note, and a whole tafseer.
+        Bookmark(67, 2, book: 159, lines: 'موت اِک زندگی کا وقفہ ہے\nیعنی آگے چلیں گے دم لے کر', note: 'Remember this when someone we love passes away.', at: now),
+        Bookmark(2, 28, book: 169, at: now.subtract(const Duration(days: 1))),
       ];
       s.playlists = [
         for (final (i, (name, items, at)) in playlistTemplates.indexed)
@@ -328,6 +331,10 @@ class _World {
       for (var a = 0; a < 9; a++) {
         log.addAyah(at: day);
       }
+    }
+    // Al-Ikhlas heard to its end: one surah heard in full on Progress.
+    for (var a = 1; a <= 4; a++) {
+      log.addAyah(at: DateTime(now.year, now.month, now.day - 3, 21), surah: 112, ayah: a);
     }
     for (final n in [1, 2, 18, 36, 55, 67, 112, 113, 114]) {
       downloads.debugAddRecord(DownloadRecord(n, reciterId, [settings.translationId], null, (6 + n % 30) << 20, now));
@@ -504,6 +511,26 @@ _Open _tab(int i) => (t, w) async {
       await t.pump();
     };
 
+/// Progress with the phone's notifications off ("Turn on"), and the
+/// calendar a month back.
+Future<void> _progressBlocked(WidgetTester t, _World w) async {
+  Reminders.instance.debugSetPermission(false);
+  addTearDown(() => Reminders.instance.debugSetPermission(null));
+  await _tab(2)(t, w);
+  await t.pump();
+  final list = find.byType(Scrollable).first;
+  final back = find.byTooltip('Previous month');
+  await t.scrollUntilVisible(back, 200, scrollable: list);
+  // Clear of the mini player and the tab bar.
+  await Scrollable.ensureVisible(t.element(back), alignment: 0.5);
+  await t.pump();
+  await t.tap(back);
+  await t.pump();
+  final next = find.ancestor(of: find.byTooltip('Next month'), matching: find.byType(IconButton)).first;
+  expect(t.widget<IconButton>(next).onPressed, isNotNull, reason: 'a month back');
+  await t.scrollUntilVisible(find.text('Turn on'), 200, scrollable: list);
+}
+
 _Open _home(Widget screen) => (t, w) async {
       await t.pumpWidget(w.app(screen));
       await t.pump();
@@ -540,6 +567,31 @@ _Open _studio(List<String> steps) => (t, w) async {
       }
       // The preview lights the next word.
       await t.pump(const Duration(milliseconds: 700));
+    };
+
+/// The Tafseer sheet over the player on Al-Mulk 67:2, with a commentary on
+/// ayahs 1–3 in the reader's book (cut from Quran.com: Bayan ul Quran, or
+/// Ibn Kathir in English); at full height, or with the book picker open.
+_Open _tafseer({bool full = false, bool picker = false}) => (t, w) async {
+      const urdu = '<p>آیت 2 { نِ الَّذِیْ خَلَقَ الْمَوْتَ وَالْحَیٰوۃَ لِیَبْلُوَکُمْ اَیُّکُمْ اَحْسَنُ عَمَلًا } '
+          '”جس نے موت اور زندگی کو پیدا کیا تاکہ تمہیں آزمائے کہ تم میں سے کون اچھے اعمال کرنے والا ہے۔“ یہ ہے انسانی زندگی اور موت کی تخلیق کا اصل مقصد۔ '
+          'جیسا کہ اس آیت میں آیا ہے : { وَکُنْتُمْ اَمْوَاتًا فَاَحْیَاکُمْج ثُمَّ یُمِیْتُکُمْ ثُمَّ یُحْیِیْـکُمْ ثُمَّ اِلَـیْہِ تُرْجَعُوْنَ۔ } البقرۃ '
+          '”اور تم مردہ تھے ‘ پھر اس نے تمہیں زندہ کیا“۔ میر تقی میر نے ان الفاظ میں بیان کی ہے : ؎موت اِک زندگی کا وقفہ ہے یعنی آگے چلیں گے دم لے کر !'
+          'بہرحال انسان کی دنیوی زندگی ایک وقفہ امتحان ہے اور موت اس وقفے کے اختتام کی گھنٹی ہے۔</p>';
+      const english = '<h2>The Virtues of Surat Al-Mulk</h2><p>This is similar to Allah\'s statement,</p>'
+          '<p>كَيْفَ تَكْفُرُونَ بِاللَّهِ وَكُنتُمْ أَمْوَتًا فَأَحْيَـكُمْ</p>'
+          '<p>(How can you disbelieve in Allah Seeing that you were dead and He gave you life.) (2:28) In this Ayah Allah named the first stage, '
+          'non-existence, death, and the next stage, existence, life.</p>';
+      final book = w.settings.tafsir;
+      await t.runAsync(() => w.repo.store.write(QuranRepository.tafsirKey(book.id, 67, 2), {
+            'text': book.urdu ? urdu : english,
+            'verses': ['67:1', '67:2', '67:3'],
+          }));
+      await _sheet((c) => showTafsirSheet(c, 67, 2))(t, w);
+      await t.pump(const Duration(milliseconds: 400));
+      if (full) await t.tap(find.byTooltip('Open full height'));
+      if (picker) await t.tap(find.bySemanticsLabel(RegExp('^Tafseer book:')));
+      await t.pump(const Duration(milliseconds: 400));
     };
 
 // ---------------------------------------------------------------- the cases
@@ -656,6 +708,7 @@ void main() {
     _case('Home · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(0));
     _case('Library · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(3));
     _case('Progress · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(2));
+    _case('Progress · notifications blocked, a month back · $x', reciter: 'ar.alafasy', scale: scale, open: _progressBlocked);
     _case('Playlists · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const PlaylistsScreen()));
     _case('About · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const AboutScreen()));
     // A long surah far in: three-digit ayah numbers on the card and the strip.
@@ -680,6 +733,9 @@ void main() {
       each('Listen: focus', _listen(ListenView.focus));
       each('Go to ayah sheet', _sheet((c) => showJumpSheet(c, 67, (_) {})));
       each('Memorise sheet', _sheet(showLoopSheet));
+      each('Tafseer sheet', _tafseer());
+      each('Tafseer sheet: full height', _tafseer(full: true));
+      each('Tafseer sheet: book picker', _tafseer(picker: true));
       each('Share studio: Style, place', _studio(['Style', 'Top', 'Apart']));
       each('Share studio: Style, text size', _studio(['Style', 'Text size']));
       each('Share studio: Style, ink and veil', _studio(['Style', 'Ink and veil', 'Dark', 'Strong']));
