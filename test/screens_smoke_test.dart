@@ -626,6 +626,29 @@ void main() {
     }
   });
 
+  // Sudais has word timings, but not in the recording Aal-i-Imraan is played from.
+  testWidgets('the studio promises no lit words where the recording of the surah has none', (t) async {
+    _phone(t, 1);
+    final w = (await t.runAsync(() => _World.create(reciterId: 'ar.abdurrahmaansudais', livedIn: true, playing: false)))!;
+    try {
+      for (final (surah, lit) in [(3, false), (67, true)]) {
+        await t.pumpWidget(w.app(ShareStudio(key: ValueKey(surah), surah: surah, ayah: 2)));
+        await t.pump();
+        await t.tap(find.text('Video'));
+        await t.pump(const Duration(milliseconds: 300));
+        expect(t.widget<Switch>(find.byType(Switch)).value, lit, reason: 'surah $surah');
+        expect(find.textContaining('recording of this surah has no word timings'), lit ? findsNothing : findsOneWidget);
+        expect(find.text('Reciters with word sync'), lit ? findsNothing : findsOneWidget);
+        expect(find.textContaining(lit ? 'Word sync ·' : 'Ayah sync ·'), findsOneWidget);
+        await t.pump(const Duration(milliseconds: 1400));
+        expect(t.widget<ShareCard>(find.byType(ShareCard)).highlight, lit ? isNot(-2) : -2, reason: 'surah $surah');
+      }
+      await t.pumpWidget(const SizedBox());
+    } finally {
+      await t.runAsync(w.dispose);
+    }
+  });
+
   for (final scale in [1.0, 1.3]) {
     final x = '${scale}x';
 

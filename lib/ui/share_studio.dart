@@ -12,16 +12,20 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../core/theme.dart';
+import '../data/backgrounds.dart';
 import '../data/catalog.dart';
 import '../data/downloads.dart';
 import '../data/exporter.dart';
 import '../data/ffmpeg_runner.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../state/analytics.dart';
 import '../state/playback.dart';
 import '../state/settings.dart';
 import 'ayah_picker.dart';
 import 'sheets.dart';
+import 'widgets/background_preview.dart';
+import 'widgets/background_tool.dart';
 import 'widgets/common.dart';
 import 'widgets/card_text.dart';
 import 'widgets/line_icon.dart';
@@ -87,6 +91,10 @@ class ShareCard extends StatelessWidget {
   final CardSize size;
   final CardPattern pattern;
 
+  /// Drawn over a video: see-through, whatever the [style]. With a [fit] only
+  /// the text has a veil; without one all of it has a shade, and light ink.
+  final bool overVideo;
+
   /// In a video frame: the word being recited (0-based), -1 before the
   /// first word; -2 shows every word lit.
   final int highlight;
@@ -113,6 +121,7 @@ class ShareCard extends StatelessWidget {
     required this.style,
     this.size = CardSize.story,
     this.pattern = CardPattern.classic,
+    this.overVideo = false,
     this.highlight = -2,
     this.reciter,
     this.text = CardText.auto,
@@ -122,13 +131,16 @@ class ShareCard extends StatelessWidget {
 
   static const width = 360.0;
 
+  /// How high a card is in a video 1080 wide: even, as video needs.
+  static int pixelHeight(CardSize size) => (size.height * 3 / 2).ceil() * 2;
+
   /// Words still to come in a video: faint, yet read on light and dark grounds.
   static const upcoming = 0.62;
   double get height => size.height;
 
   @override
   Widget build(BuildContext context) {
-    final light = style.light;
+    final light = style.light && !overVideo;
     final theme = AppTheme.build(light ? Brightness.light : Brightness.dark);
     final s = script == QuranScript.tajweed ? QuranScript.uthmani : script;
     final arLen = verses.fold<int>(0, (n, v) => n + v.plain(s).length);
@@ -141,7 +153,7 @@ class ShareCard extends StatelessWidget {
       CardSize.square => translations == null ? 0.95 : 0.74,
       CardSize.wide => 0.56,
     };
-    final look = text.resolve(ground: style.colors ?? artFor(info.number), lightGround: light, fit: fit);
+    final look = text.resolve(ground: overVideo ? BackgroundShade.ground : style.colors ?? artFor(info.number), lightGround: light, fit: fit);
     // Letters with their marks: a short ayah is about 60.
     final arSize = (30 * math.sqrt(120 / math.max(arLen, 40)) * f).clamp(12.0, 40.0 * f) * look.ayahScale;
     final trSize = (15 * math.sqrt(140 / math.max(trLen, 60)) * (wide ? 0.72 : f.clamp(0.8, 1.0))).clamp(8.0, 15.5) * look.meaningScale;
@@ -232,20 +244,24 @@ class ShareCard extends StatelessWidget {
           width: width,
           height: height,
           child: Stack(children: [
-            Positioned.fill(child: Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: 0)),
+            if (!overVideo)
+              Positioned.fill(child: Art(seed: info.number, colors: style.colors, radius: BorderRadius.zero, pattern: 0))
+            else if (fit == null)
+              const Positioned.fill(child: BackgroundShade()),
             // The star lattice in the card's ink: dark on the light styles.
-            if (pattern.alpha > 0) Positioned.fill(child: CustomPaint(painter: _CardLattice(frameInk.withValues(alpha: pattern.alpha)))),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.topCenter,
-                    radius: 0.95,
-                    colors: [frameAccent.withValues(alpha: light ? 0.10 : 0.14), frameAccent.withValues(alpha: 0)],
+            if (pattern.alpha > 0 && !overVideo) Positioned.fill(child: CustomPaint(painter: _CardLattice(frameInk.withValues(alpha: pattern.alpha)))),
+            if (!overVideo)
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment.topCenter,
+                      radius: 0.95,
+                      colors: [frameAccent.withValues(alpha: light ? 0.10 : 0.14), frameAccent.withValues(alpha: 0)],
+                    ),
                   ),
                 ),
               ),
-            ),
             Positioned.fill(
               child: Container(
                 margin: const EdgeInsets.all(11),
@@ -380,10 +396,14 @@ enum _Tool { ayahs, background, style, size, audio }
 
 class ShareStudio extends StatefulWidget {
   final int surah, ayah;
-  const ShareStudio({super.key, required this.surah, required this.ayah});
+
+  /// For tests: the videos to choose from, and what makes the files.
+  final Backgrounds? backgrounds;
+  final Exporter? exporter;
+  const ShareStudio({super.key, required this.surah, required this.ayah, this.backgrounds, this.exporter});
 
   static void open(BuildContext context, int surah, int ayah) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShareStudio(surah: surah, ayah: ayah)));
+      Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'share_studio'), builder: (_) => ShareStudio(surah: surah, ayah: ayah)));
 
   /// Why "With meaning" cannot be heard with [r], or null: the recording
   /// has a translation in it already, or no ayah timings to pair it by.
@@ -439,6 +459,12 @@ class _ShareStudioState extends State<ShareStudio> {
   Exporter? _ex;
   String? _busy;
 
+  late final Backgrounds _backgrounds = (widget.backgrounds ?? Backgrounds())..addListener(() => setState(() {}));
+  bool _moving = false; // Background shows Videos, not Colours
+
+  /// The video behind the ayah; null for the colour.
+  ({BackgroundVideo video, String path})? get _video => format == ShareFormat.video && _moving ? _backgrounds.shown : null;
+
   // The text: where, how big, which ink and veil. Kept when the background
   // or the size changes.
   CardText cardText = CardText.auto;
@@ -472,6 +498,7 @@ class _ShareStudioState extends State<ShareStudio> {
 
   @override
   void dispose() {
+    _backgrounds.dispose();
     _wordTick?.cancel();
     super.dispose();
   }
@@ -531,7 +558,7 @@ class _ShareStudioState extends State<ShareStudio> {
     if (use.id != r.id) toast(context, '${r.name} did not record ${info.nameEn}: ${use.name} recites it.');
   }
 
-  Exporter get ex => _ex ??= Exporter(context.read<QuranRepository>(), context.read<Downloads>(), run: kIsWeb ? null : runFfmpegKit);
+  Exporter get ex => _ex ??= widget.exporter ?? Exporter(context.read<QuranRepository>(), context.read<Downloads>(), run: kIsWeb ? null : runFfmpegKit);
 
   SurahInfo get info => context.read<QuranRepository>().surah(widget.surah);
   int get count => to - from + 1;
@@ -552,7 +579,7 @@ class _ShareStudioState extends State<ShareStudio> {
   bool get _visual => format == ShareFormat.image || format == ShareFormat.video;
 
   /// Words can light up: a video of the recitation, by a reciter with word timings.
-  bool get _wordsCan => format == ShareFormat.video && hear != ListenMode.translation && _reciter.hasWordSync;
+  bool get _wordsCan => format == ShareFormat.video && hear != ListenMode.translation && _reciter.hasWordSyncIn(widget.surah);
   bool get _wordsOn => _wordsCan && wordByWord;
 
   /// Words in the chosen ayahs.
@@ -589,6 +616,7 @@ class _ShareStudioState extends State<ShareStudio> {
     if (kIsWeb && (format == ShareFormat.video || format == ShareFormat.audio)) return 'Audio and video sharing work in the Android and iOS app.';
     if (format == ShareFormat.image && count > maxImage) return 'An image holds up to $maxImage ayahs. Choose fewer, or share audio.';
     if (format == ShareFormat.video && count > Exporter.maxVideoAyahs) return 'A video holds up to ${Exporter.maxVideoAyahs} ayahs. Choose fewer, or share audio.';
+    if (format == ShareFormat.video && _moving && _backgrounds.getting) return 'The video for the background is still coming. Wait a moment, or choose Colours.';
     if (format == ShareFormat.audio || format == ShareFormat.video) {
       return ShareStudio.recitationProblem(reciter: _reciter, voice: _voice, hear: hear, surah: info, whole: _whole);
     }
@@ -634,6 +662,7 @@ class _ShareStudioState extends State<ShareStudio> {
         final one = !_reciter.hasAyahSync && hear != ListenMode.translation;
         final frames = await ex.newWorkDir('frames');
         final drawn = <String, String>{};
+        final video = _video;
         try {
           final f = await ex.video(
             _request(),
@@ -662,6 +691,7 @@ class _ShareStudioState extends State<ShareStudio> {
             onNote: (note) {
               if (mounted) toast(context, note);
             },
+            background: video == null ? null : MovingBackground(video.path, ShareCard.pixelHeight(size), loops: video.video.loops),
           );
           if (mounted) {
             setState(() {
@@ -704,6 +734,7 @@ class _ShareStudioState extends State<ShareStudio> {
     final caption = '${info.nameEn} ${from == to ? '${widget.surah}:$from' : '${widget.surah}:$from-$to'} · shared from One Verse\n$_storeLink';
     try {
       if (format == ShareFormat.text && dest != 'save') {
+        Analytics.instance.event('share_made', {'format': format.name, 'to': dest, 'ayahs': count, 'surah': widget.surah});
         if (dest == 'status') {
           final opened = await _whatsApp(null, _text());
           if (opened == true) return;
@@ -714,6 +745,10 @@ class _ShareStudioState extends State<ShareStudio> {
       }
       final path = await _make();
       if (path == null || !mounted) return;
+      Analytics.instance.event('share_made', {
+        'format': format.name, 'to': dest, 'ayahs': count, 'surah': widget.surah, 'reciter': _reciter.id,
+        if (format == ShareFormat.video) 'background': _video != null ? 'video' : 'colour',
+      });
       if (dest == 'save') {
         final saved = await FlutterFileDialog.saveFile(params: SaveFileDialogParams(sourceFilePath: path));
         if (saved != null && mounted) toast(context, 'Saved');
@@ -724,9 +759,12 @@ class _ShareStudioState extends State<ShareStudio> {
         if (opened == false && mounted) toast(context, 'WhatsApp is not installed: choose where to share');
         await SharePlus.instance.share(ShareParams(files: [XFile(path)], text: caption));
       }
+    } on BackgroundException catch (e) {
+      if (mounted) unawaited(_offerColour(dest, e.message));
     } on ExportException catch (e) {
       if (mounted) toast(context, e.message);
     } catch (e) {
+      Analytics.instance.event('share_failed', {'format': format.name});
       if (mounted) toast(context, 'Could not prepare this. ${e.toString().split('\n').first}');
     } finally {
       if (mounted) {
@@ -737,6 +775,24 @@ class _ShareStudioState extends State<ShareStudio> {
         });
       }
     }
+  }
+
+  /// The video could not be made with its moving background: with the colour?
+  Future<void> _offerColour(String dest, String why) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Use a colour instead?'),
+        content: Text('$why With a colour behind the ayah it may work.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Not now')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Use the colour')),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    setState(() => _moving = false);
+    await _go(dest);
   }
 
   /// Opens WhatsApp's share screen with the file (or text): true when it
@@ -794,6 +850,7 @@ class _ShareStudioState extends State<ShareStudio> {
       };
 
   void _nextStyle(int d) {
+    if (_video != null) return; // its colour does not show
     final all = CardStyle.values;
     HapticFeedback.selectionClick();
     setState(() => style = all[(style.index + d) % all.length]);
@@ -807,7 +864,8 @@ class _ShareStudioState extends State<ShareStudio> {
     final edition = repo.translationById(_translationId);
     final voice = _voice;
     final shownVerses = shown;
-    final card = shownVerses.isEmpty
+    final video = _video;
+    final layer = shownVerses.isEmpty
         ? const SizedBox()
         : RepaintBoundary(
             key: _card,
@@ -820,6 +878,8 @@ class _ShareStudioState extends State<ShareStudio> {
               style: style,
               size: size,
               pattern: pattern,
+              overVideo: video != null,
+              fit: CardFit.fromJson(video?.video.fit[size.name]),
               highlight: _cardAyah != null ? _cardWord : (_previewOn ? _previewWord : -2),
               text: cardText,
               wordStyle: wordStyle,
@@ -827,6 +887,7 @@ class _ShareStudioState extends State<ShareStudio> {
               reciter: format == ShareFormat.video ? (hear == ListenMode.translation ? voice?.name : _reciter.name) : null,
             ),
           );
+    final card = video == null || shownVerses.isEmpty ? layer : BackgroundPreview(background: video, pictures: _backgrounds.pictures, exporter: ex, playing: _busy == null, child: layer);
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: c.bg,
@@ -935,17 +996,19 @@ class _ShareStudioState extends State<ShareStudio> {
                   child: AnimatedOpacity(
                     opacity: _busy != null ? 0.5 : 1,
                     duration: const Duration(milliseconds: 150),
-                    child: SingleChildScrollView(
-                      key: ValueKey(tool),
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-                      child: switch (tool) {
-                        _Tool.ayahs => _ayahsTool(c, edition),
-                        _Tool.background => _backgroundTool(c),
-                        _Tool.style => _styleTool(c),
-                        _Tool.size => _sizeTool(c),
-                        _Tool.audio => _audioTool(c, voice),
-                      },
-                    ),
+                    child: tool == _Tool.background && format == ShareFormat.video
+                        ? _videoBackgroundTool(c) // scrolls by itself
+                        : SingleChildScrollView(
+                            key: ValueKey(tool),
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                            child: switch (tool) {
+                              _Tool.ayahs => _ayahsTool(c, edition),
+                              _Tool.background => _colourTool(c),
+                              _Tool.style => _styleTool(c),
+                              _Tool.size => _sizeTool(c),
+                              _Tool.audio => _audioTool(c, voice),
+                            },
+                          ),
                   ),
                 ),
               ),
@@ -1048,7 +1111,20 @@ class _ShareStudioState extends State<ShareStudio> {
     ]);
   }
 
-  Widget _backgroundTool(OvColors c) {
+  Widget _videoBackgroundTool(OvColors c) => BackgroundTool(
+        backgrounds: _backgrounds,
+        moving: _moving,
+        switcher: _Tabs(
+          options: const [(false, 'Colours'), (true, 'Videos')],
+          value: _moving,
+          onChanged: (v) => setState(() => _moving = v),
+          small: true,
+        ),
+        colours: _colourTool(c),
+        choice: (label, selected, onTap) => _Choice(label, selected: selected, onTap: onTap),
+      );
+
+  Widget _colourTool(OvColors c) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       _caption(c, 'Colour · ${CardStyle.values.length} styles, or swipe the card'),
       SizedBox(
@@ -1277,7 +1353,7 @@ class _ShareStudioState extends State<ShareStudio> {
       ),
       const SizedBox(height: 8),
       if (hear != ListenMode.translation)
-        _voiceRow(c, r, r.name, hear == ListenMode.arabic ? '${r.syncLabel} · for this share only' : 'Recites · for this share only', pickReciter),
+        _voiceRow(c, r, r.name, hear == ListenMode.arabic ? '${r.hasWordSync && !r.hasWordSyncIn(widget.surah) ? 'Ayah sync' : r.syncLabel} · for this share only' : 'Recites · for this share only', pickReciter),
       if (hear != ListenMode.arabic)
         _voiceRow(
           c,
@@ -1304,7 +1380,7 @@ class _ShareStudioState extends State<ShareStudio> {
 
   /// Word by word in a video: the switch, its styles, and why it is off.
   Widget _wordsRows(OvColors c, Reciter r) {
-    final can = r.hasWordSync;
+    final can = r.hasWordSyncIn(widget.surah);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       // A row of its own, not a ListTile: the panel's colour would hide a tile's ink.
       MergeSemantics(
@@ -1317,7 +1393,7 @@ class _ShareStudioState extends State<ShareStudio> {
               Expanded(
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Word by word', style: T.ui(14, w: FontWeight.w800, color: can ? c.fg : c.fg3)),
-                  Text(can ? 'Each word lights up as it is recited' : "${r.name}'s recording has no word timings",
+                  Text(can ? 'Each word lights up as it is recited' : "${r.name}'s recording${r.hasWordSync ? ' of this surah' : ''} has no word timings",
                       style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
                 ]),
               ),

@@ -56,3 +56,10 @@ OneVerseKey.jks
 .env
 .env.local
 .env.*.local
+
+# Firebase config: builds without it simply have no analytics
+android/app/google-services.json
+
+# The admin page: made by admin/build.mjs, and what firebase-tools remembers of a deploy
+/admin/public/gen/
+/.firebase/

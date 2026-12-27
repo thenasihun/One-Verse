@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/repository.dart';
 import '../../state/listening_log.dart';
+import '../../state/news.dart';
 import '../../state/reminders.dart';
 import '../../state/settings.dart';
 import '../widgets/common.dart';
@@ -163,6 +164,21 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 Reminders.instance.requestReschedule?.call();
               },
             ),
+          ListenableBuilder(
+            listenable: News.instance,
+            builder: (context, _) => !News.instance.available
+                ? const SizedBox.shrink()
+                : _ReminderRow(
+                    icon: Icons.campaign_rounded,
+                    title: 'News from One Verse',
+                    subtitle: 'Now and then, about the app and what is new in it',
+                    on: News.instance.on,
+                    onChanged: (v) async {
+                      if (await News.instance.turn(v) || !context.mounted) return;
+                      toast(context, 'The phone blocks news from One Verse. Allow it in the phone\'s settings, under notifications.');
+                    },
+                  ),
+          ),
         ]),
       ),
       const SizedBox(height: 8),

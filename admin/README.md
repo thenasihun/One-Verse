@@ -1,0 +1,59 @@
+# Admin page
+
+The private page that controls the app: statistics, the notice on Home, notifications, the important update, deletion requests
+and the video backgrounds. Plain HTML, CSS and JavaScript: no framework, no bundler, no server, nothing to install. Setting
+up Firebase and putting the page online: `docs/admin-panel.md`.
+
+| File | |
+|---|---|
+| `public/index.html`, `style.css`, `app.js` | The frame, the sign-in, and the two pages that write `board/live`: Notice board and App update |
+| `public/common.js` | What every page uses: messages, Firebase, and Google's APIs with the signed-in person's own permission |
+| `public/pages/` | The other pages, one `.js` and one `.css` each, loaded when they are opened. What a page exports is described in `app.js` |
+| `public/gen/` | Fonts, logo, surah list and names of the reciters, made from the app's own files by `build.mjs`. Not in git |
+| `test/` | `chrome.mjs` drives a real Chrome; the others use the pages with it as a person does |
+
+What each page writes, who reads it in the app, and who checks it:
+
+| Page | Writes | Read by | Rules tested in |
+|---|---|---|---|
+| Analytics | Nothing in the database | | |
+| Notice board, App update | `board/live`, `pictures/` | `lib/data/board.dart` | `tool/rules_test/rules_test.mjs` |
+| Notifications | `sent/`, `phones/` | `lib/state/news.dart` gets the messages from Google | `tool/rules_test/sent.mjs` |
+| Deletion requests | `deletions/`, which the app adds to | `lib/data/deletion.dart` | `tool/rules_test/lists.mjs` |
+| Video backgrounds | `board/videos`, `pictures/` | `lib/data/backgrounds.dart` | `tool/rules_test/lists.mjs` |
+
+## On this computer
+
+Needs Node 22 or later, Java 21 or later, and Chrome. Everything stays on this computer: `demo-oneverse` is not a real
+project. Run both from the top folder of the repository.
+
+```sh
+node admin/build.mjs
+npx -y firebase-tools emulators:start --project demo-oneverse
+```
+
+The page is at http://127.0.0.1:5055. It has no accounts yet: sign in with any made-up address, and the page says that it is
+not on the list. Put it there, in small letters, then press "Use another account" and choose it again:
+
+```sh
+curl -X PATCH -H 'Authorization: Bearer owner' -d '{}' \
+  'http://127.0.0.1:8185/v1/projects/demo-oneverse/databases/(default)/documents/admins/me@example.com'
+```
+
+## Test
+
+```sh
+node admin/build.mjs
+npx -y firebase-tools emulators:exec --project demo-oneverse "node admin/test/panel.mjs"
+```
+
+`panel.mjs` is the frame, the notice and the update; `analytics.mjs`, `notifications.mjs`, `deletion.mjs` and `videos.mjs` are run
+the same way. They never reach Google: the answers of its APIs are played by the test. `videos.mjs` needs ffmpeg, to make small
+videos. Each says where its screenshots are: `OUT=<folder>` keeps them there, `CHROME=<path>` uses another Chrome.
+
+## Good to know
+
+- **A new Firebase version:** change the number in `SDK` in `common.js` and in the three `modulepreload` lines of `index.html`, then run the tests.
+- **A new address the page talks to** must be in `Content-Security-Policy` in `firebase.json`, or the browser blocks it. The two
+  `127.0.0.1` addresses there are the emulators.
+- **Text from people** goes in with `textContent`, never as HTML.

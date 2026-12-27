@@ -10,6 +10,7 @@ import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/network.dart';
 import 'package:oneverse/data/offline_sync.dart';
 import 'package:oneverse/data/repository.dart';
+import 'package:oneverse/state/playback.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/screens/downloads_screen.dart';
 import 'package:oneverse/ui/screens/progress_screen.dart';
@@ -41,6 +42,13 @@ class _FakeDownloads extends Downloads {
 }
 
 DownloadRecord _rec(int surah, String reciterId) => DownloadRecord(surah, reciterId, const ['en.sahih'], null, 15 << 20, DateTime(2026));
+
+/// Counts how often it is told to go on with the chosen reciter.
+class _FakePlayback extends Fake with ChangeNotifier implements Playback {
+  int reloads = 0;
+  @override
+  Future<void> reload() async => reloads++;
+}
 
 void main() {
   group('progress chart axis', () {
@@ -85,6 +93,7 @@ void main() {
   group('Downloads screen', () {
     late _FakeDownloads dl;
     late Settings settings;
+    late _FakePlayback pb;
     late Widget app;
 
     setUp(() async {
@@ -103,6 +112,7 @@ void main() {
           ChangeNotifierProvider.value(value: settings),
           ChangeNotifierProvider.value(value: repo),
           ChangeNotifierProvider<Downloads>.value(value: dl),
+          ChangeNotifierProvider<Playback>.value(value: pb = _FakePlayback()),
           ChangeNotifierProvider.value(value: OfflineSync(repo)),
           ChangeNotifierProvider.value(value: NetworkStatus.instance),
         ],
@@ -136,6 +146,7 @@ void main() {
       await t.tap(find.text('Complete Quran'));
       await t.pump();
       expect(find.text('${r.name} chosen · all 95 recorded surahs play offline'), findsOneWidget);
+      expect(pb.reloads, 1, reason: 'a surah that is playing goes on in the new voice');
     });
 
     testWidgets('storage used follows the download records', (t) async {

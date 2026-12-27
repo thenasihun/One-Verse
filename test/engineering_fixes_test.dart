@@ -138,6 +138,14 @@ void main() {
       }
     });
 
+    test('a replaced surah has no word sync, the others keep theirs', () {
+      for (final r in reciters) {
+        for (var n = 1; n <= 114; n++) {
+          expect(r.hasWordSyncIn(n), r.hasWordSync && r.timingFor(n) == r.timing, reason: '${r.id} $n');
+        }
+      }
+    });
+
     test('every replaced surah can be played', () {
       for (final r in reciters) {
         for (final e in r.replaced.entries) {

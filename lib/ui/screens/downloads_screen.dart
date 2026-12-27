@@ -409,6 +409,7 @@ class _CompleteRow extends StatelessWidget {
     return InkWell(
       onTap: () {
         context.read<Settings>().update((x) => x.reciterId = reciterId);
+        context.read<Playback>().reload(); // what plays goes on in the new voice
         toast(context, '${r.name} chosen · ${_allSurahs(r).toLowerCase()} play offline');
         goToTab(1);
       },

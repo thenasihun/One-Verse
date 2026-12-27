@@ -197,8 +197,10 @@ Contributions are welcome. Fork the repository, create a branch, and open a pull
 
 ## 📄 Privacy
 
-One Verse collects no personal data. Settings, listening history and downloads stay on your device.
-[Read the privacy policy](https://nasihun.com/privacy-policy).
+One Verse has no account. To improve the app it counts how it is used (screens, surahs and reciters played, errors),
+under a random code and without your name. In the EEA, the UK and Switzerland it asks first; elsewhere it tells you.
+You can turn it off, or ask us to delete your data, in Settings › Privacy and statistics. The data is never sold or used for
+advertising. Your bookmarks, notes and playlists are not sent to us. [Read the privacy policy](https://nasihun.com/privacy-policy).
 
 ## ❤️ Acknowledgements
 

@@ -218,6 +218,9 @@ class Reciter {
   /// Each word lights up as it is recited (Quran.com and GitHub timings).
   bool get hasWordSync => timing != null && timing!.kind != TimingKind.mp3quran;
 
+  /// The same for surah [n]: a replaced recording has ayah timings at most.
+  bool hasWordSyncIn(int n) => hasWordSync && !replaced.containsKey(n);
+
   /// The ayah being recited is known exactly.
   bool get hasAyahSync => ayahEdition != null || (timing != null && (timing!.kind != TimingKind.mp3quran || timing!.read != null));
 

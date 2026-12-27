@@ -11,8 +11,8 @@ Sudais & Shuraim) is built on the `feature/design-round1` branch.
 | 1 | Cache rules | Downloads and the main reciter outside any cap; other reciters' streamed copies capped and kept 30 days. Ask Farhan about PR #7's 400 MB stream-cache cap before changing it. | Waiting for Farhan |
 | 2 | everyayah.com as a source | Only after each reciter is mapped and checked against our files (same recording, same timings). Fail over to the current source when a file is missing or wrong. | Not started |
 | 3 | Faster downloads | 10–12 files at a time instead of one by one, with the same pause, resume and Wi-Fi rules. | Not started |
-| 4 | Video backgrounds from an admin page | A small Firebase admin page to add, order and remove share-video backgrounds; the app fetches the list and caches the files. | Not started |
-| 5 | Firebase Analytics, Crashlytics, Performance, BigQuery export | Farhan's Firebase project access first. No personal data; events for screens, playback errors and share exports. | Waiting for access |
+| 4 | Video backgrounds from an admin page | A small Firebase admin page to manage the share-video backgrounds and their groups; the app fetches the list and caches the files. How it works: [admin-panel.md](admin-panel.md). | Built on `feature/admin-panel`, the app's part finished on `feature/share-videos`; not released. To do first: measure an export on a cheap phone |
+| 5 | Firebase Analytics, Crashlytics, Performance, BigQuery export | No name or account; a random code for each install. What is counted and who is asked: [analytics.md](analytics.md). | Built on `feature/analytics`, not released |
 | 6 | Quran Reels | Last. On its own branch, local or beta builds only. Never deployed unless Farhan says so. | Not started |
 
 ## Share studio: text and word by word (26 December 2026)
@@ -28,8 +28,9 @@ Built on `feature/design-round1` after the boards on the canvas page "Studio: te
 - Checked on the emulator (26 December): Place, Apart, Dark ink with its veil, all three word styles, a real word by word
   export of 3:190 (the words light on time) and a reciter without word timings. On the emulator the word video fell
   back from `h264_mediacodec` to `mpeg4`; check once on a phone that the hardware encoder passes.
-- Waiting for the video backgrounds code (`feature/admin-panel`): Auto from each video's measured `fit`
-  (`CardFit.fromJson` reads it), the grouped picker for 55 videos, and loops without the dissolve.
+- Built on `feature/share-videos` (27 December), which joins this branch with `feature/admin-panel`: the videos in
+  groups with chips and small pictures, Auto from each video's measured `fit`, and videos that loop by themselves
+  played round after round without the dissolve. The panel's list drives all of it. Not tried on a phone yet.
 
 ## Boards waiting for approval (canvas page "Aage ke features")
 

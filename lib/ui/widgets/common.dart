@@ -11,6 +11,7 @@ import '../../data/catalog.dart';
 import '../../data/models.dart';
 import '../../data/offline_sync.dart';
 import '../../data/repository.dart';
+import '../../state/analytics.dart';
 import '../../state/settings.dart';
 import 'line_icon.dart';
 
@@ -406,7 +407,12 @@ class RoundIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final glyph = iconSize ?? size * 0.55;
     return IconButton(
-      onPressed: onTap,
+      onPressed: onTap == null
+          ? null
+          : () {
+              Analytics.instance.tap(tooltip);
+              onTap!();
+            },
       tooltip: tooltip,
       iconSize: glyph,
       style: IconButton.styleFrom(minimumSize: Size(size, size), foregroundColor: color ?? context.ov.fg),
@@ -633,9 +639,11 @@ void toast(BuildContext context, String msg, {double? bottom}) {
     ));
 }
 
-Future<R?> showOvSheet<R>(BuildContext context, {required String title, required WidgetBuilder builder, bool scroll = true}) {
+/// [name]: what the statistics call it, when the title has a name in it.
+Future<R?> showOvSheet<R>(BuildContext context, {required String title, String? name, required WidgetBuilder builder, bool scroll = true}) {
   return showModalBottomSheet<R>(
     context: context,
+    routeSettings: RouteSettings(name: 'sheet ${Analytics.label(name ?? title)}'),
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
