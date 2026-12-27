@@ -27,7 +27,7 @@ class Bookmark {
 
   Bookmark withNote(String n) => Bookmark(surah, ayah, note: n, at: at, book: book, lines: lines);
 
-  /// An ayah's bookmark is stored as before 2.2 ("s", "a", "n", "t"); a
+  /// An ayah's bookmark is stored as it always was ("s", "a", "n", "t"); a
   /// tafseer adds "b" and "l".
   Map<String, dynamic> toJson() => {
         's': surah,
