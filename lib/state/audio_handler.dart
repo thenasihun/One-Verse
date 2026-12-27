@@ -12,6 +12,10 @@ abstract class PlayerCommands {
   Future<void> cmdToggleRepeat();
   int get repeatSetting;
 
+  /// Whether the recording has ayah timings: without, there is no ayah to
+  /// repeat, so the notification has no repeat button.
+  bool get ayahWise;
+
   /// Where playback is in the whole surah (not just the current file).
   Duration get positionInSurah;
 }
@@ -38,20 +42,22 @@ class OvAudioHandler extends BaseAudioHandler with SeekHandler {
   void _broadcast() {
     final playing = player.playing;
     final repeat = commands?.repeatSetting ?? 0;
+    final wise = commands?.ayahWise ?? true;
     playbackState.add(PlaybackState(
       controls: [
-        MediaControl.custom(
-          androidIcon: repeat == 0 ? 'drawable/ic_ov_repeat' : 'drawable/ic_ov_repeat_on',
-          label: 'Repeat ayah',
-          name: 'repeat',
-        ),
+        if (wise)
+          MediaControl.custom(
+            androidIcon: repeat == 0 ? 'drawable/ic_ov_repeat' : 'drawable/ic_ov_repeat_on',
+            label: 'Repeat ayah',
+            name: 'repeat',
+          ),
         MediaControl.skipToPrevious,
         playing ? MediaControl.pause : MediaControl.play,
         MediaControl.skipToNext,
         MediaControl.custom(androidIcon: 'drawable/ic_ov_close', label: 'Stop', name: 'stop'),
       ],
       systemActions: const {MediaAction.seek, MediaAction.seekForward, MediaAction.seekBackward},
-      androidCompactActionIndices: const [1, 2, 3],
+      androidCompactActionIndices: wise ? const [1, 2, 3] : const [0, 1, 2],
       processingState: const {
         ProcessingState.idle: AudioProcessingState.idle,
         ProcessingState.loading: AudioProcessingState.loading,

@@ -83,4 +83,22 @@ void main() {
     expect(await probe(f.path, 'stream=codec_type'), contains('audio'));
     expect(await seconds(f.path), inInclusiveRange(4, 30));
   });
+
+  test('a word-by-word video: one frame per recited word, as long as the audio', () async {
+    final colours = <String, String>{};
+    var n = 0;
+    final r = ExportRequest(surah: 112, from: 1, to: 2, reciter: reciterById('ar.alafasy'));
+    final f = await ex.video(r, (_) async => fail('word frames expected, not one card per ayah'), wordCardFor: (a, t, ms) async {
+      final p = colours['${a}_$ms'] ??= '${dir.path}/w_${n++}.png';
+      if (!File(p).existsSync()) {
+        expect(await ffmpeg(['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x${(n * 40 % 256).toRadixString(16).padLeft(2, '0')}5040:s=1080x1920', '-frames:v', '1', p]), isTrue);
+      }
+      return p;
+    });
+    expect(n, greaterThan(6), reason: 'Al-Ikhlas 1-2 has 6 words and a lead-in, got $n frames');
+    expect(await probe(f.path, 'stream=codec_type,width,height'), contains('video,1080,1920'));
+    final t = (await repo.timing(r.reciter, 112))!;
+    final audio = (t.ayahs[1].to - t.ayahs[0].from) / 1000;
+    expect((await seconds(f.path) - audio).abs(), lessThan(3.0), reason: 'video ${await seconds(f.path)} s, recitation about $audio s');
+  });
 }

@@ -36,7 +36,7 @@ class OvColors extends ThemeExtension<OvColors> {
     line2: Color(0x29D6ECE2),
     fg: Color(0xFFEAF2EE),
     fg2: Color(0xFF9BB1A8),
-    fg3: Color(0xFF6B8279),
+    fg3: Color(0xFF7F958C),
     gold: Color(0xFFE2BE4F),
     goldInk: Color(0xFF1A1404),
     goldWash: Color(0x24E2BE4F),
@@ -209,7 +209,13 @@ class AppTheme {
     return base.copyWith(
       splashFactory: InkSparkle.splashFactory,
       dividerColor: c.line,
-      textTheme: base.textTheme.apply(bodyColor: c.fg, displayColor: c.fg),
+      // Text that sets no tracking or line height of its own inherits bodyMedium.
+      // Material's 0.25 tracking and 1.43 line height made every such line
+      // wider and taller than the design, which uses Figtree's own metrics
+      // (no tracking, 1.2 line height). The tracking also spaced out Arabic.
+      textTheme: base.textTheme
+          .apply(bodyColor: c.fg, displayColor: c.fg)
+          .copyWith(bodyMedium: base.textTheme.bodyMedium!.copyWith(color: c.fg, letterSpacing: 0, height: 1.2)),
       iconTheme: IconThemeData(color: c.fg),
       sliderTheme: SliderThemeData(
         activeTrackColor: c.gold,

@@ -52,6 +52,22 @@ class QuranText extends StatelessWidget {
   final bool active;
   final TextAlign align;
   final int? maxLines;
+
+  /// The text colour; the theme's when null.
+  final Color? color;
+
+  /// The word being recited; gold when null.
+  final Color? currentColor;
+
+  /// Words not recited yet; the theme's text at 38% when null.
+  final Color? upcomingColor;
+
+  /// The ayah number; gold when null.
+  final Color? numberColor;
+
+  /// More for the word being recited, such as a glow behind it. Only
+  /// paint and shadows: the letters, their joins and marks stay as written.
+  final TextStyle? currentStyle;
   const QuranText({
     super.key,
     required this.words,
@@ -62,6 +78,11 @@ class QuranText extends StatelessWidget {
     this.active = false,
     this.align = TextAlign.right,
     this.maxLines,
+    this.color,
+    this.currentColor,
+    this.upcomingColor,
+    this.numberColor,
+    this.currentStyle,
   });
 
   @override
@@ -72,9 +93,10 @@ class QuranText extends StatelessWidget {
       fontFamily: script.fontFamily,
       fontSize: fontSize * script.scale,
       height: script.lineHeight,
-      color: c.fg,
+      color: color ?? c.fg,
     );
-    final dim = c.fg.withValues(alpha: 0.38);
+    final dim = upcomingColor ?? c.fg.withValues(alpha: 0.38);
+    final now = currentColor ?? c.gold;
     final spans = <InlineSpan>[];
     for (var i = 0; i < words.length; i++) {
       final state = !active || highlight == -2 || highlight >= words.length
@@ -84,15 +106,16 @@ class QuranText extends StatelessWidget {
               : i == highlight
                   ? 2
                   : 0;
-      final color = state == 2 ? c.gold : state == 1 ? null : dim;
+      final color = state == 2 ? now : state == 1 ? null : dim;
+      final extra = state == 2 ? currentStyle : null;
       if (script == QuranScript.tajweed) {
-        spans.add(TextSpan(children: [
+        spans.add(TextSpan(style: extra, children: [
           for (final r in parseTajweed(words[i]))
             TextSpan(
               text: r.text,
               style: TextStyle(
                 color: state == 2
-                    ? c.gold
+                    ? now
                     : r.rule == null
                         ? color
                         : TajweedColors.of(r.rule!, dark).withValues(alpha: state == 0 ? 0.45 : 1),
@@ -100,14 +123,14 @@ class QuranText extends StatelessWidget {
             ),
         ]));
       } else {
-        spans.add(TextSpan(text: words[i], style: TextStyle(color: color)));
+        spans.add(TextSpan(text: words[i], style: (extra ?? const TextStyle()).copyWith(color: color)));
       }
       if (i < words.length - 1) spans.add(const TextSpan(text: ' '));
     }
     if (ayahNumber != null) {
       spans.add(TextSpan(
         text: ' ${arNum(ayahNumber!)}',
-        style: TextStyle(fontFamily: 'UthmanicHafs', color: c.gold, fontSize: fontSize * 0.95, height: script.lineHeight),
+        style: TextStyle(fontFamily: 'UthmanicHafs', color: numberColor ?? c.gold, fontSize: fontSize * 0.95, height: script.lineHeight),
       ));
     }
     return Text.rich(
@@ -144,7 +167,7 @@ class TranslationText extends StatelessWidget {
       style: TextStyle(
         fontFamily: urdu ? AppFonts.urdu : rtl ? 'NotoNaskhArabic' : AppFonts.ui,
         fontSize: urdu ? size + 1 : size,
-        height: urdu ? 2.2 : 1.6,
+        height: urdu ? 2.2 : 1.5,
         color: color ?? c.fg2,
       ),
     );

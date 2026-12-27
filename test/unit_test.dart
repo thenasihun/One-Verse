@@ -1,18 +1,27 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hijri/hijri_calendar.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/core/theme.dart';
 import 'package:oneverse/data/catalog.dart';
+import 'package:oneverse/data/downloads.dart';
+import 'package:oneverse/data/exporter.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/network.dart';
 import 'package:oneverse/data/recommend.dart';
 import 'package:oneverse/data/repository.dart';
 import 'package:oneverse/data/tafsir.dart';
 import 'package:oneverse/state/listening_log.dart';
+import 'package:oneverse/state/playback.dart';
 import 'package:oneverse/state/playlists.dart';
 import 'package:oneverse/state/reminders.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:oneverse/ui/screens/surahs_screen.dart';
+import 'package:oneverse/ui/share_studio.dart';
 import 'package:oneverse/ui/widgets/quran_text.dart';
 
 void main() {
@@ -228,8 +237,61 @@ void main() {
       expect(exactVoiceFor('ur.maududi'), isNull);
       expect(voiceFor('ur.maududi')!.id, 'ur.khan', reason: 'same language when no exact match');
       expect(voiceFor('hi.hindi'), isNull);
+      expect(voiceFor('bn.bengali')!.id, 'bn.mp3quran');
+      expect(voiceFor('bn.hoque')!.id, 'bn.mp3quran', reason: 'same language when no exact match');
       for (final v in translationVoices) {
         expect(exactVoiceFor(v.textEdition!), v, reason: v.id);
+      }
+    });
+  });
+
+  group('ayah files from mp3quran.net spoken translations', () {
+    test('Bengali: one file per ayah, the two surahs the server lacks are left out', () {
+      final v = reciterById('bn.mp3quran');
+      expect(v.isTranslationVoice, isTrue);
+      expect(v.surahCount, 112);
+      expect(v.has(37), isFalse);
+      expect(v.has(43), isFalse);
+      final urls = QuranRepository.patternAyahUrls('bn.mp3quran', 2);
+      expect(urls.length, 286);
+      expect(urls.first, 'https://cdn.mp3quran.net/translation/bn/002/002-001.mp3');
+      expect(urls[254], 'https://cdn.mp3quran.net/translation/bn/002/002-255.mp3');
+      expect(QuranRepository.patternAyahUrls('bn.mp3quran', 37), isEmpty);
+    });
+
+    test('Hausa: Arabic and then Hausa in each ayah file, all 114 surahs, ayah sync', () {
+      final r = reciterById('ov.hausa');
+      expect(r.alsoReads, 'Hausa');
+      expect(r.surahCount, 114);
+      expect(r.hasAyahSync, isTrue);
+      expect(r.syncLabel, 'Ayah sync');
+      expect(r.voices, isEmpty, reason: 'the source does not name the reciter');
+      final nas = QuranRepository.patternAyahUrls('ha.mp3quran', 114);
+      expect(nas.length, 6);
+      expect(nas.last, 'https://cdn.mp3quran.net/translation/ha/114006.mp3');
+    });
+
+    test('the repository builds them without a request, even offline and before init', () async {
+      NetworkStatus.instance.debugSet(NetKind.offline);
+      final repo = QuranRepository(store: MemoryCacheStore());
+      final mulk = await repo.ayahAudio('ha.mp3quran', 67);
+      expect(mulk.length, 30);
+      expect(mulk[29], 'https://cdn.mp3quran.net/translation/ha/067030.mp3');
+      expect(await repo.ayahAudio('bn.mp3quran', 43), isEmpty);
+      NetworkStatus.instance.debugSet(NetKind.unmetered);
+    });
+
+    test('ayah counts match the bundled surah list', () {
+      final bundled = jsonDecode(File('assets/data/surahs.json').readAsStringSync()) as List;
+      expect(ayahCounts, [for (final s in bundled) s['numberOfAyahs']]);
+      expect(ayahCounts.reduce((a, b) => a + b), 6236);
+    });
+
+    test('every pattern is played by a reciter or voice and has both numbers', () {
+      final editions = {for (final r in [...reciters, ...translationVoices]) r.ayahEdition};
+      for (final e in ayahFilePatterns.keys) {
+        expect(editions, contains(e));
+        expect(ayahFilePatterns[e], allOf(contains('{s}'), contains('{a}')));
       }
     });
   });
@@ -245,6 +307,14 @@ void main() {
       expect(t.ayahAt(10000), 2);
     });
 
+    test('timings that are all zero count as none, so the ayahs are estimated', () {
+      final t = QuranRepository.parseMp3QuranTiming('u', [
+        {'ayah': 1, 'start_time': 0, 'end_time': 0},
+        {'ayah': 2, 'start_time': 0, 'end_time': 0},
+      ], 2);
+      expect(t.ayahs, isEmpty);
+    });
+
     test('estimated ayahs follow the text length and fill the recording', () {
       final t = SurahTiming.estimated('u', 100000, [10, 30, 60], introMs: 10000);
       expect(t.ayahs.first.from, 10000);
@@ -257,7 +327,27 @@ void main() {
       expect(reciterById('ov.saadghamdi').syncLabel, 'Ayah sync');
       expect(reciterById('ov.badrturki').syncLabel, 'Full surah');
       expect(reciterById('ar.husarymujawwad').hasAyahSync, isTrue);
-      expect(reciters.where((r) => r.timing?.kind == TimingKind.mp3quran).length, 26);
+      expect(reciters.where((r) => r.timing?.kind == TimingKind.mp3quran).length, 27);
+    });
+
+    test('Sudais and Shuraim with Urdu: a full surah with no timings, only where QuranicAudio has it', () {
+      final r = reciterById('ov.sudaisshuraimurdu');
+      expect(r.syncLabel, 'Full surah');
+      expect(r.hasAyahSync, isFalse);
+      expect(r.alsoReads, 'Urdu');
+      expect(r.voices, ['ar.abdurrahmaansudais', 'ar.saoodshuraym']);
+      expect(r.surahs!.length, 95);
+      expect(r.has(67), isTrue);
+      expect(r.has(36), isFalse);
+      expect(r.has(2), isFalse);
+      expect(QuranRepository.mp3quranUrl(r.timing!, 67), 'https://download.quranicaudio.com/quran/sudais_and_shuraim_with_urdu/067.mp3');
+    });
+
+    test('ruku counts add up to 556', () {
+      expect(rukuCounts.length, 114);
+      expect(rukuCounts.reduce((a, b) => a + b), 556);
+      expect(rukuCounts[1], 40); // Al-Baqarah
+      expect(rukuCounts[66], 2); // Al-Mulk
     });
   });
 
@@ -356,6 +446,17 @@ void main() {
       expect(surahKey('Al-Baqara'), surahKey('baqarah'));
       expect(surahKey('Al-Baqara'), isNot(surahKey('Al-Kahf')));
     });
+
+    test('titles show the Arabic name without harakat or marks', () {
+      String plain(String ar) => SurahInfo(1, ar, '', '', 1, true).nameArPlain;
+      expect(plain('ٱلْفَاتِحَةِ'), 'الفاتحة');
+      expect(plain('المُلۡكِ'), 'الملك');
+      expect(plain('يسٓ'), 'يس');
+      expect(plain('الرَّحۡمَٰن'), 'الرحمن');
+      expect(plain('الإِخۡلَاصِ'), 'الإخلاص');
+      // Alif and a maddah sign, as the data writes Al-Imran.
+      expect(plain('\u0627\u0653\u0644\u0650 \u0639\u0650\u0645\u06e1\u0631\u064e\u0627\u0646\u064e'), 'آل عمران');
+    });
   });
 
   group('catalog', () {
@@ -369,6 +470,136 @@ void main() {
         expect(v.ayahEdition, isNotNull);
         expect(v.textEdition, isNotNull);
       }
+    });
+  });
+
+  group('word-lit video frames', () {
+    test('each word shows from its start, then every word stays lit', () {
+      // Ayah audio starts at 10 s in the recording and lasts 6 s (translation after it).
+      const t = AyahTiming(10000, 13000, [
+        [1, 10400, 11000],
+        [2, 11000, 12000],
+        [3, 12000, 13000],
+      ]);
+      final f = Exporter.wordFrames(t, 10000, 6);
+      expect([for (final (ms, _) in f) ms], [10399, 10400, 11000, 12000, -2]);
+      expect([for (final (_, s) in f) s], [closeTo(0.4, 1e-9), closeTo(0.6, 1e-9), closeTo(1.0, 1e-9), closeTo(1.0, 1e-9), closeTo(3.0, 1e-9)]);
+      expect(f.fold<double>(0, (a, x) => a + x.$2), closeTo(6, 1e-9));
+    });
+
+    test('an untimed ayah is one frame, fully lit', () {
+      expect(Exporter.wordFrames(const AyahTiming(0, 5000, []), 0, 5), [(-2, 5.0)]);
+    });
+
+    test('the frame list repeats the last picture so it is held', () {
+      final l = Exporter.concatList([('/a/1.png', 0.5), ("/a/it's.png", 1.25)]);
+      expect(l, "ffconcat version 1.0\nfile '/a/1.png'\nduration 0.500\nfile '/a/it'\\''s.png'\nduration 1.750\nfile '/a/it'\\''s.png'\n");
+    });
+  });
+
+  group('a recording by two reciters', () {
+    test('a surah they did not record is recited by Sudais alone', () {
+      final r = reciterById('ov.sudaisshuraimurdu');
+      expect(Playback.standInFor(r, 2)?.id, 'ar.abdurrahmaansudais');
+      expect(Playback.standInFor(r, 36)?.id, 'ar.abdurrahmaansudais');
+      expect(Playback.standInFor(r, 67), isNull, reason: 'Al-Mulk is recorded with Urdu');
+      expect(Playback.standInFor(reciterById('ar.alafasy'), 2), isNull);
+    });
+  });
+
+  group('share studio', () {
+    const fatiha = SurahInfo(1, 'الفاتحة', 'Al-Faatiha', 'The Opening', 7, true);
+    final alafasy = reciterById('ar.alafasy');
+    final urdu = reciterById('ur.khan');
+
+    test('file names say what is in them', () {
+      String name(Reciter? voice, {bool arabic = true}) =>
+          Exporter.fileName(fatiha, ExportRequest(surah: 1, from: 1, to: 7, reciter: alafasy, voice: voice, arabic: arabic));
+      expect(name(null), 'Surah Al-Faatiha - Mishary Alafasy');
+      expect(name(urdu), 'Surah Al-Faatiha - Mishary Alafasy (with translation)');
+      expect(name(urdu, arabic: false), 'Surah Al-Faatiha - Shamshad Ali Khan (translation only)');
+      expect({name(null), name(urdu), name(urdu, arabic: false)}.length, 3);
+    });
+
+    test('a recording without ayah timings: whole surah only, no meaning after each ayah', () {
+      final turki = reciterById('ov.badrturki');
+      String? p(ListenMode hear, {bool whole = true, Reciter? r}) =>
+          ShareStudio.recitationProblem(reciter: r ?? turki, voice: urdu, hear: hear, surah: fatiha, whole: whole);
+      expect(p(ListenMode.arabic), isNull);
+      expect(p(ListenMode.arabic, whole: false), contains('only the whole surah'));
+      expect(p(ListenMode.arabicTranslation), contains('without ayah timings'));
+      expect(p(ListenMode.translation, whole: false), isNull, reason: 'the reciter is not heard');
+      expect(p(ListenMode.arabicTranslation, whole: false, r: alafasy), isNull);
+      expect(ShareStudio.meaningBlocked(alafasy), isNull);
+    });
+
+    test('a recording with Urdu in it takes no second voice; a surah not recorded is named', () {
+      final both = reciterById('ov.sudaisshuraimurdu');
+      expect(ShareStudio.meaningBlocked(both), contains('already has the Urdu'));
+      expect(ShareStudio.recitationProblem(reciter: both, voice: urdu, hear: ListenMode.arabicTranslation, surah: fatiha, whole: true), contains('Urdu'));
+      const one = Reciter(id: 'x', name: 'Some Reciter', initials: 'SR', ayahEdition: 'x', surahs: {2});
+      expect(ShareStudio.recitationProblem(reciter: one, voice: null, hear: ListenMode.arabic, surah: fatiha, whole: true), contains('did not record Al-Faatiha'));
+      expect(ShareStudio.recitationProblem(reciter: alafasy, voice: null, hear: ListenMode.translation, surah: fatiha, whole: true), contains('no audio'));
+    });
+
+    test('old shares and downloads are cleared, recent ones kept', () async {
+      final root = await Directory.systemTemp.createTemp('ov_share');
+      addTearDown(() => root.delete(recursive: true));
+      final repo = QuranRepository(store: MemoryCacheStore());
+      final ex = Exporter(repo, Downloads(repo), workDir: () async => root);
+      final old = DateTime.now().subtract(const Duration(days: 2));
+      final hours = DateTime.now().subtract(const Duration(hours: 2));
+      File f(String path, DateTime at) => File('${root.path}/$path')
+        ..createSync(recursive: true)
+        ..setLastModifiedSync(at);
+      final oldOut = f('out/a.mp4', hours), newOut = f('out/b.mp4', DateTime.now());
+      final oldCache = f('cache/a.mp3', old), dayCache = f('cache/b.mp3', hours);
+      f('work_1/all.wav', hours);
+      f('frames_1/card_1.png', hours);
+      await ex.clearOld();
+      expect(oldOut.existsSync(), isFalse);
+      expect(newOut.existsSync(), isTrue);
+      expect(oldCache.existsSync(), isFalse);
+      expect(dayCache.existsSync(), isTrue, reason: 'downloads are kept a day');
+      expect(Directory('${root.path}/work_1').existsSync(), isTrue, reason: 'a folder just made may be in use');
+      // Work folders left behind go once they are old.
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await ex.clearOld(outAge: const Duration(milliseconds: 10));
+      expect(Directory('${root.path}/work_1').existsSync(), isFalse);
+      expect(Directory('${root.path}/frames_1').existsSync(), isFalse);
+      expect(dayCache.existsSync(), isTrue);
+    });
+
+    testWidgets('video words: colours can be set, gold stays the default', (t) async {
+      final theme = AppTheme.build(Brightness.dark);
+      final c = theme.extension<OvColors>()!;
+      List<Color?> colours() {
+        // Text.rich wraps the ayah's span in the default style's.
+        var span = t.widget<RichText>(find.byType(RichText)).text as TextSpan;
+        while (span.children!.length == 1) {
+          span = span.children!.single as TextSpan;
+        }
+        return [for (final s in span.children!.cast<TextSpan>()) if (s.text != ' ') s.style?.color];
+      }
+
+      Future<void> show({Color? current, Color? upcoming, Color? number}) => t.pumpWidget(MaterialApp(
+            theme: theme,
+            home: QuranText(
+                words: const ['a', 'b', 'c'],
+                script: QuranScript.hafs,
+                fontSize: 20,
+                ayahNumber: 1,
+                highlight: 1,
+                active: true,
+                currentColor: current,
+                upcomingColor: upcoming,
+                numberColor: number),
+          ));
+      await show();
+      expect(colours(), [null, c.gold, c.fg.withValues(alpha: 0.38), c.gold]);
+      const ink = Color(0xFF2A2116), accent = Color(0xFF8A5A12);
+      await show(current: ink, upcoming: ink.withValues(alpha: 0.55), number: accent);
+      expect(colours(), [null, ink, ink.withValues(alpha: 0.55), accent]);
     });
   });
 }

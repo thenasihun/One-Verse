@@ -207,15 +207,32 @@ class QuranRepository extends ChangeNotifier {
 
   static String ayahAudioKey(String ed, int n) => 'audio_${ed}_$n';
 
-  /// Ayah-by-ayah audio URLs (alquran.cloud) for an edition.
-  Future<List<String>> ayahAudio(String edition, int n) => _cached(
-        ayahAudioKey(edition, n),
-        () async {
-          final d = await api.getJson('${Endpoints.alquran}/surah/$n/$edition');
-          return [for (final a in d['data']['ayahs'] as List) a['audio'] as String];
-        },
-        (j) => List<String>.from(j as List),
-      );
+  /// Ayah-by-ayah audio URLs for an edition: from alquran.cloud, or built from
+  /// the edition's pattern in [ayahFilePatterns] with no request.
+  Future<List<String>> ayahAudio(String edition, int n) async {
+    if (ayahFilePatterns.containsKey(edition)) return patternAyahUrls(edition, n);
+    return _cached(
+      ayahAudioKey(edition, n),
+      () async {
+        final d = await api.getJson('${Endpoints.alquran}/surah/$n/$edition');
+        return [for (final a in d['data']['ayahs'] as List) a['audio'] as String];
+      },
+      (j) => List<String>.from(j as List),
+    );
+  }
+
+  /// The file of every ayah of surah [n] for an edition in
+  /// [ayahFilePatterns]. Empty when the recording that plays it lacks surah
+  /// [n] ([Reciter.surahs]), so no ayah is asked for that is not there.
+  static List<String> patternAyahUrls(String edition, int n) {
+    final pattern = ayahFilePatterns[edition]!;
+    for (final r in [...reciters, ...translationVoices]) {
+      if (r.ayahEdition == edition && !r.has(n)) return const [];
+    }
+    String pad(int x) => x.toString().padLeft(3, '0');
+    final s = pattern.replaceAll('{s}', pad(n));
+    return [for (var a = 1; a <= ayahCounts[n - 1]; a++) s.replaceAll('{a}', pad(a))];
+  }
 
   static String timingKey(Reciter r, int n) => 'timing_${r.id}_${r.recordingName(n)}';
 
@@ -224,7 +241,7 @@ class QuranRepository extends ChangeNotifier {
   /// [NetworkException] is passed on so the player can say what happened.
   Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
     final t = r.timingFor(n);
-    if (t == null || t.kind == TimingKind.ayahFiles) return null;
+    if (t == null || t.kind == TimingKind.ayahFiles || !r.has(n)) return null;
     if (t.kind == TimingKind.measured) {
       final ends = t.ends!;
       return SurahTiming(t.server!, [
@@ -291,6 +308,9 @@ class QuranRepository extends ChangeNotifier {
       for (final r in rows)
         if (r is Map && (r['ayah'] as num? ?? 0) > 0) (r['ayah'] as num).toInt(): ((r['start_time'] as num).toInt(), (r['end_time'] as num).toInt()),
     };
+    // A list of zeros (published for some surahs) is no timing at all: the
+    // boundaries are then estimated from the file's length.
+    if (!byAyah.values.any((t) => t.$2 > t.$1)) return SurahTiming(url, const []);
     final count = ayahCount ?? (byAyah.keys.isEmpty ? 0 : byAyah.keys.reduce((a, b) => a > b ? a : b));
     var last = 0;
     return SurahTiming(url, [

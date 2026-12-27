@@ -22,12 +22,13 @@ import 'widgets/quran_text.dart';
 /// there instead of to the player, and [selected] is the one ticked.
 /// [surah] puts the reciters it is saved with first (default: the surah in
 /// the player).
-void showReciterSheet(BuildContext context, {bool voices = false, ValueChanged<Reciter>? onPick, String? selected, int? surah}) {
+/// [filter]: the chip it opens on, such as 'Word sync'.
+void showReciterSheet(BuildContext context, {bool voices = false, ValueChanged<Reciter>? onPick, String? selected, int? surah, String filter = 'All'}) {
   final pb = context.read<Playback>();
   showOvSheet(context,
       title: voices ? 'Translation voice' : 'Choose a reciter',
       scroll: false,
-      builder: (_) => _ReciterPicker(voices: voices, onPick: onPick, selected: selected, surah: surah ?? (pb.hasSession ? pb.surah : null)));
+      builder: (_) => _ReciterPicker(voices: voices, onPick: onPick, selected: selected, surah: surah ?? (pb.hasSession ? pb.surah : null), filter: filter));
 }
 
 class _ReciterPicker extends StatefulWidget {
@@ -35,14 +36,15 @@ class _ReciterPicker extends StatefulWidget {
   final ValueChanged<Reciter>? onPick;
   final String? selected;
   final int? surah;
-  const _ReciterPicker({required this.voices, this.onPick, this.selected, this.surah});
+  final String filter;
+  const _ReciterPicker({required this.voices, this.onPick, this.selected, this.surah, this.filter = 'All'});
   @override
   State<_ReciterPicker> createState() => _ReciterPickerState();
 }
 
 class _ReciterPickerState extends State<_ReciterPicker> {
   String q = '';
-  String filter = 'All';
+  late String filter = widget.filter;
 
   @override
   Widget build(BuildContext context) {
@@ -553,12 +555,21 @@ void showSleepSheet(BuildContext context) {
       ('1 hour', const Duration(hours: 1), false),
       ('End of surah', null, true),
     ];
-    return Column(children: [
+    // The choice in force is ticked: a timer that runs says when it stops.
+    final at = pb.sleepAt;
+    final running = at != null && at.isAfter(DateTime.now());
+    final off = !running && !pb.sleepEndOfSurah;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (running)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('Stops at ${TimeOfDay.fromDateTime(at).format(ctx)}', style: T.ui(13, w: FontWeight.w600, color: c.gold)),
+        ),
       for (final o in opts)
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(o.$1, style: T.ui(15, w: FontWeight.w600, color: c.fg)),
-          trailing: Icon(Icons.chevron_right_rounded, color: c.fg3),
+          trailing: (o.$3 ? pb.sleepEndOfSurah : (o.$2 == null && off)) ? Icon(Icons.check_rounded, color: c.gold) : null,
           onTap: () {
             pb.setSleep(after: o.$2, endOfSurah: o.$3);
             Navigator.pop(ctx);
@@ -596,8 +607,8 @@ void showResumeSheet(BuildContext context) {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${info.nameEn} · Ayah ${pb.ayah}', style: T.ui(16, w: FontWeight.w700, color: Colors.white)),
-              Text('${fmtDur(Duration(milliseconds: s.prefs.getInt('session_pos') ?? 0))} into the ayah · saved when you left',
+              Text(pb.ayahWise ? '${info.nameEn} · Ayah ${pb.ayah}' : info.nameEn, style: T.ui(16, w: FontWeight.w700, color: Colors.white)),
+              Text('${fmtDur(Duration(milliseconds: s.prefs.getInt('session_pos') ?? 0))} into the ${pb.ayahWise ? 'ayah' : 'surah'} · saved when you left',
                   style: T.ui(12.5, color: Colors.white70)),
             ]),
           ),
@@ -824,7 +835,9 @@ void showQuranDownloadSheet(BuildContext context) {
     toast(context, 'Downloads are available in the Android and iOS app');
     return;
   }
-  showOvSheet(context, title: 'Download the complete Quran', builder: (_) => const _QuranDownloadSheet());
+  final r = context.read<Settings>().reciter;
+  showOvSheet(context,
+      title: r.surahs == null ? 'Download the complete Quran' : 'Download ${r.surahCount} surahs', builder: (_) => const _QuranDownloadSheet());
 }
 
 class _QuranDownloadSheet extends StatefulWidget {
@@ -854,10 +867,12 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
     final repo = context.read<QuranRepository>();
     final r = s.reciter;
     final v = s.translationVoice;
-    final key = '${r.id}|${voice ? v.id : ''}';
+    final pairs = r.hasAyahSync && r.alsoReads == null;
+    final withVoice = voice && pairs;
+    final key = '${r.id}|${withVoice ? v.id : ''}';
     if (key != _sizeKey) {
       _sizeKey = key;
-      _size = dl.estimateQuranBytes(r, voice: voice ? v : null);
+      _size = dl.estimateQuranBytes(r, voice: withVoice ? v : null);
     }
     final saved = dl.records.where((x) => x.reciterId == r.id).length;
 
@@ -872,9 +887,10 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text('114 surahs · 6,236 ayahs', style: T.display(20, color: Colors.white)),
+                  Text(r.surahs == null ? '114 surahs · 6,236 ayahs' : '${r.surahCount} of 114 surahs', style: T.display(20, color: Colors.white)),
                   const SizedBox(height: 4),
-                  Text('Listen anywhere, with no internet', style: T.ui(13, color: Colors.white.withValues(alpha: 0.85))),
+                  Text(r.surahs == null ? 'Listen anywhere, with no internet' : 'Every surah ${r.name} recorded, with no internet',
+                      style: T.ui(13, color: Colors.white.withValues(alpha: 0.85))),
                 ]),
               ),
               const SizedBox(width: 10),
@@ -897,7 +913,7 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(r.name, style: T.ui(15, w: FontWeight.w700, color: c.fg)),
                 Text(
-                    '${r.timing != null ? 'Full surahs · ${r.syncLabel.toLowerCase()}' : 'Ayah by ayah'}${saved > 0 ? ' · $saved already saved' : ''}',
+                    '${r.timing == null ? 'Ayah by ayah' : r.alsoReads != null ? 'Full surahs with ${r.alsoReads}' : r.hasAyahSync ? 'Full surahs · ${r.syncLabel.toLowerCase()}' : 'Full surahs'}${saved > 0 ? ' · $saved already saved' : ''}',
                     style: T.ui(12.5, color: c.fg3)),
               ]),
             ),
@@ -908,7 +924,9 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
       const SizedBox(height: 4),
       _OptionRow('Quran text', 'All five scripts, so any script works offline', lock: 'Included'),
       _OptionRow(repo.translationById(s.translationId).englishName, 'Translation text, all 114 surahs', lock: 'Included'),
-      _OptionRow('${v.name} · ${v.language}', 'Translation audio after each ayah', on: voice, onTap: () => setState(() => voice = !voice)),
+      // Translation audio plays after each ayah: not for a recording without
+      // ayah timings, nor one that has a translation in it already.
+      if (pairs) _OptionRow('${v.name} · ${v.language}', 'Translation audio after each ayah', on: voice, onTap: () => setState(() => voice = !voice)),
       _OptionRow('Wi-Fi only', 'Pauses on mobile data and carries on when Wi-Fi is back',
           on: wifiOnly, onTap: () => setState(() => wifiOnly = !wifiOnly)),
       const SizedBox(height: 6),
@@ -935,14 +953,25 @@ class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
       FutureBuilder<int?>(
         future: _size,
         builder: (_, snap) => GoldButton(
-          snap.data == null ? 'Download complete Quran' : 'Download · ${fmtBytes(snap.data!)}',
+          snap.data != null
+              ? 'Download · ${fmtBytes(snap.data!)}'
+              : r.surahs == null
+                  ? 'Download complete Quran'
+                  : 'Download ${r.surahCount} surahs',
           icon: Icons.download_for_offline_rounded,
           expand: true,
           onTap: () async {
-            await dl.startQuran(QuranPlan(r.id, [s.translationId], voice ? v.id : null, wifiOnly: wifiOnly));
+            await dl.startQuran(QuranPlan(r.id, [s.translationId], withVoice ? v.id : null, wifiOnly: wifiOnly));
             if (!context.mounted) return;
             Navigator.pop(context);
-            toast(context, wifiOnly && !net.unmetered ? 'Will download when you are on Wi-Fi' : 'Downloading the complete Quran');
+            // A reciter who recorded part of the Quran: say how much.
+            toast(
+                context,
+                wifiOnly && !net.unmetered
+                    ? 'Will download when you are on Wi-Fi'
+                    : r.surahs == null
+                        ? 'Downloading the complete Quran'
+                        : 'Downloading the ${r.surahCount} surahs ${r.name} recorded');
           },
         ),
       ),

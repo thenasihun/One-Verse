@@ -40,13 +40,17 @@ class _TafsirSheetState extends State<_TafsirSheet> {
   }
 
   void _load() {
+    final at = ayah, book = _book;
     _groupEnd = ayah;
     _entry = context.read<QuranRepository>().tafsir(_book, widget.surah, ayah).then((e) {
+      var end = at;
       for (final k in e.verses) {
         final p = k.split(':');
         final a = int.tryParse(p.last) ?? 0;
-        if (p.first == '${widget.surah}' && a > _groupEnd) _groupEnd = a;
+        if (p.first == '${widget.surah}' && a > end) end = a;
       }
+      // Rebuild, so Next knows where the group ends (off past the last ayah).
+      if (mounted && ayah == at && _book == book && end != _groupEnd) setState(() => _groupEnd = end);
       return e;
     });
     if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -99,7 +103,9 @@ class _TafsirSheetState extends State<_TafsirSheet> {
             ]),
           ),
           // A commentary that covers a group of ayahs moves on past the group.
-          RoundIcon(Icons.chevron_right_rounded, tooltip: 'Next ayah', onTap: _groupEnd < info.ayahs ? () => _go(_groupEnd + 1) : null),
+          RoundIcon(Icons.chevron_right_rounded,
+              tooltip: 'Next ayah',
+              onTap: _groupEnd < info.ayahs ? () => _go((_groupEnd + 1).clamp(1, info.ayahs)) : null),
         ]),
         const SizedBox(height: 6),
         Expanded(
@@ -118,7 +124,7 @@ class _TafsirSheetState extends State<_TafsirSheet> {
                   ]),
                 );
               }
-              if (!snap.hasData) return Center(child: CircularProgressIndicator(color: c.gold, strokeWidth: 2.4));
+              if (!snap.hasData) return Center(child: LoadingSpinner(color: c.gold, strokeWidth: 2.4));
               final e = snap.data!;
               final others = e.verses.where((k) => k != '${widget.surah}:$ayah').toList();
               return ListView(controller: _scroll, padding: const EdgeInsets.only(bottom: 28), children: [
@@ -173,12 +179,25 @@ void onBookmarkTap(BuildContext context, int surah, int ayah) {
   final s = context.read<Settings>();
   if (s.bookmarkOf(surah, ayah) == null) {
     s.saveBookmark(surah, ayah);
+    // The snackbar outlives the screen it was shown from (the ayah menu, a
+    // view that was switched away): its button then opens the note from the
+    // app's navigator.
+    final nav = Navigator.of(context, rootNavigator: true);
+    final lift = toastClearance?.call() ?? 0; // above the player's controls
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text('Bookmarked $surah:$ayah'),
         duration: const Duration(milliseconds: 3200),
-        action: SnackBarAction(label: 'Add note', onPressed: () => showBookmarkSheet(context, surah, ayah)),
+        behavior: lift > 0 ? SnackBarBehavior.floating : null,
+        margin: lift > 0 ? EdgeInsets.fromLTRB(15, 5, 15, lift) : null,
+        action: SnackBarAction(
+          label: 'Add note',
+          onPressed: () {
+            final at = context.mounted ? context : nav.context;
+            if (at.mounted) showBookmarkSheet(at, surah, ayah);
+          },
+        ),
       ));
   } else {
     showBookmarkSheet(context, surah, ayah);
@@ -304,6 +323,7 @@ class BookmarksScreen extends StatelessWidget {
                 final b = list[i];
                 final info = repo.surah(b.surah);
                 return Material(
+                  key: ValueKey('${b.surah}:${b.ayah}'),
                   color: c.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
                   child: InkWell(
@@ -341,25 +361,42 @@ class BookmarksScreen extends StatelessWidget {
   }
 }
 
-class _BookmarkPreview extends StatelessWidget {
+class _BookmarkPreview extends StatefulWidget {
   final Bookmark b;
   const _BookmarkPreview(this.b);
+  @override
+  State<_BookmarkPreview> createState() => _BookmarkPreviewState();
+}
+
+class _BookmarkPreviewState extends State<_BookmarkPreview> {
+  Future<(List<VerseText>, List<String>?)>? _f;
+  String? _key;
+
+  /// Looked up once per surah and translation, not on every settings change.
+  Future<(List<VerseText>, List<String>?)> _load(QuranRepository repo, String translationId) async {
+    final v = await repo.words(widget.b.surah);
+    List<String>? tr;
+    try {
+      tr = await repo.translation(translationId, widget.b.surah);
+    } catch (e) {
+      debugPrint('Bookmark translation: $e'); // shown without the translation
+    }
+    return (v, tr);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
     final repo = context.read<QuranRepository>();
     final s = context.read<Settings>();
+    final b = widget.b;
+    final key = '${b.surah}|${s.translationId}';
+    if (_f == null || _key != key) {
+      _key = key;
+      _f = _load(repo, s.translationId);
+    }
     return FutureBuilder<(List<VerseText>, List<String>?)>(
-      future: () async {
-        final v = await repo.words(b.surah);
-        List<String>? tr;
-        try {
-          tr = await repo.translation(s.translationId, b.surah);
-        } catch (e) {
-          debugPrint('Bookmark translation: $e'); // shown without the translation
-        }
-        return (v, tr);
-      }(),
+      future: _f,
       builder: (context, snap) {
         if (!snap.hasData || b.ayah > snap.data!.$1.length) return const SizedBox(height: 6);
         final v = snap.data!.$1[b.ayah - 1];

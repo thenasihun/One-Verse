@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -24,7 +26,8 @@ List<SpecialDay> upcomingSpecialDays(DateTime from, {int days = 400}) {
     final h = HijriCalendar.fromDate(d);
     final m = h.hMonth, day = h.hDay;
     if (m == 9 && day == 1) out.add(SpecialDay(d, 'Ramadan Mubarak', 'A new month with the Quran. Begin with Al-Baqarah.', 2));
-    if (m == 9 && day >= 21 && day <= 29 && day.isOdd) {
+    // The odd nights (21st, 23rd…) begin on the evening of the day before.
+    if (m == 9 && day >= 20 && day <= 28 && day.isEven) {
       out.add(SpecialDay(d, 'One of the last ten nights', 'Laylat al-Qadr may be tonight. Listen to Surah Al-Qadr.', 97));
     }
     if (m == 10 && day == 1) out.add(SpecialDay(d, 'Eid Mubarak', 'Begin Eid with Surah Al-A\'la.', 87));
@@ -41,8 +44,8 @@ SpecialDay? specialDayOn(DateTime d) {
   return l.isEmpty ? null : l.first;
 }
 
-/// Opt-in reminders. Wording is gentle by design: no countdowns and no
-/// pressure about losing a streak.
+/// Opt-in reminders. Wording is gentle by design: no countdowns. The streak
+/// reminder comes only when there is a streak and today has not counted yet.
 class Reminders {
   Reminders._();
   static final Reminders instance = Reminders._();
@@ -54,8 +57,16 @@ class Reminders {
   /// Re-plans every reminder now (set by the shell, which has what it needs).
   void Function()? requestReschedule;
 
+  final Completer<void> _init = Completer<void>();
+
+  /// Done when the plugin is set up (or could not be).
+  Future<void> get initialized => _init.future;
+
   Future<void> init() async {
-    if (kIsWeb) return;
+    if (kIsWeb) {
+      if (!_init.isCompleted) _init.complete();
+      return;
+    }
     try {
       tzdata.initializeTimeZones();
       final info = await FlutterTimezone.getLocalTimezone();
@@ -70,12 +81,18 @@ class Reminders {
         },
       );
       _ready = true;
+      // A plan asked for before the plugin was ready (at launch) runs now.
+      requestReschedule?.call();
     } catch (e) {
       debugPrint('Reminders unavailable: $e');
     }
+    if (!_init.isCompleted) _init.complete();
   }
 
+  /// What the notification that opened the app carries. Waits for init, so a
+  /// cold start from a notification still opens its surah.
   Future<String?> launchPayload() async {
+    await initialized.timeout(const Duration(seconds: 5), onTimeout: () {});
     if (!_ready) return null;
     final d = await _plugin.getNotificationAppLaunchDetails();
     return d?.didNotificationLaunchApp == true ? d!.notificationResponse?.payload : null;
@@ -101,12 +118,12 @@ class Reminders {
 
   /// Progress of the complete Quran download in the notification shade
   /// (Android). [current] is the surah downloading, or null when it stopped.
-  Future<void> showDownloadProgress(int done, String? current) async {
+  Future<void> showDownloadProgress(int done, String? current, [int total = 114]) async {
     if (!_ready) return;
     if (current == null) {
       await _plugin.cancel(id: _downloadId);
-      if (done >= 114) {
-        await _plugin.show(id: _downloadId, title: 'The complete Quran is saved', body: 'All 114 surahs now play without internet.',
+      if (done >= total) {
+        await _plugin.show(id: _downloadId, title: 'The complete Quran is saved', body: 'All $total surahs now play without internet.',
             notificationDetails: const NotificationDetails(
               android: AndroidNotificationDetails('ov_downloads', 'Downloads',
                   channelDescription: 'Progress of the complete Quran download', importance: Importance.low, color: Color(0xFFE2BE4F)),
@@ -118,7 +135,7 @@ class Reminders {
     if (defaultTargetPlatform != TargetPlatform.android) return;
     await _plugin.show(
       id: _downloadId,
-      title: 'Downloading the Quran · $done of 114',
+      title: 'Downloading the Quran · $done of $total',
       body: current,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails('ov_downloads', 'Downloads',
@@ -126,7 +143,7 @@ class Reminders {
             importance: Importance.low,
             priority: Priority.low,
             showProgress: true,
-            maxProgress: 114,
+            maxProgress: total,
             progress: done,
             onlyAlertOnce: true,
             ongoing: true,
@@ -162,7 +179,7 @@ class Reminders {
 
   /// Re-plans every reminder. Called on launch and after listening.
   Future<void> reschedule(Settings s,
-      {required String continueLabel, required String continuePayload, required bool goalMetToday}) async {
+      {required String continueLabel, required String continuePayload, required bool todayCounts, required int streak}) async {
     if (!_ready) return;
     await _plugin.cancelAllPendingNotifications();
     final r = s.reminders;
@@ -170,11 +187,17 @@ class Reminders {
       await _at(1, _next(s.dailyTime.hour, s.dailyTime.minute), 'Time for the Quran', continueLabel, continuePayload,
           repeat: DateTimeComponents.time);
     }
-    if (r['streak'] == true) {
+    if (r['streak'] == true && streak > 0) {
+      // Today still open: this evening. Today counted already: tomorrow
+      // evening, re-planned whenever the app listens or opens again.
       final now = DateTime.now();
-      final day = goalMetToday || now.hour >= 20 ? DateTime(now.year, now.month, now.day + 1) : now;
-      await _at(2, _next(20, 0, day: day), 'A few minutes tonight?', 'Even one surah keeps your listening going. $continueLabel',
-          continuePayload);
+      final tomorrow = DateTime(now.year, now.month, now.day + 1);
+      if (!todayCounts && now.hour < 20) {
+        await _at(2, _next(20, 0), 'Keep your $streak-day streak', 'A few minutes before the day ends keeps it going. $continueLabel', continuePayload);
+      } else if (todayCounts) {
+        await _at(2, _next(20, 0, day: tomorrow), 'Keep your $streak-day streak', 'A few minutes before the day ends keeps it going. $continueLabel',
+            continuePayload);
+      }
     }
     if (r['kahf'] == true) {
       await _at(3, _next(7, 15, weekday: DateTime.friday), 'Jumu\'ah Mubarak', 'It is Friday. Listen to Surah Al-Kahf.', '18:1',

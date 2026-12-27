@@ -36,6 +36,10 @@ class AboutScreen extends StatelessWidget {
     ('Reciters', 'Every recitation belongs to its reciter and publisher. May Allah reward them.', ''),
   ];
 
+  /// Read once, not in build: every rebuild (a theme or text size change)
+  /// asked the platform for the version again.
+  static final Future<PackageInfo> _info = PackageInfo.fromPlatform();
+
   Future<void> _open(BuildContext context, String url) async {
     final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).catchError((_) => false);
     if (!ok && context.mounted) toast(context, 'Could not open the link');
@@ -63,8 +67,8 @@ class AboutScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('One Verse', style: T.display(26, color: Colors.white)),
                 FutureBuilder<PackageInfo>(
-                  future: PackageInfo.fromPlatform(),
-                  builder: (_, s) => Text('Version ${s.data?.version ?? '2.0.0'} · by Nasihun', style: T.ui(13, color: Colors.white70)),
+                  future: _info,
+                  builder: (_, s) => Text(s.data == null ? 'by Nasihun' : 'Version ${s.data!.version} · by Nasihun', style: T.ui(13, color: Colors.white70)),
                 ),
               ]),
             ),

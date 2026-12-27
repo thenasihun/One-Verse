@@ -18,6 +18,17 @@ enum QuranScript {
   static QuranScript byName(String? n) => values.firstWhere((s) => s.name == n, orElse: () => hafs);
 }
 
+/// Rukus in each surah, 556 in all (Tanzil's division, as served by
+/// alquran.cloud's /v1/meta).
+const rukuCounts = <int>[
+  1, 40, 20, 24, 16, 20, 24, 10, 16, 11, 10, 12, 6, 7, 6, 16, 12, 12, 6, 8,
+  7, 10, 6, 9, 6, 11, 7, 8, 7, 6, 3, 3, 9, 6, 5, 5, 5, 5, 8, 9,
+  6, 5, 7, 3, 4, 4, 4, 4, 2, 3, 3, 2, 3, 3, 3, 3, 4, 3, 3, 2,
+  2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+  1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+];
+
 @immutable
 class SurahInfo {
   final int number, ayahs;
@@ -26,6 +37,31 @@ class SurahInfo {
   const SurahInfo(this.number, this.nameAr, this.nameEn, this.meaning, this.ayahs, this.meccan);
 
   String get type => meccan ? 'Meccan' : 'Medinan';
+
+  /// Makki or Madani, as the player and the ayah list show it.
+  String get place => meccan ? 'Makki' : 'Madani';
+
+  /// Rukus (sections) in this surah.
+  int get rukus => rukuCounts[number - 1];
+
+  /// The Arabic name as a title shows it, without harakat, Quranic marks or
+  /// tatweel, and with a plain alif for alif wasla: ٱلْمُلْك becomes الملك.
+  /// An alif carrying a maddah sign is the letter alif madda: آل عمران.
+  String get nameArPlain {
+    final out = StringBuffer();
+    final runes = nameAr.runes.toList();
+    for (var i = 0; i < runes.length; i++) {
+      final r = runes[i];
+      if (r == 0x0627 && i + 1 < runes.length && runes[i + 1] == 0x0653) {
+        out.writeCharCode(0x0622);
+        i++;
+        continue;
+      }
+      if ((r >= 0x064B && r <= 0x065F) || r == 0x0670 || r == 0x0640 || (r >= 0x06D6 && r <= 0x06ED)) continue;
+      out.writeCharCode(r == 0x0671 ? 0x0627 : r);
+    }
+    return out.toString().trim();
+  }
 
   factory SurahInfo.fromJson(Map<String, dynamic> j) => SurahInfo(
         j['number'] as int,
@@ -128,7 +164,7 @@ class TimingSource {
 @immutable
 class Reciter {
   final String id, name, initials, style;
-  final String? ayahEdition; // alquran.cloud ayah-by-ayah edition
+  final String? ayahEdition; // alquran.cloud ayah-by-ayah edition, or a key of ayahFilePatterns
   final TimingSource? timing;
   final String? quranHubId;
   final String? language; // set for translation voices
@@ -137,6 +173,16 @@ class Reciter {
   /// Surahs that play another recording than [timing], each with timings
   /// measured on that recording (see the notes in catalog.dart).
   final Map<int, TimingSource> replaced;
+
+  /// Reciters heard together in one recording (Sudais and Shuraim): their
+  /// photos stand for it. Empty for a single reciter.
+  final List<String> voices;
+
+  /// A translation read in the same recording after each passage ('Urdu').
+  final String? alsoReads;
+
+  /// Surahs the recording has; null means all 114.
+  final Set<int>? surahs;
   const Reciter({
     required this.id,
     required this.name,
@@ -148,7 +194,16 @@ class Reciter {
     this.language,
     this.textEdition,
     this.replaced = const {},
+    this.voices = const [],
+    this.alsoReads,
+    this.surahs,
   });
+
+  /// Whether there is a recording of surah [n].
+  bool has(int n) => surahs == null || surahs!.contains(n);
+
+  /// How many surahs were recorded: 114 unless [surahs] says fewer.
+  int get surahCount => surahs?.length ?? 114;
 
   /// Where the recording of surah [n] and its timings come from.
   TimingSource? timingFor(int n) => replaced[n] ?? timing;

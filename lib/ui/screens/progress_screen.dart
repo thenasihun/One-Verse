@@ -7,7 +7,6 @@ import '../../core/theme.dart';
 import '../../data/catalog.dart';
 import '../../data/repository.dart';
 import '../../state/listening_log.dart';
-import '../../state/playback.dart';
 import '../../state/reminders.dart';
 import '../../state/settings.dart';
 import '../widgets/common.dart';
@@ -144,7 +143,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
           Text('REMINDERS', style: T.label(c.fg3)),
           for (final (k, icon, title, sub) in [
             ('daily', Icons.notifications_rounded, 'Daily reminder', 'Every day at ${s.dailyTime.format(context)}, opens where you left off'),
-            ('streak', Icons.local_fire_department_rounded, 'Gentle evening nudge', '8:00 PM, only on days you have not listened yet'),
+            ('streak', Icons.local_fire_department_rounded, 'Before your streak breaks', '8:00 PM, only when today has not counted yet'),
             ('kahf', Icons.star_rounded, 'Al-Kahf on Friday', 'Friday 7:15 AM'),
             ('mulk', Icons.nightlight_round, 'Al-Mulk before sleep', '10:30 PM every night'),
             ('special', Icons.auto_awesome_rounded, 'Special days', 'Ramadan, the last ten nights, Arafah, both Eids and Ashura'),
@@ -156,14 +155,12 @@ class _ProgressScreenState extends State<ProgressScreen> {
               on: s.reminders[k] == true,
               onTap: k == 'daily' ? () => _pickTime(context, s) : null,
               onChanged: (v) async {
-                if (v) await Reminders.instance.requestPermission();
+                if (v && !await Reminders.instance.requestPermission()) {
+                  if (context.mounted) toast(context, 'Notifications are blocked for One Verse. Allow them in the phone\'s settings to get reminders.');
+                  return;
+                }
                 s.update((x) => x.reminders = {...x.reminders, k: v});
-                final pb = context.mounted ? context.read<Playback>() : null;
-                if (pb == null) return;
-                await Reminders.instance.reschedule(s,
-                    continueLabel: 'Continue ${repo.surah(pb.surah).nameEn}, ayah ${pb.ayah}.',
-                    continuePayload: '${pb.surah}:${pb.ayah}',
-                    goalMetToday: today >= s.goalMinutes);
+                Reminders.instance.requestReschedule?.call();
               },
             ),
         ]),
@@ -181,6 +178,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
         for (final m in [5, 10, 15, 20, 30, 45, 60, 90])
           OvChip('$m min', selected: s.goalMinutes == m, onTap: () {
             s.update((x) => x.goalMinutes = m);
+            Reminders.instance.requestReschedule?.call();
             Navigator.pop(ctx);
           }),
         Padding(
@@ -194,7 +192,9 @@ class _ProgressScreenState extends State<ProgressScreen> {
 
   Future<void> _pickTime(BuildContext context, Settings s) async {
     final t = await showTimePicker(context: context, initialTime: s.dailyTime);
-    if (t != null) s.update((x) => x.dailyTime = t);
+    if (t == null) return;
+    s.update((x) => x.dailyTime = t);
+    Reminders.instance.requestReschedule?.call();
   }
 }
 
@@ -253,6 +253,19 @@ class _Ring extends CustomPainter {
   bool shouldRepaint(_Ring o) => o.v != v || o.color != color;
 }
 
+/// Whether the chart's axis counts hours: only the year chart, and only once
+/// its tallest bar reaches two hours. Below that, "0h 1h 1h" says nothing.
+@visibleForTesting
+bool chartInHours({required bool yearly, required double peakMinutes}) => yearly && peakMinutes >= 120;
+
+/// A value on the chart's axis: minutes, or hours such as "2h" or "1.5h".
+@visibleForTesting
+String chartAxisLabel(double minutes, {required bool hours}) {
+  if (!hours) return '${minutes.round()}';
+  final h = minutes / 60;
+  return h == h.roundToDouble() ? '${h.round()}h' : '${h.toStringAsFixed(1)}h';
+}
+
 class _BarChart extends StatefulWidget {
   final List<ChartBar> data;
   final bool hours;
@@ -273,7 +286,9 @@ class _BarChartState extends State<_BarChart> {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    final max = _niceMax(widget.data.fold<double>(10, (m, b) => math.max(m, b.minutes)));
+    final peak = widget.data.fold<double>(0, (m, b) => math.max(m, b.minutes));
+    final max = _niceMax(math.max(10.0, peak));
+    final hours = chartInHours(yearly: widget.hours, peakMinutes: peak);
     return LayoutBuilder(builder: (context, box) {
       const padL = 30.0;
       final w = box.maxWidth;
@@ -295,7 +310,7 @@ class _BarChartState extends State<_BarChart> {
             child: Stack(clipBehavior: Clip.none, children: [
               Positioned.fill(
                 child: CustomPaint(
-                  painter: _BarsPainter(widget.data, max, hover, c, padL, widget.hours),
+                  painter: _BarsPainter(widget.data, max, hover, c, padL, hours),
                 ),
               ),
               if (hover != null)
@@ -344,7 +359,7 @@ class _BarsPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (final t in [0.0, max / 2, max]) {
       canvas.drawLine(Offset(padL, y(t)), Offset(size.width, y(t)), grid);
-      _text(canvas, hours ? '${(t / 60).round()}h' : '${t.round()}', Offset(padL - 6, y(t) - 7), right: true);
+      _text(canvas, chartAxisLabel(t, hours: hours), Offset(padL - 6, y(t) - 7), right: true);
     }
     final every = data.length > 24 ? 5 : data.length > 12 ? 6 : 1;
     for (var i = 0; i < data.length; i++) {
@@ -370,7 +385,7 @@ class _BarsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarsPainter o) => o.data != data || o.hover != hover || o.max != max || o.c != c;
+  bool shouldRepaint(_BarsPainter o) => o.data != data || o.hover != hover || o.max != max || o.c != c || o.hours != hours;
 }
 
 class _Calendar extends StatelessWidget {

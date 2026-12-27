@@ -167,7 +167,8 @@ class AyahField extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: () async {
-            final a = await pickAyah(context, surah, current: value, title: '$label · ${surah.nameEn}');
+            // The list offers only the ayahs this field accepts.
+            final a = await pickAyah(context, surah, current: value.clamp(min, max), min: min, max: max, title: '$label · ${surah.nameEn}');
             if (a != null) onChanged(a.clamp(min, max));
           },
           child: Padding(

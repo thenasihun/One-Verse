@@ -9,6 +9,7 @@ import '../../state/settings.dart';
 import '../sheets.dart';
 import '../shell.dart';
 import '../widgets/common.dart';
+import '../playlists_screen.dart' show surahMatches;
 
 class SurahsScreen extends StatefulWidget {
   const SurahsScreen({super.key});
@@ -16,9 +17,32 @@ class SurahsScreen extends StatefulWidget {
   State<SurahsScreen> createState() => _SurahsScreenState();
 }
 
+/// A filter for the Surahs tab asked for from elsewhere (Home's favourites).
+final surahsFilter = ValueNotifier<String?>(null);
+
 class _SurahsScreenState extends State<SurahsScreen> {
   String q = '';
   String filter = 'all';
+
+  @override
+  void initState() {
+    super.initState();
+    surahsFilter.addListener(_takeFilter);
+    _takeFilter();
+  }
+
+  @override
+  void dispose() {
+    surahsFilter.removeListener(_takeFilter);
+    super.dispose();
+  }
+
+  void _takeFilter() {
+    final f = surahsFilter.value;
+    if (f == null) return;
+    surahsFilter.value = null;
+    if (mounted) setState(() => filter = f);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -34,10 +58,7 @@ class _SurahsScreenState extends State<SurahsScreen> {
       if (filter == 'off' && dl.recordFor(s.number) == null) return false;
       if (filter == 'fav' && !settings.isFavSurah(s.number)) return false;
       if (query.isEmpty) return true;
-      return '${s.number}' == query ||
-          surahKey(s.nameEn).contains(surahKey(query)) ||
-          s.meaning.toLowerCase().contains(query) ||
-          s.nameAr.contains(q.trim());
+      return surahMatches(s, q);
     }).toList();
 
     return CustomScrollView(slivers: [
@@ -80,11 +101,13 @@ class _SurahsScreenState extends State<SurahsScreen> {
           child: Padding(
             padding: const EdgeInsets.all(40),
             child: Text(
-                filter == 'off'
-                    ? 'Nothing downloaded yet. Open a surah and tap the download button.'
-                    : filter == 'fav'
-                        ? 'No favourites yet. Tap the heart on a surah, or long-press it here.'
-                        : 'No surah matches "$q".',
+                q.trim().isNotEmpty
+                    ? 'No surah matches "$q".'
+                    : filter == 'off'
+                        ? 'Nothing downloaded yet. Open a surah and tap the download button.'
+                        : filter == 'fav'
+                            ? 'No favourites yet. Tap the heart on a surah, or long-press it here.'
+                            : 'No surah matches.',
                 textAlign: TextAlign.center, style: T.ui(14, color: c.fg3)),
           ),
         ),
@@ -93,6 +116,8 @@ class _SurahsScreenState extends State<SurahsScreen> {
         itemBuilder: (_, i) {
           final s = list[i];
           final playing = pb.hasSession && pb.surah == s.number;
+          final r = settings.reciter;
+          final stand = Playback.standInFor(r, s.number);
           return InkWell(
             onTap: () => Nav.surah(context, s.number),
             onLongPress: () => toast(context, settings.toggleFavSurah(s.number) ? '${s.nameEn} added to favourites' : '${s.nameEn} removed from favourites'),
@@ -109,13 +134,21 @@ class _SurahsScreenState extends State<SurahsScreen> {
                         const SizedBox(width: 6),
                         const Icon(Icons.favorite_rounded, size: 15, color: Color(0xFFE25B6A)),
                       ],
-                      if (dl.recordFor(s.number) != null) ...[
+                      if (dl.recordFor(s.number, r.id) != null) ...[
                         const SizedBox(width: 6),
                         CircleAvatar(radius: 8, backgroundColor: c.emerald, child: const Icon(Icons.check_rounded, size: 11, color: Colors.white)),
                       ],
                       if (playing) ...[const SizedBox(width: 8), _Eq(active: pb.playing)],
                     ]),
-                    Text('${s.meaning} · ${s.type} · ${s.ayahs} ayahs', style: T.ui(12.5, color: c.fg3)),
+                    Text(
+                        !r.has(s.number)
+                            ? stand != null
+                                ? '${shortReciterName(stand.name)} ${r.alsoReads != null ? 'only · no ${r.alsoReads}' : 'recites it'} · ${s.ayahs} ayahs'
+                                : 'Not recorded by ${r.name}'
+                            : '${s.meaning} · ${s.type} · ${s.ayahs} ayahs',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.ui(12.5, color: c.fg3)),
                   ]),
                 ),
                 Text(s.nameAr, style: T.kufi(19, color: c.fg2)),
@@ -172,6 +205,13 @@ class _EqState extends State<_Eq> with SingleTickerProviderStateMixin {
       ]),
     );
   }
+}
+
+/// A reciter's name in one word, to fit a list line: "Abdur-Rahman
+/// As-Sudais" is "Sudais".
+String shortReciterName(String name) {
+  final last = name.trim().split(' ').last;
+  return last.replaceFirst(RegExp(r'^(A[lnrstdz]h?)-'), '');
 }
 
 /// Spelling-tolerant form of a surah name for search, so the usual English,

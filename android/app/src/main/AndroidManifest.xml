@@ -72,6 +72,16 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Hands the share studio's images, audio and videos to WhatsApp (Status button) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.oneverse.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/oneverse_share_paths" />
+        </provider>
         <!-- Lets downloads run as a foreground service (no 9-minute limit) -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"
@@ -84,6 +94,9 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- The share studio's Status button opens WhatsApp when it is installed -->
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
