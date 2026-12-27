@@ -5,6 +5,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -148,12 +149,21 @@ class _Exporter extends Exporter {
   @override
   Future<void> clearOld({Duration outAge = Duration.zero, Duration cacheAge = Duration.zero}) async {}
   @override
-  Future<Directory> newWorkDir(String prefix) async => Directory('${_dir.path}/$prefix');
+  Future<Directory> newWorkDir(String prefix) async => Directory('${_dir.path}/$prefix')..createSync(recursive: true);
   @override
   Future<bool> flipBook(String video, Directory into, {bool loops = false}) async => false;
+
+  /// With [draw], the cards the video is made of, as PNG.
+  bool draw = false;
+  final cards = <Uint8List>[];
   @override
   Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor,
       {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor, void Function(String note)? onNote, MovingBackground? background}) async {
+    if (draw) {
+      for (var a = r.from; a <= r.to; a++) {
+        cards.add(File(await cardFor(a)).readAsBytesSync());
+      }
+    }
     made.add(background == null ? null : '${background.path} ${background.height}${background.loops ? ' loops' : ''}');
     if (broken && background != null) throw const BackgroundException();
     return File('/out/x.mp4');
@@ -826,6 +836,123 @@ void main() {
       await choose(t, 'Night');
       await tap(t, 'Save');
       expect(ex.made, ['/videos/day.mp4 1920 loops', '/videos/night.mp4 1920']);
+    });
+  });
+
+  group('Style: what is saved is the card in the studio', () {
+    /// The studio's card, drawn as the share draws it: RGBA, not premultiplied.
+    Future<Uint8List> shown(WidgetTester t) async {
+      late Uint8List px;
+      // The logo in the credits, there before either is drawn.
+      await t.runAsync(() => precacheImage(const AssetImage('assets/images/logo.png'), t.element(find.byType(ShareCard))));
+      await t.pump();
+      await t.runAsync(() async {
+        final boundary = t.renderObject<RenderRepaintBoundary>(find.ancestor(of: find.byType(ShareCard), matching: find.byType(RepaintBoundary)).first);
+        final image = await boundary.toImage(pixelRatio: 3);
+        px = (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
+      });
+      return px;
+    }
+
+    Future<Uint8List> pixels(WidgetTester t, Uint8List png) async {
+      late Uint8List px;
+      await t.runAsync(() async {
+        final image = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
+        px = (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
+      });
+      return px;
+    }
+
+    /// Lets the share run, with real time for the drawing and the files.
+    Future<void> until(WidgetTester t, bool Function() done) async {
+      for (var i = 0; i < 60 && !done(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(done(), isTrue);
+    }
+
+    /// How many bytes of two pictures differ; where, when they do.
+    int differ(Uint8List a, Uint8List b) {
+      expect(a.length, b.length);
+      var n = 0, x0 = 1 << 30, y0 = 1 << 30, x1 = 0, y1 = 0, most = 0;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) {
+          n++;
+          final x = i ~/ 4 % 1080, y = i ~/ 4 ~/ 1080;
+          (x0, x1, y0, y1) = (math.min(x0, x), math.max(x1, x), math.min(y0, y), math.max(y1, y));
+          most = math.max(most, (a[i] - b[i]).abs());
+        }
+      }
+      if (n > 0) debugPrint('$n differ, in $x0,$y0 to $x1,$y1, by up to $most');
+      return n;
+    }
+
+    /// Apart and further, Navy, Strong, a Cream box, faded towards black.
+    Future<void> style(WidgetTester t) async {
+      Future<void> press(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pump();
+      }
+
+      await tap(t, 'Style');
+      await press(find.text('Apart'));
+      await t.drag(find.byType(Slider), const Offset(60, 0));
+      await t.pump();
+      await press(find.text('Colour'));
+      await press(find.bySemanticsLabel('Navy ayah'));
+      await press(find.text('Strong'));
+      await press(find.text('Box'));
+      await press(find.bySemanticsLabel('Cream box'));
+      await press(find.text('Backdrop'));
+      await press(find.text('Black'));
+      await t.drag(find.byType(Slider), const Offset(-40, 0));
+      await t.pump();
+      final text = card(t).text;
+      expect((text.layout, text.ayahInk, text.shadow, text.box, text.boxInk, text.fade), (CardLayout.apart, CardInk.navy, CardShadow.strong, 60, CardInk.cream, CardFade.black));
+      expect(text.gap, greaterThan(40));
+      expect(text.opacity, lessThan(100));
+    }
+
+    testWidgets('a picture: every Style choice, and not the note about the colour', (t) async {
+      await open(t);
+      await style(t);
+      expect(card(t).look.hardToRead, isTrue, reason: 'navy on emerald');
+      expect(find.text('Hard to read: try another colour'), findsOneWidget);
+      final want = await shown(t);
+      await t.tap(find.text('Save'));
+      await until(t, () => saved.isNotEmpty);
+      final got = await pixels(t, File(saved.single! as String).readAsBytesSync());
+      expect(differ(got, want), 0);
+    });
+
+    testWidgets('a video: each card laid on the video is the one in the studio', (t) async {
+      const fit = {'place': 'middle', 'ink': 'light', 'shade': 0.3, 'head': 'light', 'foot': 'light'};
+      await open(t, videos: [video('night', 'Night', fit: {for (final s in CardSize.values) s.name: fit})]);
+      ex.draw = true;
+      await videosTool(t);
+      await tile(t, 'Night');
+      back.arrive();
+      await t.pump();
+      // No word lit in the studio: the card the video starts each ayah with.
+      await t.tap(find.text('Audio').last);
+      await t.pump();
+      await t.ensureVisible(find.byType(Switch));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Switch));
+      await t.pump(const Duration(seconds: 1));
+      await style(t);
+      expect(card(t).highlight, -2);
+      expect(card(t).overVideo, isTrue);
+      final want = await shown(t);
+      // See-through where the video shows, by as much as the fade lets it.
+      expect(want[3], lessThan(255));
+      await t.tap(find.text('Save'));
+      await until(t, () => ex.made.isNotEmpty);
+      expect(ex.cards, hasLength(1));
+      expect(differ(await pixels(t, ex.cards.single), want), 0);
     });
   });
 
