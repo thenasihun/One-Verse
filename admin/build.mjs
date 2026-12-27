@@ -29,3 +29,21 @@ for (const [, fields] of catalog.matchAll(/^ {2}Reciter\(([\s\S]*?)\),$/gm)) {
 for (const [, id, , name] of catalog.matchAll(/^ {2}TranslationEdition\('([^']*)', '([^']*)', '([^']*)'/gm)) translations[id] = name;
 if (Object.keys(reciters).length < 50 || !translations['en.sahih'] || 'undefined' in reciters) throw new Error('catalog.dart is written differently now: change this part of build.mjs.');
 writeFileSync(new URL('names.json', gen), JSON.stringify({reciters, translations}));
+
+// For the Audio page: the reciters as the app lists them, and the recordings each surah can play. [{id, name, normal,
+// replaced: {surah: kind}, hosted: [surah]}], where a kind is TimingSource's constructor (qdc, github, mp3quran, measured,
+// ayahFiles) and '' is ayah files only. The share of ayah ends in a pause, for the surahs our data site has: timings.json.
+const list = catalog.slice(catalog.indexOf('const reciters = <Reciter>['), catalog.indexOf('const translationVoices'));
+const named = Object.fromEntries([...catalog.matchAll(/^const (_\w+) = TimingSource\.(\w+)\(/gm)].map(([, name, kind]) => [name, kind]));
+const kind = s => s.match(/^TimingSource\.(\w+)/)?.[1] ?? named[s];
+const audio = [...list.matchAll(/^ {2}Reciter\(([\s\S]*?)\),$/gm)].map(([, fields]) => {
+  const get = k => fields.match(new RegExp(`\\b${k}: '([^']*)'`))?.[1], about = get('language') ?? get('style');
+  const replaced = Object.fromEntries([...(fields.match(/\breplaced: \{([^}]*)\}/)?.[1] ?? '').matchAll(/(\d+): ([\w.]+)/g)].map(([, n, s]) => [n, kind(s)]));
+  const hosted = (fields.match(/\bhosted: \{([\d, ]*)\}/)?.[1] ?? '').split(',').filter(n => n.trim()).map(Number);
+  return {id: get('id'), name: get('name') + (about && about !== get('name') ? ` (${about})` : ''), normal: kind(fields.match(/\btiming: ([\w.]+)/)?.[1] ?? '') ?? '', replaced, hosted};
+});
+if (audio.length < 50 || !audio.some(r => r.hosted.length) || audio.some(r => !r.id || Object.values(r.replaced).some(k => !k) || r.hosted.some(n => !(n in r.replaced)))) {
+  throw new Error('The reciters in catalog.dart are written differently now: change this part of build.mjs.');
+}
+writeFileSync(new URL('audio.json', gen), JSON.stringify(audio));
+copyFileSync(new URL('tool/qul/timings.json', root), new URL('timings.json', gen));
