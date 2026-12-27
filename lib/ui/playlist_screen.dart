@@ -83,9 +83,12 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         if (list != null && list.items.isEmpty && list.name == name) s.removePlaylist(id);
       });
     }
-    Reminders.instance.requestReschedule?.call();
     super.dispose();
   }
+
+  /// The notifications follow the lists: their names, how many items they
+  /// have, their times, and their place among the lists.
+  static void _reschedule() => Reminders.instance.requestReschedule?.call();
 
   /// Changes the list and keeps it. A ready list keeps only its Shuffle and
   /// Repeat; anything else is done to a copy (see [_makeOwn]).
@@ -105,6 +108,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     change(list);
     _settings.savePlaylist(list);
     if (playing != null) keepRunOnItem(pb, list, playing, count);
+    if (list.remind) _reschedule();
   }
 
   /// Saves a ready list as the listener's own; with [open], its page takes
@@ -146,6 +150,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     final base = list.name.length > room ? list.name.substring(0, room).trimRight() : list.name;
     final copy = list.copy(id: _settings.newPlaylistId(), name: _settings.uniquePlaylistName('$base$suffix'));
     _settings.savePlaylist(copy);
+    if (copy.remind) _reschedule();
     Navigator.of(context).pushReplacement(PlaylistScreen._route(copy.id));
     toast(context, 'Copied as "${copy.name}"');
   }
@@ -169,6 +174,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     final pb = context.read<Playback>();
     if (pb.run?.id == list.id) pb.stopPlaylist();
     _settings.removePlaylist(list.id);
+    _reschedule(); // the lists after it moved up a place
     Navigator.pop(context);
   }
 
@@ -1024,9 +1030,7 @@ class _SheetRow extends StatelessWidget {
 /// asks for notifications first, as the Progress screen's reminders do.
 Future<void> showPlaylistReminder(BuildContext context, String id) {
   final s = context.read<Settings>();
-  return showOvSheet(context, title: 'Reminder', name: 'Playlist reminder', builder: (ctx) => _ReminderSheet(settings: s, id: id)).whenComplete(
-    () => Reminders.instance.requestReschedule?.call(),
-  );
+  return showOvSheet(context, title: 'Reminder', name: 'Playlist reminder', builder: (ctx) => _ReminderSheet(settings: s, id: id));
 }
 
 class _ReminderSheet extends StatefulWidget {

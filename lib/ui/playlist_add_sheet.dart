@@ -8,6 +8,7 @@ import '../data/repository.dart';
 import '../state/analytics.dart';
 import '../state/playback.dart';
 import '../state/playlists.dart';
+import '../state/reminders.dart';
 import '../state/settings.dart';
 import 'playlists_screen.dart';
 import 'widgets/common.dart';
@@ -82,6 +83,8 @@ class _AddSheetState extends State<_AddSheet> {
     if (p == null) return;
     change(p);
     _settings.savePlaylist(p);
+    // Its notification says how many items it has.
+    if (p.remind) Reminders.instance.requestReschedule?.call();
   }
 
   /// What plays now, as an item: the passage of the playlist item or the
