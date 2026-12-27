@@ -95,7 +95,7 @@ void main() {
     }
   });
 
-  testWidgets('the text where it is set: place, layout, sizes, inks, veils and the lit word', (t) async {
+  testWidgets('the text where it is set: place, layout, sizes, inks, shadows, box, backdrop and the lit word', (t) async {
     late QuranRepository repo;
     late List<VerseText> rad, baqarah;
     late List<String> radEn, radUr, baqarahEn;
@@ -117,15 +117,18 @@ void main() {
     final cases = <(String, CardStyle, CardSize, int, CardText, CardFit?, int, WordStyle, bool)>[
       ('text-top-apart', CardStyle.emerald, CardSize.story, 28, const CardText(place: CardPlace.top, layout: CardLayout.apart), null, -2, WordStyle.fill, false),
       ('text-bottom-larger', CardStyle.night, CardSize.story, 28, const CardText(place: CardPlace.bottom, ayahStep: 2, meaningStep: 2), null, -2, WordStyle.fill, false),
-      ('text-brown-soft', CardStyle.ivory, CardSize.story, 28, const CardText(ink: CardInk.brown, veil: CardVeil.soft), null, -2, WordStyle.fill, false),
-      ('text-cream-on-sand-auto-veil', CardStyle.sand, CardSize.post, 28, const CardText(ink: CardInk.cream), null, -2, WordStyle.fill, true),
+      ('text-brown-soft', CardStyle.ivory, CardSize.story, 28, const CardText(ayahInk: CardInk.brown, meaningInk: CardInk.brown, shadow: CardShadow.soft), null, -2, WordStyle.fill, false),
+      ('text-cream-on-sand-auto-shadow', CardStyle.sand, CardSize.post, 28, const CardText(ayahInk: CardInk.cream, meaningInk: CardInk.cream), null, -2, WordStyle.fill, true),
+      ('text-apart-gap-70-box', CardStyle.emerald, CardSize.story, 28, const CardText(layout: CardLayout.apart, gap: 70, box: 60), null, -2, WordStyle.fill, true),
+      ('text-lines-title', CardStyle.night, CardSize.story, 28, const CardText(shadow: CardShadow.lines, titleShadow: true), null, -2, WordStyle.fill, false),
+      ('text-backdrop-white-20', CardStyle.plum, CardSize.story, 28, const CardText(opacity: 20, fade: CardFade.white), null, -2, WordStyle.fill, false),
       ('text-fit-top', CardStyle.plum, CardSize.story, 28, CardText.auto, top, -2, WordStyle.fill, false),
       ('word-glow', CardStyle.emerald, CardSize.story, 28, CardText.auto, null, 4, WordStyle.glow, false),
       ('word-colour', CardStyle.sand, CardSize.story, 28, CardText.auto, null, 4, WordStyle.colour, false),
       ('word-fill', CardStyle.night, CardSize.square, 28, CardText.auto, null, 4, WordStyle.fill, false),
       // The longest ayah at the largest sizes still fits: nothing is cut off.
       ('long-2-282-larger', CardStyle.teal, CardSize.story, -282, const CardText(ayahStep: 2, meaningStep: 2, layout: CardLayout.apart), null, -2, WordStyle.fill, false),
-      ('long-2-282-wide-strong', CardStyle.dune, CardSize.wide, -282, const CardText(veil: CardVeil.strong, ink: CardInk.white), null, -2, WordStyle.fill, false),
+      ('long-2-282-wide-strong', CardStyle.dune, CardSize.wide, -282, const CardText(shadow: CardShadow.strong, ayahInk: CardInk.white, meaningInk: CardInk.white), null, -2, WordStyle.fill, false),
     ];
     for (final (name, style, size, ayah, text, fit, word, ws, urdu) in cases) {
       final key = GlobalKey();

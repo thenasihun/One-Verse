@@ -68,6 +68,9 @@ class QuranText extends StatelessWidget {
   /// More for the word being recited, such as a glow behind it. Only
   /// paint and shadows: the letters, their joins and marks stay as written.
   final TextStyle? currentStyle;
+
+  /// The letters' own shadow, on every word but one with [currentStyle]'s.
+  final List<Shadow>? shadows;
   const QuranText({
     super.key,
     required this.words,
@@ -83,6 +86,7 @@ class QuranText extends StatelessWidget {
     this.upcomingColor,
     this.numberColor,
     this.currentStyle,
+    this.shadows,
   });
 
   @override
@@ -94,6 +98,7 @@ class QuranText extends StatelessWidget {
       fontSize: fontSize * script.scale,
       height: script.lineHeight,
       color: color ?? c.fg,
+      shadows: shadows,
     );
     final dim = upcomingColor ?? c.fg.withValues(alpha: 0.38);
     final now = currentColor ?? c.gold;

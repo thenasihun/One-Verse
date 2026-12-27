@@ -18,6 +18,7 @@ import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/exporter.dart';
+import 'package:oneverse/data/ground.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/offline_sync.dart';
 import 'package:oneverse/data/repository.dart';
@@ -135,6 +136,15 @@ class _Exporter extends Exporter {
   final made = <String?>[];
   bool broken = false;
 
+  /// What the phone measures the videos as, and which it was asked for.
+  GroundMap? ground;
+  final measured = <String>[];
+  @override
+  Future<GroundMap?> groundOf(String video, {required int seconds}) async {
+    measured.add('$video $seconds');
+    return ground;
+  }
+
   @override
   Future<void> clearOld({Duration outAge = Duration.zero, Duration cacheAge = Duration.zero}) async {}
   @override
@@ -187,7 +197,7 @@ void main() {
       id: id, name: name, url: Uri.parse('https://x.org/$id.mp4'), seconds: 14, bytes: 4823450, picture: picture ?? id, group: group, loops: loops, fit: fit);
 
   /// The studio on Ar-Ra'd 28, on a phone 390 wide (or as given).
-  Future<void> open(WidgetTester t, {bool list = true, List<BackgroundVideo>? videos, Size size = const Size(390, 800), double text = 1, bool light = false}) async {
+  Future<void> open(WidgetTester t, {bool list = true, List<BackgroundVideo>? videos, Size size = const Size(390, 800), double text = 1, bool light = false, GroundMap? ground}) async {
     t.view.physicalSize = size * 3;
     t.view.devicePixelRatio = 3;
     t.platformDispatcher.textScaleFactorTestValue = text;
@@ -205,7 +215,7 @@ void main() {
     settings.update((s) => s.reciterId = 'ar.alafasy');
     final repo = _Repo();
     final downloads = Downloads(repo);
-    ex = _Exporter(repo, downloads);
+    ex = _Exporter(repo, downloads)..ground = ground;
     back = _Backgrounds(videos ??
         [
           if (list) ...[
@@ -685,14 +695,13 @@ void main() {
           video('old', 'Old'),
         ];
 
-    /// The passage's place on the card (0 its top, 1 its foot), its ink, and the veil behind it.
+    /// The passage's place on the card (0 its top, 1 its foot), its ink, and
+    /// how strong the letters' shadow is (Soft 1, Strong 1.55).
     (double, Color, double) look(WidgetTester t) {
       final box = t.getRect(find.byType(ShareCard)), ayah = t.getRect(find.byType(QuranText)), text = t.widget<QuranText>(find.byType(QuranText));
-      final veils = [
-        for (final d in t.widgetList<DecoratedBox>(find.descendant(of: find.byType(ShareCard), matching: find.byType(DecoratedBox))))
-          if (d.decoration case BoxDecoration(boxShadow: [final s, ...])) s.color.a,
-      ];
-      return ((ayah.top - box.top) / box.height, text.color!, veils.firstOrNull ?? 0);
+      final veil = find.descendant(of: find.byType(ShareCard), matching: find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).boxShadow != null));
+      expect(veil, findsNothing, reason: 'no blob behind the text');
+      return ((ayah.top - box.top) / box.height, text.color!, (text.shadows?.firstOrNull?.color.a ?? 0) / 0.55);
     }
 
     Future<void> choose(WidgetTester t, String name) async {
@@ -702,20 +711,20 @@ void main() {
       await t.pump();
     }
 
-    testWidgets('the text takes its place, ink and veil from the video, for each size', (t) async {
+    testWidgets('the text takes its place, ink and shadow from the video, for each size', (t) async {
       await open(t, videos: videos());
       await videosTool(t);
       await choose(t, 'Day');
       final shade = find.byType(BackgroundShade);
       final (top, dark, none) = look(t);
       expect((card(t).fit!.place, dark, none), (CardPlace.top, const Color(0xFF2A2116), 0));
-      expect(shade, findsNothing, reason: 'only the text has a veil');
+      expect(shade, findsNothing, reason: 'only the text has a shadow');
 
       await tap(t, 'Size');
       await tap(t, 'Post');
-      final (low, white, veil) = look(t);
+      final (low, white, soft) = look(t);
       expect((card(t).fit!.place, white), (CardPlace.bottom, const Color(0xFFFFFFFF)));
-      expect(veil, closeTo(0.4, 0.005));
+      expect(soft, closeTo(1, 0.01), reason: 'a measured veil of 0.4 is a Soft shadow');
       expect(low, greaterThan(top + 0.1));
       expect(shade, findsNothing);
 
@@ -747,14 +756,16 @@ void main() {
       await tap(t, 'Style');
       await t.tap(find.text('Middle'));
       await t.pump();
-      await tap(t, 'Ink and veil');
+      await tap(t, 'Colour');
+      await t.ensureVisible(find.text('Strong'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Strong'));
       await t.pump();
       void byHand(Color ink) {
-        final (place, now, veil) = look(t);
+        final (place, now, strong) = look(t);
         expect(place, greaterThan(top + 0.05));
         expect(now, ink);
-        expect(veil, closeTo(0.62, 0.005));
+        expect(strong, closeTo(1.55, 0.01));
       }
 
       byHand(const Color(0xFF2A2116));
@@ -764,8 +775,47 @@ void main() {
       await tap(t, 'Style');
       await t.tap(find.byTooltip('All to Auto'));
       await t.pump();
-      expect(look(t).$3, closeTo(0.3, 0.005));
+      expect(look(t).$3, closeTo(0.3 / 0.4, 0.01));
       expect(look(t).$1, greaterThan(top + 0.1));
+    });
+
+    testWidgets('the phone measures the video: Apart, the meaning takes the ink of the dark ground under it', (t) async {
+      // Bright above, dark below, in all eight pictures.
+      final ground = GroundMap([
+        for (var i = 0; i < 8; i++)
+          Uint8List.fromList([
+            for (var y = 0; y < GroundMap.height; y++)
+              for (var x = 0; x < GroundMap.width; x++) ...(y < GroundMap.height * 0.6 ? [236, 230, 214, 255] : [20, 24, 40, 255]),
+          ]),
+      ]);
+      await open(t, videos: videos(), ground: ground);
+      await videosTool(t);
+      await choose(t, 'Day');
+      await t.pump();
+      expect(ex.measured, ['/videos/day.mp4 14']);
+      expect(card(t).grounds?.ayah, isNotNull, reason: 'the ayah is measured where it stands');
+      expect((card(t).look.ink, card(t).look.meaningInk), (const Color(0xFF2A2116), const Color(0xFF2A2116)), reason: 'Together: the ink the panel saved');
+
+      await tap(t, 'Style');
+      await t.tap(find.text('Apart'));
+      await t.pump();
+      await t.pump();
+      final look = card(t).look;
+      expect((look.ink, look.meaningInk), (const Color(0xFF2A2116), const Color(0xFFFFFFFF)));
+      expect(look.hardToRead, isFalse);
+
+      // Opened wide, then the background faded to white: dark on all of it.
+      await tap(t, 'Backdrop');
+      await t.tap(find.text('White'));
+      await t.pump();
+      final slider = find.bySemanticsLabel(RegExp('How much of the video shows'));
+      expect(slider, findsOneWidget);
+      await t.drag(find.byType(Slider), const Offset(-600, 0));
+      await t.pump();
+      await t.pump();
+      expect(card(t).text.opacity, 0);
+      expect(card(t).look.meaningInk, const Color(0xFF2A2116));
+      expect(ex.measured, hasLength(1), reason: 'measured once for the video');
     });
 
     testWidgets('the finished video is told whether its background loops', (t) async {
