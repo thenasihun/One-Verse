@@ -14,6 +14,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it | The next release |
 | Deletion requests | "Delete my data" from the app arrives here. "Delete at Google" passes a request on; the page shows which ones are due | The next release. Until then people send an email |
 | Video backgrounds | The videos in Share › Video › Background: groups, order, on or off, names, and where the text goes on each | The next release |
+| Mood | The feelings and moments of the Mood screen: groups, order, names in English and Urdu, on or off, which are on Home, and the passages of each, checked one by one with a note. Everything in it is public once published, the notes too | When the Mood screen is built |
 
 **Notice board and App update:** people see a change the next time they open the app, but the app looks at most once every
 15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
@@ -30,6 +31,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | Deletion requests in the app | `lib/data/deletion.dart`, `lib/ui/stats_sheet.dart` |
 | Video backgrounds in the app | `lib/data/backgrounds.dart`, `lib/ui/widgets/background_*.dart`, the end of `lib/data/exporter.dart` |
 | The website with the videos | `tool/videos/` |
+| The first Mood lists, and the QUL topics the Mood page suggests passages from | `tool/qul/site.mjs`, on the website `nasihun-one-verse-data.web.app`. The Mood page needs it online |
 | Who may read and write | `firestore.rules`, tested by `tool/rules_test/` |
 | Hosting, database location, emulators | `firebase.json` |
 
@@ -39,6 +41,7 @@ In the database:
 |---|---|---|---|
 | `board/live` | The notice and the important update | Anyone: the app has no sign-in | Admins |
 | `board/videos` | The list of video backgrounds | Anyone | Admins |
+| `board/mood` | The feelings and moments, with their passages | Anyone | Admins |
 | `pictures/` | The notice's picture, and a small one of each video | Anyone | Admins |
 | `deletions/` | The codes of installs that asked for deletion | Admins | Anyone can add one, nobody can change it but an admin |
 | `sent/`, `phones/` | The notifications that were sent, and our own test phones | Admins | Admins |
@@ -136,7 +139,7 @@ the role.
 
 After each change in `firestore.rules` or `admin/`. From the root of the repository:
 
-1. Test the rules: `rules_test.mjs`, `sent.mjs` and `lists.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
+1. Test the rules: `rules_test.mjs`, `sent.mjs`, `lists.mjs` and `mood.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
    page: see [admin/README.md](../admin/README.md#test).
 2. Look that `firebase.json` still says `"location": "europe-west3"` under `firestore`.
 3. `npx firebase-tools deploy --only firestore:rules,hosting --project nasihun-one-verse`. It runs `admin/build.mjs` by
