@@ -9,8 +9,12 @@ const own = id => HOME.find(l => l.id === id), titles = id => own(id).picks.map(
 const moved = (list, from, to) => { const m = [...list], [x] = m.splice(from, 1); m.splice(to, 0, x); return m };
 const pick = (surah, title, more = {}) => ({surah, kicker: 'This morning', title, why: 'A reason', ...more});
 
+// board/live's stamp of board/home: the app reads board/home again only when it changed.
+const stampNow = async () => (await stored('board/live'))?.stamps?.home;
+
 test(async () => {
   await drop('board/home');
+  await drop('board/live');
   await put('admins/' + ME, {name: 'Test'});
   const ready = `shown('#ho-body') && !$('#app').classList.contains('busy')`;
   const again = async (t = a) => { await t.go('/home'); await t.until(ready) };
@@ -205,8 +209,12 @@ test(async () => {
   a.quiet('All of this');
 
   step('Publish');
+  const before = Date.now();
   await a.click('#ho-publish');
   await a.says(/^Published\. People see it the next time they open the app/);
+  const t1 = await stampNow();
+  check('board/live gets the stamp, made as the update page makes it', await stored('board/live'), {every: 15, importantBelow: '', stamps: {home: t1}});
+  check('the stamp is the time of publishing', Number.isInteger(t1) && t1 >= before && t1 <= Date.now());
   const doc = await raw('board/home'), home = await stored('board/home');
   check('only our lists are written', Object.keys(doc.fields).sort(), ['morning', 'ramadanFirst', 'verses']);
   check('in the page’s order, without the removed one', home.morning.map(p => p.title), m.filter(t => !t.endsWith(' (gone)')));
@@ -226,8 +234,13 @@ test(async () => {
   step('Back to the app’s own');
   await use('ramadanFirst', 'own');
   check('the app’s own again', [await list('ramadanFirst'), await a.text('#ho-state')], [titles('ramadanFirst'), '2 of 22 lists oursChanged here, not published yet']);
+  // A board/live the rules would refuse as a whole (every 5, a notice without most of its fields), as the console can leave it.
+  const live = {every: 5, importantBelow: '2.4.0', notice: {id: 'n1', on: true}, stamps: {home: t1, catalog: 7}};
+  await put('board/live', live);
   await a.click('#ho-publish');
   await a.says(/^Published/);
+  const t2 = await stampNow();
+  check('only the stamp changes, to a later one', [await stored('board/live'), t2 > t1], [{...live, stamps: {home: t2, catalog: 7}}, true]);
   check('its field is gone', Object.keys(await stored('board/home')).sort(), ['morning', 'verses']);
   await use('ramadanFirst', 'ours');
   check('chosen once more, it starts from the app’s own', await list('ramadanFirst'), titles('ramadanFirst'));
@@ -272,8 +285,11 @@ test(async () => {
   await again(a);
   await a.run(`document.querySelectorAll('#ho-l-morning li')[1].querySelector('.ho-grip').focus()`);
   await arrow('ArrowUp');
+  const ahead = Date.now() + 864e5;
+  await put('board/live', {every: 15, importantBelow: '', stamps: {home: ahead, catalog: 'odd'}});
   await a.click('#ho-publish');
   await a.says(/^Published/);
+  check('a stamp after the one before, also with this computer’s clock behind; an odd one is left out', (await stored('board/live')).stamps, {home: ahead + 1});
   check('the most, at their longest, are written', [(await stored('board/home')).morning.map(p => p.from).slice(0, 3), (await stored('board/home')).verses.length], [[2, 1, 3], 400]);
   await a.click('#ho-chips [data-group=parts]');
   await fits('longest');
@@ -311,10 +327,11 @@ test(async () => {
   await use('friday', 'ours', b);
   await b.click('#ho-publish');
   await b.says(/^Published/);
+  const tb = await stampNow();
   await use('fridayMorning', 'ours');
   await a.click('#ho-publish');
   await a.says(/changed somewhere else/);
-  check('nothing is overwritten', Object.keys(await stored('board/home')).sort(), ['friday', 'morning']);
+  check('nothing is overwritten', [Object.keys(await stored('board/home')).sort(), await stampNow()], [['friday', 'morning'], tb]);
   await a.click('#home [data-reload]');
   await a.until(`${ready} && $('#ho-l-friday ol').className === 'ours'`, 'the latest is here');
   check('what was changed here is gone', await a.run(`return $('#ho-l-fridayMorning ol').className`), 'own');
@@ -346,9 +363,10 @@ test(async () => {
   await a.click('#ho-publish');
   await a.says(/^Not allowed/);
   await put('admins/' + ME, {name: 'Test'});
-  check('what was changed is still here, nothing was written', [await a.run(`return $('#ho-l-night ol').className`), Object.keys(await stored('board/home')).sort()], ['ours', ['friday', 'morning']]);
+  check('what was changed is still here, nothing was written', [await a.run(`return $('#ho-l-night ol').className`), Object.keys(await stored('board/home')).sort(), await stampNow()], ['ours', ['friday', 'morning'], tb]);
   await a.click('#ho-publish');
   await a.says(/^Published/);
+  check('then the stamp changes', await stampNow() > tb);
   a.noise = a.noise.filter(n => !/RPC_ERROR|RestConnection RPC|403 \(Forbidden\)/.test(n)); // about the blocked answer and the refused write
   await a.click('#ho-chips [data-group=friday]');
   await a.run(`$('#home h1').focus()`);
@@ -365,5 +383,6 @@ test(async () => {
   await closed();
   a.quiet('All of this');
   await drop('board/home');
+  await drop('board/live');
   await drop('admins/' + ME);
 });

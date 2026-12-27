@@ -28,5 +28,6 @@ Future<void> main(List<String> args) async {
     'until': n?.until.millisecondsSinceEpoch,
     'below': n?.below,
     'closable': n?.closable,
+    'stamps': b.stamps,
   }));
 }

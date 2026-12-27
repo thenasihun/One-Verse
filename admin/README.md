@@ -7,7 +7,7 @@ and JavaScript: no framework, no bundler, no server, nothing to install. Setting
 
 | File | |
 |---|---|
-| `public/index.html`, `style.css`, `app.js` | The frame, the sign-in, and the two pages that write `board/live`: Notice board and App update |
+| `public/index.html`, `style.css`, `app.js` | The frame, the sign-in, and the two pages that write `board/live`: Notice board and App update. They keep its `stamps` as they are |
 | `public/common.js` | What every page uses: messages, Firebase, and Google's APIs with the signed-in person's own permission |
 | `public/pages/` | The other pages, one `.js` and one `.css` each, loaded when they are opened. What a page exports is described in `app.js` |
 | `public/gen/` | Fonts, logo, surah list, the reciters and their recordings, the translation voices, the tafseer books and Home's own suggestions, made from the app's own files by `build.mjs`. Not in git |
@@ -23,8 +23,8 @@ What each page writes, who reads it in the app, and who checks it:
 | Deletion requests | `deletions/`, which the app adds to | `lib/data/deletion.dart` | `tool/rules_test/lists.mjs` |
 | Video backgrounds | `board/videos`, `pictures/` | `lib/data/backgrounds.dart` | `tool/rules_test/lists.mjs` |
 | Mood | `board/mood`: the feelings and moments, and their passages | Nothing yet: the app's Mood screen is not built | `tool/rules_test/mood.mjs` |
-| Home suggestions | `board/home` | `lib/data/recommend.dart`, `lib/state/home_picks.dart` | `tool/rules_test/home.mjs` |
-| Reciters, translations and tafseer | `board/catalog` | `lib/data/catalog_choices.dart`, by way of `lib/state/catalog_board.dart` | `tool/rules_test/catalog.mjs` |
+| Home suggestions | `board/home`, and its stamp in `board/live` (`stamp()` in `common.js`) | `lib/data/recommend.dart`, `lib/state/home_picks.dart` | `tool/rules_test/home.mjs`; the stamp in `rules_test.mjs` |
+| Reciters, translations and tafseer | `board/catalog`, and its stamp in `board/live` | `lib/data/catalog_choices.dart`, by way of `lib/state/catalog_board.dart` | `tool/rules_test/catalog.mjs`; the stamp in `rules_test.mjs` |
 
 ## On this computer
 

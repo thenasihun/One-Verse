@@ -10,7 +10,6 @@ import '../data/offline_sync.dart';
 import '../data/repository.dart';
 import '../state/analytics.dart';
 import '../state/app_update.dart';
-import '../state/home_picks.dart';
 import '../state/catalog_board.dart';
 import '../state/listening_log.dart';
 import '../state/news.dart';
@@ -125,7 +124,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     _showTold();
     unawaited(AppUpdate.instance.check());
     unawaited(NoticeBoard.instance.check());
-    unawaited(HomePicks.instance.check());
     Reminders.instance.onOpen = _openPayload;
     Reminders.instance.requestReschedule = _reschedule;
     final launch = await Reminders.instance.launchPayload();
@@ -207,7 +205,6 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
       unawaited(Analytics.instance.resumed());
       unawaited(AppUpdate.instance.check());
       unawaited(NoticeBoard.instance.check());
-      unawaited(HomePicks.instance.check());
       unawaited(News.instance.check());
     }
     if (state == AppLifecycleState.resumed && context.read<Settings>().wifiPrefetch) {
