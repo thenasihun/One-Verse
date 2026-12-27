@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
@@ -114,6 +115,55 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   Playlist? run;
   int runIndex = 0;
   PlaylistItem? get runItem => run == null || runIndex >= run!.items.length ? null : run!.items[runIndex];
+
+  /// Which time through its repeats the item playing is on, from 1.
+  int runRound = 1;
+
+  // The items played to the end in this round of the list, and the place
+  // each one has in a shuffled round. Kept by identity, so an item moved
+  // or another one removed does not change what is left.
+  final Set<PlaylistItem> _runDone = Set.identity();
+  final Map<PlaylistItem, double> _shuffleKey = Map.identity();
+
+  /// Where shuffled rounds get their order.
+  @visibleForTesting
+  math.Random random = math.Random();
+
+  double _keyOf(PlaylistItem it) => _shuffleKey.putIfAbsent(it, random.nextDouble);
+
+  /// The index of the item that plays after the one playing in this round,
+  /// or null when the round ends with it. Shuffled, it is the next of the
+  /// round's random order among the items not played yet.
+  int? _nextIndex(Playlist p) {
+    if (!p.shuffle) return runIndex + 1 < p.items.length ? runIndex + 1 : null;
+    final now = runItem;
+    int? best;
+    for (var i = 0; i < p.items.length; i++) {
+      final it = p.items[i];
+      if (identical(it, now) || _runDone.contains(it)) continue;
+      if (best == null || _keyOf(it) < _keyOf(p.items[best])) best = i;
+    }
+    return best;
+  }
+
+  /// What plays after the item playing (its own repeats aside): null at the
+  /// end of the list, and when a shuffled list starts a new order.
+  PlaylistItem? get runNext {
+    final p = run;
+    if (p == null || runItem == null) return null;
+    final i = _nextIndex(p);
+    if (i != null) return p.items[i];
+    return p.repeat && !p.shuffle ? p.items.first : null;
+  }
+
+  /// How far into the list the round is: 1 for its first item. Shuffled,
+  /// this counts the items played, not the place in the list.
+  int get runStep {
+    final p = run;
+    if (p == null) return 0;
+    if (!p.shuffle) return runIndex + 1;
+    return p.items.where(_runDone.contains).where((it) => !identical(it, runItem)).length + 1;
+  }
 
   int _reps = 0;
   int _recoveries = 0;
@@ -1102,12 +1152,15 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     await seekToAyah(loopFrom!, autoplay: true);
   }
 
-  /// Plays [p] from item [index], with the playlist's reciter.
-  Future<void> playPlaylist(Playlist p, {int index = 0}) async {
+  /// Plays [p] from item [index], with the playlist's reciter. Without an
+  /// index it starts at the top, or shuffled, with an item picked at random.
+  Future<void> playPlaylist(Playlist p, {int? index}) async {
     if (p.items.isEmpty) return;
     clearLoop(notify: false);
     run = p;
-    runIndex = index.clamp(0, p.items.length - 1);
+    _newRound();
+    runIndex = p.items.length; // nothing playing yet: any item can come first
+    runIndex = (index ?? (p.shuffle ? _nextIndex(p) ?? 0 : 0)).clamp(0, p.items.length - 1);
     final rid = p.reciterId;
     if (rid != null && rid != settings.reciterId) settings.update((x) => x.reciterId = rid);
     final it = p.items[runIndex];
@@ -1123,6 +1176,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   void stopPlaylist() {
     run = null;
     notifyListeners();
+  }
+
+  /// A new round of the list: nothing played yet, a new shuffled order.
+  void _newRound() {
+    _runDone.clear();
+    _shuffleKey.clear();
+    runRound = 1;
   }
 
   /// Whether moving from ayah [from] to [to] leaves the playlist item.
@@ -1154,10 +1214,25 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   Future<void> _advanceRun(Playlist p, {bool autoplay = true}) async {
-    if (runIndex + 1 >= p.items.length && p.repeat && p.items.isNotEmpty) {
-      runIndex = -1; // start the list again
+    final done = runItem;
+    // The item once more, as many times as it is set to play.
+    if (done != null && runRound < done.reps) {
+      runRound++;
+      _loadedKey = null;
+      notifyListeners();
+      await play(done.surah, startAyah: _runStart(done), autoplay: autoplay);
+      return;
     }
-    if (runIndex + 1 >= p.items.length) {
+    if (done != null) _runDone.add(done);
+    runRound = 1;
+    var next = _nextIndex(p);
+    if (next == null && p.repeat && p.items.isNotEmpty) {
+      // The list again: in its order, or in a new shuffled one that does
+      // not start with the item just heard (unless it is the only one).
+      _newRound();
+      next = p.shuffle ? _nextIndex(p) ?? runIndex.clamp(0, p.items.length - 1) : 0;
+    }
+    if (next == null) {
       run = null;
       await player.pause();
       _followPlayer();
@@ -1165,7 +1240,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       notifyListeners();
       return;
     }
-    runIndex++;
+    runIndex = next;
     final it = p.items[runIndex];
     _loadedKey = null;
     await play(it.surah, startAyah: _runStart(it), autoplay: autoplay);
