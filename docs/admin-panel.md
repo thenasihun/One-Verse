@@ -144,9 +144,13 @@ the role.
 
 ## Deploy the rules and the page
 
-After each change in `firestore.rules` or `admin/`. From the root of the repository:
+After each change in `firestore.rules` or `admin/`. From the root of the repository, **on `main`**:
 
-1. Test the rules: `rules_test.mjs`, `sent.mjs`, `lists.mjs` and `mood.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
+> A rules deploy replaces all the rules at once, and a hosting deploy the whole page. Deploy only from `main`, after its
+> branches are merged: from an older branch, the pages and rules it does not have (Mood, Home suggestions, the catalog…)
+> would be gone until the next deploy from `main`.
+
+1. Test the rules: `rules_test.mjs`, `sent.mjs`, `lists.mjs`, `mood.mjs`, `home.mjs` and `catalog.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
    page: see [admin/README.md](../admin/README.md#test).
 2. Look that `firebase.json` still says `"location": "europe-west3"` under `firestore`.
 3. `npx firebase-tools deploy --only firestore:rules,hosting --project nasihun-one-verse`. It runs `admin/build.mjs` by
