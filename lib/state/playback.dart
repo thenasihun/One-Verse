@@ -452,7 +452,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       }
       final text = await wordsF;
       check();
-      timing = t = _estimateTiming(t, ms ?? 60000, text, n);
+      timing = t = _guessed = _estimateTiming(t, ms ?? 60000, text, n);
     }
 
     Future<List<UriAudioSource>> ayahSources(Reciter who) async {
@@ -689,7 +689,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         Future.delayed(const Duration(milliseconds: 40), () => player.seek(Duration.zero, index: first));
         return;
       }
-      log.addAyah();
+      _heard(items[prev].ayah);
       if (_loopEnds(items[prev].ayah, item.ayah)) {
         _lastIndex = items.indexWhere((p) => p.ayah == loopFrom);
         unawaited(_restartLoop());
@@ -752,13 +752,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
-        log.addAyah();
+        _heard(ayah);
         unawaited(_restartLoop());
         return;
       }
       if (ai > current && ai - current <= 3 && !_userNav && player.playing && !looping && _runEnds(ayah, ai + 1)) {
         _loopBusy = true; // stop reacting until the next item loads
-        log.addAyah();
+        _heard(ayah);
         unawaited(_nextInRun().whenComplete(() => _loopBusy = false));
         return;
       }
@@ -769,7 +769,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
-        log.addAyah();
+        _heard(ayah);
       }
       if (ai != current) {
         _userNav = false;
@@ -845,7 +845,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         player.play();
         return;
       }
-      log.addAyah();
+      _heard(ayah);
       // What comes next: the loop's next round, the playlist's next passage
       // or the next surah. Sleep at the end of the surah wins over each: the
       // loop and the playlist make their next part ready and pause (so play
@@ -877,6 +877,17 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     }
     handler.refresh();
     notifyListeners();
+  }
+
+  /// The timing last estimated for a recording without ayah timings.
+  SurahTiming? _guessed;
+
+  /// Ayah [a] of this surah was heard to its end. In a recording without
+  /// ayah timings the ayah is a guess, so the log only counts it.
+  void _heard(int a) {
+    final t = timing;
+    final known = !singleFile || (t != null && t.ayahs.isNotEmpty && !identical(t, _guessed));
+    log.addAyah(surah: known ? surah : null, ayah: known ? a : null);
   }
 
   void _tick() {

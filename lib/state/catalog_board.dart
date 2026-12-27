@@ -1,36 +1,35 @@
-import 'dart:async';
-
-import 'package:dio/dio.dart' show Options;
 import 'package:flutter/foundation.dart';
 
-import '../data/api.dart';
-import '../data/cache_store.dart';
+import '../data/board.dart';
 import '../data/catalog.dart';
 import '../data/catalog_choices.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/tafsir.dart';
 import 'settings.dart';
+import 'stamped_document.dart';
 
 /// The admin panel's changes to the catalog, `board/catalog` (see
 /// [CatalogChoices]): reciters, translation voices, translations and tafseer
 /// books it hides, and the recording chosen for a surah.
 ///
-/// It is read each time the notice board is ([NoticeBoard]'s `alongside`), so
-/// on the schedule of `board/live` and never more often: each read counts
-/// against the free quota. The last answer is kept on the phone and is what
-/// the app goes by from the start, before any request.
+/// It is read only after board/live (the notice board's `alongside`), and only
+/// when its stamp there says it changed (see [StampedDocument]): each read
+/// counts against the free quota. The last answer is kept on the phone and is
+/// what the app goes by from the start, before any request.
 class CatalogBoard {
   /// [get] gives the document at an address, null when there is none (404),
   /// and throws when there is no answer.
-  CatalogBoard({Future<Object?> Function(String url)? get}) : _get = get ?? _document;
+  CatalogBoard({DateTime Function()? now, Future<Object?> Function(String url)? get}) {
+    _board = StampedDocument(stamp: stamp, url: CatalogChoices.url, key: 'board_catalog', label: 'Catalog board', now: now, get: get, use: _use);
+  }
 
   static CatalogBoard instance = CatalogBoard();
 
-  static const _key = 'board_catalog'; // in CacheStore
+  /// Its name in board/live's `stamps`.
+  static const stamp = 'catalog';
 
-  final Future<Object?> Function(String url) _get;
-  Future<void>? _looking;
+  late final StampedDocument _board;
 
   /// After the choices changed: saved copies and the person's choices follow
   /// them (set in main.dart).
@@ -39,39 +38,12 @@ class CatalogBoard {
   /// What the person is told once, as a toast: a choice of theirs gave way.
   final told = ValueNotifier<String?>(null);
 
-  /// One attempt, as the notice board's: the next opening is the second.
-  static Future<Object?> _document(String url) async {
-    final r = await Api.instance.dio.get<Object?>(
-      url,
-      options: Options(receiveTimeout: Api.jsonTimeout, validateStatus: (s) => s == 200 || s == 404),
-    );
-    return r.statusCode == 200 ? r.data : null;
-  }
-
   /// The answer kept on the phone. Before the saved copies are looked at.
-  Future<void> load() async {
-    try {
-      final kept = await CacheStore.instance.read(_key);
-      if (kept != null) _use(kept.data);
-    } catch (e) {
-      debugPrint('Catalog board: $e');
-    }
-  }
+  Future<void> load() => _board.load();
 
-  /// Asks for the document. Without an answer everything stays as it was.
-  Future<void> look() => _looking ??= _look().whenComplete(() => _looking = null);
-
-  Future<void> _look() async {
-    try {
-      final document = await _get(CatalogChoices.url);
-      // Something else on the way may have answered, such as a hotel's Wi-Fi.
-      if (document != null && !(document is Map && document['name'] is String)) throw const FormatException('Not a Firestore document');
-      await CacheStore.instance.write(_key, document);
-      _use(document);
-    } catch (e) {
-      debugPrint('Catalog board: $e');
-    }
-  }
+  /// After each answer of board/live: reads board/catalog if its stamp says
+  /// so. Without an answer everything stays as it was.
+  Future<void> follow(Board board) => _board.follow(board);
 
   /// Only what the catalog has can be hidden, and never all of a kind. The
   /// translations come from alquran.cloud, so the app cannot know them all:

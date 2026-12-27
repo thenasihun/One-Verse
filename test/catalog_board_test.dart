@@ -9,11 +9,9 @@ import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/catalog.dart';
 import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/models.dart';
-import 'package:oneverse/data/network.dart';
 import 'package:oneverse/data/repository.dart';
 import 'package:oneverse/data/tafsir.dart';
 import 'package:oneverse/state/catalog_board.dart';
-import 'package:oneverse/state/notice_board.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -100,8 +98,9 @@ void main() {
     });
 
     test('only what the catalog has, each in its own list, and never all of a kind', () async {
+      var published = 0;
       Future<CatalogChoices> heard(Map<String, Object?> m) async {
-        await CatalogBoard(get: (_) async => _catalog(m)).look();
+        await CatalogBoard(get: (_) async => _catalog(m)).follow(Board(stamps: {CatalogBoard.stamp: ++published}));
         return CatalogChoices.current;
       }
 
@@ -240,26 +239,47 @@ void main() {
     expect((settings.reciterId, settings.translationId, settings.translationVoiceId, settings.tafsir.id), ('ar.alafasy', 'ur.jalandhry', 'en.walk', 160));
   });
 
-  testWidgets("it is read when board/live is, on that one's schedule", (t) async {
-    NetworkStatus.instance.debugSet(NetKind.unmetered);
-    SharedPreferences.setMockInitialValues({});
-    var lives = 0, catalogs = 0;
-    final notice = NoticeBoard(
-      now: () => t.binding.clock.now(),
-      get: (url) async {
-        if (url == Board.url) lives++;
-        return null;
-      },
-      version: () async => '2.3.0',
-      alongside: () async => catalogs++,
-    );
-    addTearDown(notice.dispose);
-    await notice.check();
-    await t.pump(const Duration(minutes: 10));
-    await notice.check();
-    expect((lives, catalogs), (1, 1));
-    await t.pump(const Duration(minutes: 5));
-    await notice.check();
-    expect((lives, catalogs), (2, 2));
+  test('read only when its stamp in board/live is new, and once in 6 hours without one', () async {
+    var now = DateTime(2026, 12, 27, 9), reads = 0;
+    var doc = _catalog({'hiddenReciters': ['ov.islamsobhi']});
+    CatalogBoard app() => CatalogBoard(
+          now: () => now,
+          get: (url) async {
+            expect(url, CatalogChoices.url);
+            reads++;
+            return doc;
+          },
+        );
+    Board live([int? catalog]) => Board(stamps: {'catalog': ?catalog, 'home': 7});
+    bool hidden(String id) => reciterById(id).hidden;
+
+    final c = app();
+    await c.follow(live(1));
+    expect((reads, hidden('ov.islamsobhi')), (1, true));
+    now = now.add(const Duration(days: 3));
+    await c.follow(live(1));
+    expect(reads, 1, reason: 'the same stamp, days later');
+    doc = _catalog({'hiddenReciters': ['ar.alafasy']});
+    await c.follow(live(2));
+    expect((reads, hidden('ov.islamsobhi'), hidden('ar.alafasy')), (2, false, true));
+    now = now.add(const Duration(hours: 5));
+    await c.follow(live());
+    expect(reads, 2, reason: 'no stamp: not yet 6 hours since the last read');
+    now = now.add(const Duration(hours: 1));
+    await c.follow(live());
+    expect(reads, 3);
+
+    // The next start: kept on the phone, with the stamp it was read with (none).
+    CatalogChoices.current = const CatalogChoices();
+    final next = app();
+    await next.load();
+    expect(hidden('ar.alafasy'), isTrue, reason: 'from the start, before any read');
+    now = now.add(const Duration(hours: 1));
+    await next.follow(live());
+    expect(reads, 3);
+    await next.follow(live(2));
+    expect(reads, 4, reason: 'a stamp again');
+    await app().follow(live(2));
+    expect(reads, 4, reason: 'and after that only a new one');
   });
 }

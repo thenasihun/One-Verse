@@ -1,5 +1,6 @@
 // The private admin page: the notice on Home and the important update. It writes one document, board/live, which
-// lib/data/board.dart reads and firestore.rules checks: change the three together.
+// lib/data/board.dart reads and firestore.rules checks: change the three together. Its `stamps` are set by the pages of Home
+// suggestions and the catalog (common.js); here they are kept as they are.
 
 import {$, $$, CHANGED, WHY, ask, connect, fire, forgetGoogle, is, link, run, say, setState, size, text, tidy, when, why} from './common.js';
 
@@ -18,7 +19,8 @@ const change = (part, write) => fire.fs.runTransaction(fire.db, async t => {
 }, {maxAttempts: 1}).catch(e => {
   throw ['aborted', 'failed-precondition', 'already-exists', 'not-found'].includes(e.code) ? CHANGED : e;
 });
-const noticePart = b => [b?.notice, b?.every], importantPart = b => b?.importantBelow ?? '';
+// A board/live that another page made has every 15, as the form starts.
+const noticePart = b => [b?.notice, b?.every ?? 15], importantPart = b => b?.importantBelow ?? '';
 
 async function load() {
   const ok = await run('Loading…', '', async () => {
@@ -304,7 +306,7 @@ function publish() {
     before = typed();
     // The picture, the notice and the end of the old picture are one step: all of it happens, or nothing.
     await change(noticePart, (t, now) => {
-      next = {every, importantBelow: importantPart(now), notice};
+      next = {every, importantBelow: importantPart(now), notice, ...now?.stamps === undefined ? {} : {stamps: now.stamps}};
       if (sent?.isNew) t.set(fire.fs.doc(fire.db, 'pictures', sent.id), {type: sent.type, data: fire.fs.Bytes.fromUint8Array(sent.data)});
       t.set(live, next);
       const old = now?.notice?.picture;

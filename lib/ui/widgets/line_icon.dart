@@ -46,6 +46,20 @@ class LineIcons {
   static const close = 'M6 6l12 12M18 6L6 18';
   static const check = 'M5.5 12.5l4 4L18.5 7.5';
 
+  /// The Progress board's: the week's marks, the month arrows and the
+  /// reminders. [flame] and [playMark] are drawn filled.
+  static const flame = 'M12 2.5c.6 3-1.6 4.6-3 6.4C7.6 10.7 6.5 12.4 6.5 15a5.5 5.5 0 0011 0c0-2.2-1-4-2.3-5.4-.2 1.4-.9 2.5-2 3 .5-3.3-.4-6.9-1.2-10.1z';
+  static const playMark = 'M8 5l11 7-11 7z';
+  static const minus = 'M7 12h10';
+  static const chevronLeft = 'M15 6l-6 6 6 6';
+  static const bell = 'M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0';
+  static const bellOff = 'M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0M3.5 3.5l17 17';
+  static const star = 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z';
+  static const sparkles = 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z';
+  static const clock = 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2';
+  /// Not on the board (news has no row there): a megaphone in the same line.
+  static const news = 'M4 10v4a1 1 0 001 1h2l7 4V5L7 9H5a1 1 0 00-1 1zM17.5 9.5a3.5 3.5 0 010 5';
+
   // Filled.
   static const play = 'M8 5l11 7-11 7z';
   static const more = 'M7.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM13.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z'

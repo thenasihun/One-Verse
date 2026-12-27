@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/data/api.dart';
+import 'package:oneverse/data/board.dart';
 import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
@@ -71,6 +72,9 @@ List<Map<String, int>> _mp3quran(int ayahs) => [
     ];
 
 const _offline = NetworkException('No internet connection', offline: true);
+
+/// board/live after the catalog was published [n] times.
+Board _published(int n) => Board(stamps: {CatalogBoard.stamp: n});
 
 final _surahs = [for (var i = 1; i <= 114; i++) SurahInfo(i, '', 'Surah $i', '', ayahCounts[i - 1], true)];
 
@@ -341,20 +345,20 @@ void main() {
       });
       var changes = 0;
       final first = CatalogBoard(get: (_) async => doc)..onChange = () => changes++;
-      await first.look();
-      await first.look();
+      await first.follow(_published(1));
+      await first.follow(_published(2));
       expect(changes, 1, reason: 'the same answer again changes nothing');
 
       CatalogChoices.current = const CatalogChoices();
       final next = CatalogBoard(get: (_) async => throw _offline);
       await next.load(); // the app opens offline
       expect(sudais.recordingName(3), '3_r2');
-      await next.look();
+      await next.follow(_published(3));
       expect(sudais.recordingName(3), '3_r2', reason: 'no answer changes nothing');
 
-      await CatalogBoard(get: (_) async => '<html>Sign in</html>').look();
+      await CatalogBoard(get: (_) async => '<html>Sign in</html>').follow(_published(4));
       expect(sudais.recordingName(3), '3_r2', reason: 'a page that is not the document is no answer');
-      await CatalogBoard(get: (_) async => null).look(); // the panel never wrote it (404)
+      await CatalogBoard(get: (_) async => null).follow(_published(5)); // the panel never wrote it (404)
       expect(sudais.recordingName(3), '3_q1');
     });
   });
