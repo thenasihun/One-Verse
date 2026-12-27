@@ -108,14 +108,14 @@ class TafsirType {
       ? TextStyle(fontFamily: AppFonts.urdu, fontSize: 17.0 + z, height: 2.25, color: k.body)
       : book.rtl
       ? TextStyle(fontFamily: 'NotoNaskhArabic', fontSize: 18.0 + z, height: 1.9, color: k.body)
-      : TextStyle(fontFamily: AppFonts.ui, fontSize: 16.0 + z, height: 1.7, color: k.bodyEn);
+      : TextStyle(fontFamily: AppFonts.ui, fontFamilyFallback: _signs, fontSize: 16.0 + z, height: 1.7, color: k.bodyEn);
 
   /// A quote's meaning, a little smaller.
   TextStyle get small => book.urdu
       ? TextStyle(fontFamily: AppFonts.urdu, fontSize: 14.5 + z, height: 2.05, color: k.soft)
       : book.rtl
       ? TextStyle(fontFamily: 'NotoNaskhArabic', fontSize: 15.5 + z, height: 1.8, color: k.soft)
-      : TextStyle(fontFamily: AppFonts.ui, fontSize: 13.5 + z, height: 1.6, color: k.soft);
+      : TextStyle(fontFamily: AppFonts.ui, fontFamilyFallback: _signs, fontSize: 13.5 + z, height: 1.6, color: k.soft);
 
   TextStyle quote(String s) => TextStyle(fontFamily: arabicFontFor(s), fontSize: (book.urdu ? 20.0 : 19.0) + z, height: 1.9, color: k.arabic);
 
@@ -127,11 +127,11 @@ class TafsirType {
           fontWeight: FontWeight.w700,
           color: k.heading,
         )
-      : T.display(19.0 + z, w: FontWeight.w700, color: k.heading).copyWith(height: 1.25);
+      : T.display(19.0 + z, w: FontWeight.w700, color: k.heading).copyWith(height: 1.25, fontFamilyFallback: _signs);
 
   TextStyle get kicker => book.rtl
       ? TextStyle(fontFamily: book.urdu ? AppFonts.urdu : 'NotoNaskhArabic', fontSize: 13.5 + z * 0.5, height: 1.9, color: k.c.fg2)
-      : T.ui(12.5 + z * 0.5, w: FontWeight.w600, color: k.c.fg2, height: 1.4);
+      : T.ui(12.5 + z * 0.5, w: FontWeight.w600, color: k.c.fg2, height: 1.4).copyWith(fontFamilyFallback: _signs);
 
   TextStyle get poem => body.copyWith(height: book.urdu ? 2.15 : 1.8, color: k.goldLight);
 
@@ -140,7 +140,10 @@ class TafsirType {
       ? TextStyle(fontFamily: AppFonts.urdu, fontSize: size, height: 2.0, color: k.goldLight)
       : book.rtl
       ? TextStyle(fontFamily: 'NotoNaskhArabic', fontSize: size + 1, height: 1.8, color: k.goldLight)
-      : T.ui(size - 1, w: FontWeight.w600, color: k.goldLight, height: 1.45);
+      : T.ui(size - 1, w: FontWeight.w600, color: k.goldLight, height: 1.45).copyWith(fontFamilyFallback: _signs);
+
+  /// For ﷺ and the like in English books (Figtree has no Arabic).
+  static const _signs = ['NotoNaskhArabic'];
 }
 
 /// The reference of a passage: "Al-Mulk 67:2", or "67:1–5" for a group.
@@ -428,7 +431,7 @@ class _TafsirSheetState extends State<TafsirSheet> {
     return LayoutBuilder(
       builder: (context, cons) {
         final maxH = cons.maxHeight.isFinite ? cons.maxHeight : MediaQuery.sizeOf(context).height;
-        final half = math.min(maxH, math.max(maxH * 0.69, 440.0));
+        final half = math.min(maxH, math.max(MediaQuery.sizeOf(context).height * 0.69, 440.0));
         final h = _dragH ?? (full ? maxH : half);
         final atFull = full && _dragH == null;
         final type = TafsirType(book, zoom, k);
@@ -586,13 +589,13 @@ class _TafsirSheetState extends State<TafsirSheet> {
                       ayahNumber: ayah,
                       color: k.ayah,
                       numberColor: k.c.gold,
-                      maxLines: full ? null : 3,
+                      maxLines: full ? null : 2,
                     ),
                   ),
                 if (tr != null && ayah <= tr.length)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: TranslationText(tr[ayah - 1], repo.translationById(s.translationId), size: 12.5, color: k.soft, maxLines: full ? null : 3),
+                    child: TranslationText(tr[ayah - 1], repo.translationById(s.translationId), size: 12.5, color: k.soft, maxLines: full ? null : 2),
                   ),
               ],
             ),
@@ -777,7 +780,8 @@ class _TafsirSheetState extends State<TafsirSheet> {
     final Widget child;
     switch (_state) {
       case _Load.loading:
-        child = Padding(
+        child = SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
           padding: pad.copyWith(top: 20),
           child: TafsirSkeleton(rtl: book.rtl, label: 'Loading ${book.name}'),
         );
@@ -1466,9 +1470,15 @@ class TafsirProblem extends StatelessWidget {
           ),
       ],
     );
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 24),
-      child: offline ? content : Semantics(liveRegion: true, child: content),
+    // In the middle when there is room; scrolls on a short sheet.
+    return LayoutBuilder(
+      builder: (context, c) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 16, 28, 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: c.maxHeight.isFinite ? math.max(0, c.maxHeight - 32) : 0),
+          child: Center(child: offline ? content : Semantics(liveRegion: true, child: content)),
+        ),
+      ),
     );
   }
 }
@@ -1477,8 +1487,11 @@ class _OutlineButton extends StatelessWidget {
   final String label;
   final String? icon;
   final bool gold;
+
+  /// Fills the width it is given, the label in the middle.
+  final bool expand;
   final VoidCallback onTap;
-  const _OutlineButton(this.label, {this.icon, this.gold = false, required this.onTap});
+  const _OutlineButton(this.label, {this.icon, this.gold = false, this.expand = false, required this.onTap});
   @override
   Widget build(BuildContext context) {
     final k = TafsirInk(context);
@@ -1495,7 +1508,8 @@ class _OutlineButton extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 44),
           padding: EdgeInsets.fromLTRB(icon != null ? 14 : 16, 8, icon != null ? 18 : 16, 8),
           child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (icon != null) ...[LineIcon(icon!, size: 18, color: ink), const SizedBox(width: 6)],
               Flexible(
@@ -1525,58 +1539,58 @@ class TafsirToast extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       container: true,
-      child: Material(
-        color: k.c.fg,
-        elevation: 0,
-        borderRadius: BorderRadius.circular(16),
-        shadowColor: Colors.black,
+      child: Container(
+        decoration: BoxDecoration(
+          color: k.c.fg,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [BoxShadow(color: Color(0x8C000000), blurRadius: 28, offset: Offset(0, 12))],
+        ),
         child: Container(
           constraints: const BoxConstraints(minHeight: 52),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: const [BoxShadow(color: Color(0x8C000000), blurRadius: 28, offset: Offset(0, 12))],
-          ),
           padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-          child: Row(
-            children: [
-              Stack(
-                children: [
-                  LineIcon(TafsirIcons.bookmark, size: 20, color: k.c.bg, fill: true),
-                  LineIcon(TafsirIcons.bookmark, size: 20, color: k.c.bg),
-                ],
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Row(
+              children: [
+                Stack(
                   children: [
-                    Text(
-                      toast.title,
-                      style: T.ui(14, w: FontWeight.w800, color: k.c.bg),
-                    ),
-                    Text(
-                      toast.line,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: T.ui(12, color: Color.lerp(k.c.bg, k.c.fg, 0.25)),
-                    ),
+                    LineIcon(TafsirIcons.bookmark, size: 20, color: k.c.bg, fill: true),
+                    LineIcon(TafsirIcons.bookmark, size: 20, color: k.c.bg),
                   ],
                 ),
-              ),
-              if (toast.action != null)
-                TextButton(
-                  onPressed: () {
-                    onClose();
-                    toast.onAction?.call();
-                  },
-                  style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 14), foregroundColor: action),
-                  child: Text(
-                    toast.action!,
-                    style: T.ui(14, w: FontWeight.w800, color: action),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        toast.title,
+                        style: T.ui(14, w: FontWeight.w800, color: k.c.bg),
+                      ),
+                      Text(
+                        toast.line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: T.ui(12, color: Color.lerp(k.c.bg, k.c.fg, 0.25)),
+                      ),
+                    ],
                   ),
                 ),
-            ],
+                if (toast.action != null)
+                  TextButton(
+                    onPressed: () {
+                      onClose();
+                      toast.onAction?.call();
+                    },
+                    style: TextButton.styleFrom(minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 14), foregroundColor: action),
+                    child: Text(
+                      toast.action!,
+                      style: T.ui(14, w: FontWeight.w800, color: action),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1623,15 +1637,15 @@ class TafsirSelectionToolbar extends StatelessWidget {
     return TextSelectionToolbar(
       anchorAbove: anchors.primaryAnchor,
       anchorBelow: anchors.secondaryAnchor ?? anchors.primaryAnchor,
-      toolbarBuilder: (context, child) => Material(
-        color: k.c.fg,
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        elevation: 0,
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            boxShadow: [BoxShadow(color: Color(0x8C000000), blurRadius: 28, offset: Offset(0, 12))],
-          ),
+      toolbarBuilder: (context, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: const [BoxShadow(color: Color(0x8C000000), blurRadius: 28, offset: Offset(0, 12))],
+        ),
+        child: Material(
+          color: k.c.fg,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
           child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: child),
         ),
       ),
@@ -2012,7 +2026,7 @@ class _TafsirNoteBoxState extends State<TafsirNoteBox> {
                       const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(child: _OutlineButton('Cancel', onTap: () => Navigator.of(context).pop())),
+                          Expanded(child: _OutlineButton('Cancel', expand: true, onTap: () => Navigator.of(context).pop())),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Material(

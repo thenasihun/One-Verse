@@ -289,10 +289,9 @@ class BookmarkCard extends StatelessWidget {
                   if (book != null) ...[
                     const _TafsirTag(),
                     const SizedBox(width: 8),
-                    Flexible(child: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+                    Expanded(child: Text(book.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
                   ] else
-                    Text('Ayah', style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)),
-                  const Spacer(),
+                    Expanded(child: Text('Ayah', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
                   const SizedBox(width: 8),
                   Text(ref, style: T.ui(12.5, w: FontWeight.w800, color: c.gold)),
                   Text(' · $ago', style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
