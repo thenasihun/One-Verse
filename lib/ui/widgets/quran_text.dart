@@ -64,6 +64,10 @@ class QuranText extends StatelessWidget {
 
   /// The ayah number; gold when null.
   final Color? numberColor;
+
+  /// More for the word being recited, such as a glow behind it. Only
+  /// paint and shadows: the letters, their joins and marks stay as written.
+  final TextStyle? currentStyle;
   const QuranText({
     super.key,
     required this.words,
@@ -78,6 +82,7 @@ class QuranText extends StatelessWidget {
     this.currentColor,
     this.upcomingColor,
     this.numberColor,
+    this.currentStyle,
   });
 
   @override
@@ -102,8 +107,9 @@ class QuranText extends StatelessWidget {
                   ? 2
                   : 0;
       final color = state == 2 ? now : state == 1 ? null : dim;
+      final extra = state == 2 ? currentStyle : null;
       if (script == QuranScript.tajweed) {
-        spans.add(TextSpan(children: [
+        spans.add(TextSpan(style: extra, children: [
           for (final r in parseTajweed(words[i]))
             TextSpan(
               text: r.text,
@@ -117,7 +123,7 @@ class QuranText extends StatelessWidget {
             ),
         ]));
       } else {
-        spans.add(TextSpan(text: words[i], style: TextStyle(color: color)));
+        spans.add(TextSpan(text: words[i], style: (extra ?? const TextStyle()).copyWith(color: color)));
       }
       if (i < words.length - 1) spans.add(const TextSpan(text: ' '));
     }
@@ -161,7 +167,7 @@ class TranslationText extends StatelessWidget {
       style: TextStyle(
         fontFamily: urdu ? AppFonts.urdu : rtl ? 'NotoNaskhArabic' : AppFonts.ui,
         fontSize: urdu ? size + 1 : size,
-        height: urdu ? 2.2 : 1.6,
+        height: urdu ? 2.2 : 1.5,
         color: color ?? c.fg2,
       ),
     );

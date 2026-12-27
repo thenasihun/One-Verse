@@ -4,14 +4,19 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../../data/background_pictures.dart';
 import '../../data/backgrounds.dart';
 import '../../data/exporter.dart';
+import 'background_picture.dart';
 
-/// Darkens a video behind the ayah so that white and gold can be read on it,
-/// also on clouds and snow. It is part of the card, so the studio and the
-/// finished video have the same.
+/// Darkens a whole video behind the ayah so that white and gold can be read on
+/// it, also on clouds and snow. For a video on which nothing was measured. It is
+/// part of the card, so the studio and the finished video have the same.
 class BackgroundShade extends StatelessWidget {
   const BackgroundShade({super.key});
+
+  /// What the card's ink is chosen for: under the shade every video counts as dark.
+  static const ground = [Color(0xFF120608)];
 
   @override
   Widget build(BuildContext context) => const DecoratedBox(
@@ -34,12 +39,13 @@ class BackgroundShade extends StatelessWidget {
 /// there, and where none can be made, the still from the list shows.
 class BackgroundPreview extends StatefulWidget {
   final ({BackgroundVideo video, String path}) background;
+  final BackgroundPictures pictures;
   final Exporter exporter;
 
   /// False while the video is made: the phone has enough to do.
   final bool playing;
   final Widget child;
-  const BackgroundPreview({super.key, required this.background, required this.exporter, required this.playing, required this.child});
+  const BackgroundPreview({super.key, required this.background, required this.pictures, required this.exporter, required this.playing, required this.child});
 
   @override
   State<BackgroundPreview> createState() => _BackgroundPreviewState();
@@ -64,7 +70,7 @@ class _BackgroundPreviewState extends State<BackgroundPreview> {
   @override
   void didUpdateWidget(BackgroundPreview old) {
     super.didUpdateWidget(old);
-    if (old.background.path != widget.background.path) {
+    if (old.background.path != widget.background.path || old.background.video.loops != widget.background.video.loops) {
       _close();
       _draw();
     }
@@ -97,7 +103,7 @@ class _BackgroundPreviewState extends State<BackgroundPreview> {
       if (_book != book) return _drop(dir);
       _dir = dir;
       _timer = Timer.periodic(const Duration(milliseconds: 1000 ~/ Exporter.flipRate), (_) => _turn());
-      await widget.exporter.flipBook(widget.background.path, dir);
+      await widget.exporter.flipBook(widget.background.path, dir, loops: widget.background.video.loops);
     } catch (e) {
       debugPrint('Background preview: $e');
     }
@@ -145,7 +151,10 @@ class _BackgroundPreviewState extends State<BackgroundPreview> {
         child: ExcludeSemantics(
           child: page != null
               ? RawImage(image: page, fit: BoxFit.cover, filterQuality: FilterQuality.low)
-              : Image.memory(widget.background.video.thumb, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF14231E))),
+              : ColoredBox(
+                  color: const Color(0xFF14231E),
+                  child: BackgroundPicture(from: widget.pictures, id: widget.background.video.picture, otherwise: const SizedBox.expand()),
+                ),
         ),
       ),
       widget.child,

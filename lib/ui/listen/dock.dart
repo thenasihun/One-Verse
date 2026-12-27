@@ -15,6 +15,7 @@ import '../playlists_screen.dart';
 import '../sheets.dart';
 import '../study.dart';
 import '../widgets/common.dart';
+import '../widgets/line_icon.dart';
 import '../widgets/quran_text.dart';
 import 'ayah_seek.dart';
 
@@ -28,10 +29,10 @@ class PlayerDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.ov;
     final row = Row(children: [
-      _DockItem(icon: Icons.person_outline_rounded, label: 'Reciter', onTap: () => showReciterSheet(context)),
-      _DockItem(icon: Icons.translate_rounded, label: 'Translation', onTap: () => showTranslationQuickSheet(context)),
+      _DockItem(icon: LineIcons.reciter, label: 'Reciter', onTap: () => showReciterSheet(context)),
+      _DockItem(icon: LineIcons.translation, label: 'Translation', onTap: () => showTranslationQuickSheet(context)),
       const _SleepItem(),
-      _DockItem(icon: Icons.playlist_play_rounded, label: 'Up next', onTap: () => showUpNextSheet(context)),
+      _DockItem(icon: LineIcons.upNext, label: 'Up next', onTap: () => showUpNextSheet(context)),
     ]);
     if (!glass) {
       return Container(
@@ -41,28 +42,63 @@ class PlayerDock extends StatelessWidget {
         child: row,
       );
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(26),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-        child: Container(
-          height: 66,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: Color.lerp(c.surface, c.raised, 0.4)!.withValues(alpha: 0.66),
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(color: c.fg.withValues(alpha: 0.14)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Colors.white.withValues(alpha: 0.06), Colors.white.withValues(alpha: 0)],
+    // Tinted glass: what scrolls under it shows through, blurred.
+    final radius = BorderRadius.circular(26);
+    return CustomPaint(
+      painter: const _OuterShadow(radius: 26),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(
+            height: 66,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: Color.lerp(c.surface, c.raised, 0.4)!.withValues(alpha: 0.62),
+              borderRadius: radius,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
+            // A line of light along the inside of the top edge.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: radius,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0, 1 / 66, 2 / 66, 3 / 66],
+                colors: [Colors.transparent, Colors.white.withValues(alpha: 0.14), Colors.white.withValues(alpha: 0.14), Colors.transparent],
+              ),
+            ),
+            child: row,
           ),
-          child: row,
         ),
       ),
     );
   }
+}
+
+/// A shadow around a glass box and not under it, where it would darken what
+/// shows through.
+class _OuterShadow extends CustomPainter {
+  final double radius;
+  const _OuterShadow({required this.radius});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final box = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
+    canvas.save();
+    canvas.clipPath(Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect((Offset.zero & size).inflate(80))
+      ..addRRect(box));
+    // Blurred 16 each way, 14 down.
+    canvas.drawRRect(box.shift(const Offset(0, 14)), Paint()
+      ..color = const Color(0x80000000)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadow o) => o.radius != radius;
 }
 
 /// Sleep, or the time left on the timer, counting down each second.
@@ -99,7 +135,7 @@ class _SleepItemState extends State<_SleepItem> {
       }
     }
     return _DockItem(
-      icon: at != null || pb.sleepEndOfSurah ? Icons.bedtime_rounded : Icons.bedtime_outlined,
+      icon: LineIcons.sleep,
       label: label,
       lit: at != null || pb.sleepEndOfSurah,
       onTap: () => showSleepSheet(context),
@@ -108,7 +144,7 @@ class _SleepItemState extends State<_SleepItem> {
 }
 
 class _DockItem extends StatelessWidget {
-  final IconData icon;
+  final String icon; // line icon path data
   final String label;
   final bool lit;
   final VoidCallback onTap;
@@ -128,7 +164,8 @@ class _DockItem extends StatelessWidget {
           child: SizedBox(
             height: 62,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(icon, size: 24, color: lit ? c.gold : c.fg),
+              // Lit (a sleep timer set): the icon filled, in gold.
+              LineIcon(icon, size: 22, fill: lit, color: lit ? c.gold : c.fg),
               const SizedBox(height: 5),
               Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(11.5, w: FontWeight.w700, color: lit ? c.gold : c.fg2)),
             ]),
@@ -196,7 +233,9 @@ class TransportRow extends StatelessWidget {
               height: playSize,
               child: pb.loading && !other
                   ? Padding(padding: EdgeInsets.all(playSize * 0.34), child: CircularProgressIndicator(strokeWidth: 2.4, color: c.bg))
-                  : Icon(pb.playing && !other ? Icons.pause_rounded : Icons.play_arrow_rounded, size: playSize * 0.52, color: c.bg),
+                  : pb.playing && !other
+                      ? Center(child: LineIcon(LineIcons.pause, size: playSize * 0.46, fill: true, color: c.bg))
+                      : Icon(Icons.play_arrow_rounded, size: playSize * 0.52, color: c.bg),
             ),
           ),
         ),
@@ -215,7 +254,7 @@ class TransportRow extends StatelessWidget {
           height: big ? 60 : 48,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Stack(clipBehavior: Clip.none, children: [
-              Icon(repeat == 0 ? Icons.repeat_rounded : Icons.repeat_one_rounded, size: 26, color: repeat == 0 ? c.fg : c.gold),
+              repeat == 0 ? LineIcon(LineIcons.repeat, size: 24, color: c.fg) : Icon(Icons.repeat_one_rounded, size: 26, color: c.gold),
               if (repeat != 0)
                 Positioned(right: -12, bottom: -2, child: Text(repeat < 0 ? '∞' : '$repeat×', style: T.ui(10, w: FontWeight.w800, color: c.gold))),
             ]),
@@ -235,15 +274,18 @@ class TransportRow extends StatelessWidget {
           width: 52,
           height: big ? 60 : 48,
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            // As wide as its label: 24 inside a 1.5 border, 7 either side.
             Container(
-              height: 24,
+              height: big ? 27 : 24,
               padding: const EdgeInsets.symmetric(horizontal: 7),
-              alignment: Alignment.center,
               decoration: big
                   ? BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: (s.speed == 1 ? c.fg : c.gold).withValues(alpha: 0.55), width: 1.5))
                   : null,
-              child: Text('${s.speed == s.speed.roundToDouble() ? s.speed.toStringAsFixed(1) : s.speed}×',
-                  style: T.ui(big ? 12.5 : 15, w: FontWeight.w800, color: s.speed == 1 ? c.fg : c.gold)),
+              child: Center(
+                widthFactor: 1,
+                child: Text('${s.speed == s.speed.roundToDouble() ? s.speed.toStringAsFixed(1) : s.speed}×',
+                    style: T.ui(big ? 12.5 : 15, w: FontWeight.w800, color: s.speed == 1 ? c.fg : c.gold)),
+              ),
             ),
             if (big) ...[const SizedBox(height: 5), Text('Speed', style: labelStyle)],
           ]),
@@ -252,11 +294,22 @@ class TransportRow extends StatelessWidget {
     );
     return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
       repeatBtn,
-      side(wise ? const Icon(Icons.skip_previous_rounded) : const Skip15(forward: false), wise ? 'Previous ayah' : 'Back 15 seconds', other ? null : pb.previous),
+      side(wise ? const _FilledIcon(LineIcons.previous) : const Skip15(forward: false), wise ? 'Previous ayah' : 'Back 15 seconds', other ? null : pb.previous),
       play,
-      side(wise ? const Icon(Icons.skip_next_rounded) : const Skip15(forward: true), wise ? 'Next ayah' : 'Forward 15 seconds', other ? null : pb.next),
+      side(wise ? const _FilledIcon(LineIcons.next) : const Skip15(forward: true), wise ? 'Next ayah' : 'Forward 15 seconds', other ? null : pb.next),
       speedBtn,
     ]);
+  }
+}
+
+/// A filled line icon, sized and coloured by the [IconTheme].
+class _FilledIcon extends StatelessWidget {
+  final String path;
+  const _FilledIcon(this.path);
+  @override
+  Widget build(BuildContext context) {
+    final it = IconTheme.of(context);
+    return LineIcon(path, size: it.size ?? 24, fill: true, color: it.color);
   }
 }
 

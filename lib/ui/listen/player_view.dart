@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,10 +9,10 @@ import '../../data/repository.dart';
 import '../../state/playback.dart';
 import '../../state/settings.dart';
 import '../playlists_screen.dart' show showSurahPicker;
-import '../sheets.dart';
 import '../study.dart';
 import '../widgets/common.dart';
 import '../widgets/quran_text.dart';
+import '../widgets/surah_band.dart';
 import 'ayah_menu.dart';
 import 'ayah_seek.dart';
 import 'dock.dart';
@@ -25,10 +26,11 @@ class RecordingAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget ring(Reciter r) => Container(
-          padding: const EdgeInsets.all(2),
+    // A picture: the initials standing in for a photo keep to its size
+    // whatever the text size, or they run under the next photo.
+    Widget ring(Reciter r) => DecoratedBox(
           decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-          child: ReciterAvatar(r, size: size - 4),
+          child: Padding(padding: const EdgeInsets.all(2), child: MediaQuery.withNoTextScaling(child: ReciterAvatar(r, size: size - 4))),
         );
     if (reciter.voices.isEmpty) return ring(reciter);
     final step = size * 0.72;
@@ -72,14 +74,28 @@ class _PlayerViewState extends State<PlayerView> {
   static const _bigAyah = 338.0, _bigFull = 280.0, _small = 84.0;
   double _big = _bigAyah;
 
+  /// Folded, the page goes on this much further, so the faded title passes
+  /// under the tile and the strip sits just below it.
+  static const _tuck = 16.0;
+
+  /// Whether the card is folded all the way: the ayah then grows.
+  final _folded = ValueNotifier(false);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() => _folded.value = _scroll.offset >= _big - _small - 0.5);
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
+    _folded.dispose();
     super.dispose();
   }
 
   bool _onEnd(ScrollEndNotification n) {
-    final range = _big - _small;
+    final range = _big - _small + _tuck;
     final o = _scroll.hasClients ? _scroll.offset : 0.0;
     if (o > 0.5 && o < range - 0.5) {
       // Never stop half folded.
@@ -104,8 +120,8 @@ class _PlayerViewState extends State<PlayerView> {
             SliverToBoxAdapter(
               child: ConstrainedBox(
                 // Always room to fold the card, and no blank screen after it.
-                constraints: BoxConstraints(minHeight: box.maxHeight - _small),
-                child: const Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 110), child: _PlayerBody()),
+                constraints: BoxConstraints(minHeight: box.maxHeight - _small + _tuck),
+                child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 110), child: _PlayerBody(scroll: _scroll, foldRange: _big - _small, folded: _folded)),
               ),
             ),
           ]),
@@ -139,11 +155,26 @@ class _ArtHeader extends SliverPersistentHeaderDelegate {
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     final t = (shrinkOffset / (big - small)).clamp(0.0, 1.0);
     final top = Color.lerp(artFor(surah)[0], bg, 0.45)!;
+    final radius = BorderRadius.circular(24 - 2 * t);
+    // Folded, the card is a tile a little wider than the card, raised over
+    // what scrolls under it.
+    final side = 20 - 8 * t;
     return Container(
       // Content passing under the folded tile is hidden by the page colour.
       color: Color.lerp(Colors.transparent, Color.lerp(top, bg, 0.22), t),
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-      child: _ArtCard(t: t, cardHeight: big - 8),
+      padding: EdgeInsets.fromLTRB(side, 0, side, 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: t > 0 ? [BoxShadow(color: Colors.black.withValues(alpha: 0.45 * t), blurRadius: 28, offset: Offset(0, 12 * t))] : null,
+        ),
+        position: DecorationPosition.background,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(borderRadius: radius, border: t > 0 ? Border.all(color: Colors.white.withValues(alpha: 0.14 * t)) : null),
+          child: _ArtCard(t: t, cardHeight: big - 8, radius: radius),
+        ),
+      ),
     );
   }
 }
@@ -151,7 +182,8 @@ class _ArtHeader extends SliverPersistentHeaderDelegate {
 class _ArtCard extends StatelessWidget {
   final double t; // 0 open, 1 folded
   final double cardHeight;
-  const _ArtCard({required this.t, required this.cardHeight});
+  final BorderRadius radius;
+  const _ArtCard({required this.t, required this.cardHeight, required this.radius});
 
   @override
   Widget build(BuildContext context) {
@@ -161,10 +193,15 @@ class _ArtCard extends StatelessWidget {
     final r = pb.leadVoice;
     final openOpacity = (1 - t * 1.7).clamp(0.0, 1.0);
     final foldOpacity = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
-    final sub = translationVoiceLine(s, pb) ?? (r.isTranslationVoice ? 'Translation only' : r.style);
+    final meaning = translationVoiceLine(s, pb);
+    final rec = pb.reciter;
+    final sync = pb.mode == ListenMode.translation ? 'Meaning only' : rec.syncLabel;
+    final white82 = Colors.white.withValues(alpha: 0.82);
     return Art(
       seed: pb.surah,
-      radius: BorderRadius.circular(24 - 4 * t),
+      radius: radius,
+      // The folded tile is the card's colour alone.
+      pattern: 0.09 * (1 - t),
       child: Stack(children: [
         if (openOpacity > 0)
           Positioned(
@@ -175,42 +212,59 @@ class _ArtCard extends StatelessWidget {
             child: Opacity(
               opacity: openOpacity,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                // The band sits high in the card (Farhan, 26 Dec).
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 22),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(56, color: Colors.white).copyWith(height: 1.25)),
-                    const SizedBox(height: 2),
-                    SurahFacts(info: info),
-                  ]),
+                  SurahBand(info: info),
+                  // Who is heard, and how closely the screen follows it: a
+                  // small tag on the photo, so no row of pills takes the
+                  // room. The reciter is changed from the dock below.
                   Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Expanded(
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () => showReciterSheet(context),
+                      Expanded(
                         child: Row(children: [
-                          RecordingAvatar(r),
+                          Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
+                            RecordingAvatar(r),
+                            Positioned(bottom: -7, child: _SyncTag(sync, strong: pb.mode != ListenMode.translation && rec.hasWordSync, lit: pb.mode != ListenMode.translation && rec.hasAyahSync)),
+                          ]),
                           const SizedBox(width: 10),
-                          if (r.voices.isEmpty)
-                            Flexible(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                                Row(children: [
-                                  Flexible(
-                                    child: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(15.5, w: FontWeight.w800, color: Colors.white).copyWith(height: 1.15)),
-                                  ),
-                                  const Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
-                                ]),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(15.5, w: FontWeight.w800, color: Colors.white).copyWith(height: 1.15)),
+                              if (rec.alsoReads != null && pb.mode != ListenMode.translation) ...[
+                                // What else the recording reads, where the
+                                // meaning's voice goes for other reciters.
                                 const SizedBox(height: 3),
-                                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, w: FontWeight.w600, color: Colors.white.withValues(alpha: 0.82))),
-                              ]),
-                            ),
+                                Text.rich(
+                                  TextSpan(children: [
+                                    const TextSpan(text: 'Arabic + '),
+                                    TextSpan(
+                                      text: rec.alsoReads == 'Urdu' ? 'اردو' : rec.alsoReads,
+                                      style: rec.alsoReads == 'Urdu' ? const TextStyle(fontFamily: AppFonts.urdu, fontSize: 12.5, height: 1) : null,
+                                    ),
+                                  ]),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: T.ui(12, w: FontWeight.w600, color: white82, height: 1.2),
+                                ),
+                              ] else if (meaning != null) ...[
+                                const SizedBox(height: 3),
+                                Text(meaning, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, w: FontWeight.w600, color: white82)),
+                              ],
+                            ]),
+                          ),
                         ]),
                       ),
-                    ),
-                    if (pb.ayahWise)
-                      Text('${pb.ayah}', style: T.display(pb.ayah >= 100 ? 60 : 84, color: Colors.white).copyWith(height: 0.85))
-                    else if (r.alsoReads != null)
-                      _LangChip(r.alsoReads!),
-                  ]),
+                      if (pb.ayahWise) ...[
+                        const SizedBox(width: 8),
+                        // Already display size: growing it with the text size
+                        // would squeeze the reciter's name. Two and three
+                        // digits are set smaller, so that on a 360-wide phone
+                        // "Mishary Alafasy" still fits on one line.
+                        Text('${pb.ayah}',
+                            textScaler: TextScaler.noScaling,
+                            style: T.display(pb.ayah >= 100 ? 50 : pb.ayah >= 10 ? 68 : 84, color: Colors.white).copyWith(height: 0.85)),
+                      ],
+                    ]),
                 ]),
               ),
             ),
@@ -226,18 +280,17 @@ class _ArtCard extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
                 child: Row(children: [
-                  RecordingAvatar(r, size: 46),
+                  RecordingAvatar(r, size: 52),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(19, w: FontWeight.w700, color: Colors.white))),
+                      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                        Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(19, w: FontWeight.w700, color: Colors.white).copyWith(height: 1.1))),
                         const SizedBox(width: 8),
-                        Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(17, color: Colors.white.withValues(alpha: 0.85)).copyWith(height: 1)),
+                        Text(info.nameArPlain, textDirection: TextDirection.rtl, style: T.kufi(17, color: Colors.white.withValues(alpha: 0.85)).copyWith(height: 1)),
                       ]),
                       const SizedBox(height: 3),
-                      Text('${r.name} · ${info.place} · ${info.ayahs} Ayahs',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w600, color: Colors.white.withValues(alpha: 0.82))),
+                      Text('${r.name} · ${info.place} · ${info.ayahs} Ayahs', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12.5, w: FontWeight.w600, color: white82)),
                     ]),
                   ),
                   if (pb.ayahWise) ...[
@@ -256,127 +309,37 @@ class _ArtCard extends StatelessWidget {
   }
 }
 
-/// Makki or Madani, rukus and ayahs, as chips on the surah card.
-class SurahFacts extends StatelessWidget {
-  final SurahInfo info;
-  const SurahFacts({super.key, required this.info});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget chip(String text, {bool gold = false}) => Container(
-          height: 24,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (gold) ...[
-              Container(width: 6, height: 6, decoration: const BoxDecoration(color: Color(0xFFF0D27A), shape: BoxShape.circle)),
-              const SizedBox(width: 5),
-            ],
-            Text(text, style: T.ui(11.5, w: FontWeight.w700, color: gold ? const Color(0xFFF0D27A) : Colors.white)),
-          ]),
-        );
-    return Semantics(
-      label: '${info.place}, ${info.rukus} ${info.rukus == 1 ? 'ruku' : 'rukus'}, ${info.ayahs} ayahs',
-      excludeSemantics: true,
-      child: Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.end, children: [
-        chip(info.place, gold: true),
-        chip('${info.rukus} Ruku'),
-        chip('${info.ayahs} Ayahs'),
-      ]),
-    );
-  }
-}
-
-class _LangChip extends StatelessWidget {
-  final String lang;
-  const _LangChip(this.lang);
-  @override
-  Widget build(BuildContext context) {
-    final native = lang == 'Urdu' ? 'اردو' : lang;
-    return Container(
-      height: 32,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-      ),
-      // One baseline for both scripts, placed where their ink centres
-      // (measured with the real fonts).
-      child: Baseline(
-        baseline: 19.5,
-        baselineType: TextBaseline.alphabetic,
-        child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text('Arabic +', style: T.ui(13, w: FontWeight.w800, color: Colors.white, height: 1)),
-          const SizedBox(width: 5),
-          Text(native, style: const TextStyle(fontFamily: AppFonts.urdu, fontSize: 14, height: 1, color: Colors.white)),
-        ]),
-      ),
-    );
-  }
-}
-
-/// "Meaning · Urdu · Shamshad Ali Khan" when a meaning voice follows each
-/// ayah.
-String? meaningLine(Playback pb) {
-  if (pb.mode != ListenMode.arabicTranslation) return null;
-  final v = pb.settings.translationVoice;
-  final lang = (v.language ?? '').split(' · ').first;
-  return ['Meaning', if (lang.isNotEmpty) lang, v.name].join(' · ');
-}
-
-/// Who is heard, with a small badge for how the recording follows the
-/// text, and the meaning voice under it when there is one. One line each.
-class ReciterLine extends StatelessWidget {
-  final String name, badge;
-  final String? meaning;
-  final VoidCallback onTap;
-  const ReciterLine({super.key, required this.name, required this.badge, this.meaning, required this.onTap});
+/// How closely the screen follows the recording ("Word sync", "Ayah sync",
+/// "Full surah" or "Meaning only"), as a small tag over the foot of the
+/// reciter's photo: green where the ayah is followed, glass where it is not.
+class _SyncTag extends StatelessWidget {
+  final String label;
+  final bool strong, lit;
+  const _SyncTag(this.label, {required this.strong, required this.lit});
 
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-      Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        Flexible(
-          child: Semantics(
-            button: true,
-            label: '$name, change reciter',
-            excludeSemantics: true,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: onTap,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(15.5, w: FontWeight.w700, color: c.fg2))),
-                const SizedBox(width: 2),
-                Icon(Icons.expand_more_rounded, size: 18, color: c.fg2),
-              ]),
-            ),
-          ),
+    // A label on a picture: it keeps its size whatever the text size.
+    return MediaQuery.withNoTextScaling(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(7, 2.5, 7, 2.5),
+        decoration: BoxDecoration(
+          color: strong ? c.emerald : lit ? c.emerald.withValues(alpha: 0.6) : Colors.black.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
         ),
-        const SizedBox(width: 8),
-        DecoratedBox(
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: c.line2)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: Text(badge, maxLines: 1, style: T.ui(11, w: FontWeight.w700, color: c.fg2)),
-          ),
-        ),
-      ]),
-      if (meaning != null) ...[
-        const SizedBox(height: 4),
-        Text(meaning!, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13, color: c.fg3)),
-      ],
-    ]);
+        child: Text(label.toUpperCase(), maxLines: 1, style: T.ui(8, w: FontWeight.w800, color: Colors.white, height: 1).copyWith(letterSpacing: 0.4)),
+      ),
+    );
   }
 }
 
 class _PlayerBody extends StatelessWidget {
-  const _PlayerBody();
+  final ScrollController scroll;
+  final double foldRange; // how far the page scrolls to fold the card
+  final ValueListenable<bool> folded;
+  const _PlayerBody({required this.scroll, required this.foldRange, required this.folded});
 
   @override
   Widget build(BuildContext context) {
@@ -385,42 +348,47 @@ class _PlayerBody extends StatelessWidget {
     final repo = context.read<QuranRepository>();
     final info = pb.info;
     final r = pb.leadVoice;
-    final meaningOnly = pb.mode == ListenMode.translation;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(
-          child: Semantics(
-            button: true,
-            label: '${info.nameEn}, change surah',
-            excludeSemantics: true,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () => pickSurah(context),
-              child: Row(children: [
-                Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(27, w: FontWeight.w700, color: c.fg))),
-                const SizedBox(width: 4),
-                Icon(Icons.expand_more_rounded, size: 26, color: c.fg2),
-              ]),
+      // 18 under the card, with the 8 under the header.
+      const SizedBox(height: 10),
+      // The title goes as the card folds: the tile above names the surah.
+      AnimatedBuilder(
+        animation: scroll,
+        builder: (context, child) {
+          final t = scroll.hasClients && foldRange > 0 ? (scroll.offset / foldRange).clamp(0.0, 1.0) : 0.0;
+          final o = (1 - t * 1.4).clamp(0.0, 1.0);
+          return IgnorePointer(ignoring: o == 0, child: Opacity(opacity: o, child: child));
+        },
+        child: Row(children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: '${info.nameEn}, change surah',
+              excludeSemantics: true,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => pickSurah(context),
+                child: Row(children: [
+                  Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.display(27, w: FontWeight.w700, color: c.fg))),
+                  const SizedBox(width: 4),
+                  Icon(Icons.expand_more_rounded, size: 26, color: c.fg2),
+                ]),
+              ),
             ),
           ),
-        ),
-        FavButton.surah(pb.surah, size: 44),
-      ]),
-      const SizedBox(height: 4),
-      ReciterLine(
-        name: r.name,
-        badge: meaningOnly
-            ? 'Meaning only'
-            : pb.reciter.alsoReads != null
-                ? 'With ${pb.reciter.alsoReads}'
-                : pb.reciter.syncLabel,
-        meaning: meaningLine(pb),
-        onTap: () => showReciterSheet(context, voices: meaningOnly),
+          // A thin ring around the heart, coral once it is a favourite.
+          DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: context.watch<Settings>().isFavSurah(pb.surah) ? const Color(0x59F0715F) : c.line2),
+            ),
+            child: FavButton.surah(pb.surah, size: 44, filled: false),
+          ),
+        ]),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
       pb.ayahWise ? const AyahSeek() : const SurahSeek(),
-      const SizedBox(height: 8),
+      const SizedBox(height: 10),
       const TransportRow(big: true),
       if (pb.error != null)
         Padding(padding: const EdgeInsets.only(top: 12), child: Text(pb.error!, textAlign: TextAlign.center, style: T.ui(13, color: c.gold))),
@@ -450,14 +418,15 @@ class _PlayerBody extends StatelessWidget {
           ),
         ),
       const SizedBox(height: 18),
-      if (pb.ayahWise) const _NowAyah() else _ListeningOnly(reciter: r, estimated: pb.estimated),
+      if (pb.ayahWise) _NowAyah(folded: folded) else _ListeningOnly(reciter: r, estimated: pb.estimated),
     ]);
   }
 }
 
 /// The ayah being recited, its words lighting up. Tap it for its menu.
 class _NowAyah extends StatefulWidget {
-  const _NowAyah();
+  final ValueListenable<bool> folded;
+  const _NowAyah({required this.folded});
   @override
   State<_NowAyah> createState() => _NowAyahState();
 }
@@ -480,9 +449,23 @@ class _NowAyahState extends State<_NowAyah> {
       _tr = repo.translation(s.translationId, pb.surah);
     }
     if (v == null) {
-      return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(strokeWidth: 2)));
+      return const SizedBox(height: 120, child: Center(child: LoadingSpinner()));
     }
-    void menu() => showAyahMenu(context, surah: pb.surah, ayah: pb.ayah, anchor: _key);
+    // Under the ayah when it clears the dock (66, 10 from the foot) by 10.
+    void menu() => showAyahMenu(context, surah: pb.surah, ayah: pb.ayah, anchor: _key, clearBelow: 86);
+    // Folded, the ayah has the screen: 27 and 15.5 instead of 22 and 14.
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.folded,
+      builder: (_, folded, _) => TweenAnimationBuilder<double>(
+        tween: Tween(end: folded ? 1 : 0),
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        builder: (_, k, _) => _card(c, pb, s, repo, v, menu, arabic: 22 + 5 * k, translation: 14 + 1.5 * k),
+      ),
+    );
+  }
+
+  Widget _card(OvColors c, Playback pb, Settings s, QuranRepository repo, VerseText v, VoidCallback menu, {required double arabic, required double translation}) {
     return Material(
       key: _key,
       color: c.surface,
@@ -506,7 +489,10 @@ class _NowAyahState extends State<_NowAyah> {
                 padding: const EdgeInsets.only(right: 6),
                 child: ValueListenableBuilder<int>(
                   valueListenable: pb.word,
-                  builder: (_, h, _) => QuranText(words: v.of(s.script), script: s.script, fontSize: 22, ayahNumber: v.ayah, highlight: h < 0 && !pb.playing ? -2 : h, active: true),
+                  // Only the word being recited is lit; the rest stays white, as
+                  // in the ayah list and Focus.
+                  builder: (_, h, _) => QuranText(
+                      words: v.of(s.script), script: s.script, fontSize: arabic, ayahNumber: v.ayah, highlight: h < 0 && !pb.playing ? -2 : h, active: true, upcomingColor: c.fg),
                 ),
               ),
             if (s.show != ShowMode.arabic)
@@ -515,7 +501,7 @@ class _NowAyahState extends State<_NowAyah> {
                 builder: (_, snap) => snap.hasData && pb.ayah - 1 < snap.data!.length
                     ? Padding(
                         padding: const EdgeInsets.only(top: 6, right: 6),
-                        child: TranslationText(snap.data![pb.ayah - 1], repo.translationById(s.translationId), size: 14, color: c.fg),
+                        child: TranslationText(snap.data![pb.ayah - 1], repo.translationById(s.translationId), size: translation, color: c.fg),
                       )
                     : const SizedBox.shrink(),
               ),
@@ -556,20 +542,20 @@ class _ListeningOnly extends StatelessWidget {
         ? 'Each part is recited in Arabic and then read in ${reciter.alsoReads}. '
         : '';
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.line)),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(Icons.info_outline_rounded, color: c.gold, size: 22),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Listening only', style: T.ui(15, w: FontWeight.w800, color: c.fg)),
+            Text('Listening only', style: T.ui(14, w: FontWeight.w800, color: c.fg)),
             const SizedBox(height: 4),
             Text(
               estimated
                   ? '${both}This recording has no ayah timings, so the place is estimated. To read along, open Ayahs or Focus at the top: they follow the estimate.'
                   : '${both}This recording has no ayah timings, so no ayah is shown here. To read along, open Ayahs or Focus at the top: the audio keeps playing.',
-              style: T.ui(13.5, color: c.fg2, height: 1.45),
+              style: T.ui(13, color: c.fg2, height: 1.5),
             ),
           ]),
         ),

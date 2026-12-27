@@ -22,12 +22,13 @@ import 'widgets/quran_text.dart';
 /// there instead of to the player, and [selected] is the one ticked.
 /// [surah] puts the reciters it is saved with first (default: the surah in
 /// the player).
-void showReciterSheet(BuildContext context, {bool voices = false, ValueChanged<Reciter>? onPick, String? selected, int? surah}) {
+/// [filter]: the chip it opens on, such as 'Word sync'.
+void showReciterSheet(BuildContext context, {bool voices = false, ValueChanged<Reciter>? onPick, String? selected, int? surah, String filter = 'All'}) {
   final pb = context.read<Playback>();
   showOvSheet(context,
       title: voices ? 'Translation voice' : 'Choose a reciter',
       scroll: false,
-      builder: (_) => _ReciterPicker(voices: voices, onPick: onPick, selected: selected, surah: surah ?? (pb.hasSession ? pb.surah : null)));
+      builder: (_) => _ReciterPicker(voices: voices, onPick: onPick, selected: selected, surah: surah ?? (pb.hasSession ? pb.surah : null), filter: filter));
 }
 
 class _ReciterPicker extends StatefulWidget {
@@ -35,14 +36,15 @@ class _ReciterPicker extends StatefulWidget {
   final ValueChanged<Reciter>? onPick;
   final String? selected;
   final int? surah;
-  const _ReciterPicker({required this.voices, this.onPick, this.selected, this.surah});
+  final String filter;
+  const _ReciterPicker({required this.voices, this.onPick, this.selected, this.surah, this.filter = 'All'});
   @override
   State<_ReciterPicker> createState() => _ReciterPickerState();
 }
 
 class _ReciterPickerState extends State<_ReciterPicker> {
   String q = '';
-  String filter = 'All';
+  late String filter = widget.filter;
 
   @override
   Widget build(BuildContext context) {
@@ -58,7 +60,7 @@ class _ReciterPickerState extends State<_ReciterPicker> {
       final p = repo.profileOf(r);
       final hay = '${r.name} ${r.language ?? ''} ${p?.country ?? ''}'.toLowerCase();
       if (q.isNotEmpty && !hay.contains(q.toLowerCase())) return false;
-      if (filter == 'Word sync') return r.hasWordSync;
+      if (filter == 'Word sync') return widget.surah == null ? r.hasWordSync : r.hasWordSyncIn(widget.surah!);
       if (filter == 'Favourites') return settings.isFavReciter(r.id);
       if (filter == 'Saved') return saved.contains(r.id);
       if (filter != 'All') return r.style == filter;
@@ -553,12 +555,21 @@ void showSleepSheet(BuildContext context) {
       ('1 hour', const Duration(hours: 1), false),
       ('End of surah', null, true),
     ];
-    return Column(children: [
+    // The choice in force is ticked: a timer that runs says when it stops.
+    final at = pb.sleepAt;
+    final running = at != null && at.isAfter(DateTime.now());
+    final off = !running && !pb.sleepEndOfSurah;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (running)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('Stops at ${TimeOfDay.fromDateTime(at).format(ctx)}', style: T.ui(13, w: FontWeight.w600, color: c.gold)),
+        ),
       for (final o in opts)
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(o.$1, style: T.ui(15, w: FontWeight.w600, color: c.fg)),
-          trailing: Icon(Icons.chevron_right_rounded, color: c.fg3),
+          trailing: (o.$3 ? pb.sleepEndOfSurah : (o.$2 == null && off)) ? Icon(Icons.check_rounded, color: c.gold) : null,
           onTap: () {
             pb.setSleep(after: o.$2, endOfSurah: o.$3);
             Navigator.pop(ctx);

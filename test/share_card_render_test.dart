@@ -14,6 +14,7 @@ import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/repository.dart';
 import 'package:oneverse/ui/share_studio.dart';
+import 'package:oneverse/ui/widgets/card_text.dart';
 
 /// Draws share cards with the real fonts and text into PNG files, to look at.
 /// `OUT=dir flutter test --tags live test/share_card_render_test.dart`
@@ -90,6 +91,79 @@ void main() {
         final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
         await File('$out/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
         expect(img.width, 1080);
+      });
+    }
+  });
+
+  testWidgets('the text where it is set: place, layout, sizes, inks, veils and the lit word', (t) async {
+    late QuranRepository repo;
+    late List<VerseText> rad, baqarah;
+    late List<String> radEn, radUr, baqarahEn;
+    await t.runAsync(() async {
+      await font('Figtree', ['Figtree-400.ttf', 'Figtree-500.ttf', 'Figtree-600.ttf', 'Figtree-700.ttf']);
+      await font('Bricolage', ['BricolageGrotesque-700.ttf', 'BricolageGrotesque-800.ttf']);
+      await font('ReemKufi', ['ReemKufi-500.ttf', 'ReemKufi-700.ttf']);
+      await font('UthmanicHafs', ['UthmanicHafs1Ver18.ttf']);
+      await font('NotoNastaliqUrdu', ['NotoNastaliqUrdu-Regular.ttf']);
+      repo = QuranRepository(store: MemoryCacheStore());
+      await repo.init();
+      rad = await repo.words(13);
+      radEn = await repo.translation('en.sahih', 13);
+      radUr = await repo.translation('ur.jalandhry', 13);
+      baqarah = await repo.words(2);
+      baqarahEn = await repo.translation('en.sahih', 2);
+    });
+    const top = CardFit(place: CardPlace.top, darkInk: false, shade: 0.48, darkFoot: true);
+    final cases = <(String, CardStyle, CardSize, int, CardText, CardFit?, int, WordStyle, bool)>[
+      ('text-top-apart', CardStyle.emerald, CardSize.story, 28, const CardText(place: CardPlace.top, layout: CardLayout.apart), null, -2, WordStyle.fill, false),
+      ('text-bottom-larger', CardStyle.night, CardSize.story, 28, const CardText(place: CardPlace.bottom, ayahStep: 2, meaningStep: 2), null, -2, WordStyle.fill, false),
+      ('text-brown-soft', CardStyle.ivory, CardSize.story, 28, const CardText(ink: CardInk.brown, veil: CardVeil.soft), null, -2, WordStyle.fill, false),
+      ('text-cream-on-sand-auto-veil', CardStyle.sand, CardSize.post, 28, const CardText(ink: CardInk.cream), null, -2, WordStyle.fill, true),
+      ('text-fit-top', CardStyle.plum, CardSize.story, 28, CardText.auto, top, -2, WordStyle.fill, false),
+      ('word-glow', CardStyle.emerald, CardSize.story, 28, CardText.auto, null, 4, WordStyle.glow, false),
+      ('word-colour', CardStyle.sand, CardSize.story, 28, CardText.auto, null, 4, WordStyle.colour, false),
+      ('word-fill', CardStyle.night, CardSize.square, 28, CardText.auto, null, 4, WordStyle.fill, false),
+      // The longest ayah at the largest sizes still fits: nothing is cut off.
+      ('long-2-282-larger', CardStyle.teal, CardSize.story, -282, const CardText(ayahStep: 2, meaningStep: 2, layout: CardLayout.apart), null, -2, WordStyle.fill, false),
+      ('long-2-282-wide-strong', CardStyle.dune, CardSize.wide, -282, const CardText(veil: CardVeil.strong, ink: CardInk.white), null, -2, WordStyle.fill, false),
+    ];
+    for (final (name, style, size, ayah, text, fit, word, ws, urdu) in cases) {
+      final key = GlobalKey();
+      final long = ayah < 0;
+      final v = long ? baqarah[-ayah - 1] : rad[ayah - 1];
+      final tr = long ? baqarahEn[-ayah - 1] : (urdu ? radUr : radEn)[ayah - 1];
+      await t.pumpWidget(MaterialApp(
+        theme: AppTheme.build(Brightness.dark),
+        home: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: ShareCard(
+              info: repo.surah(long ? 2 : 13),
+              verses: [v],
+              translations: [tr],
+              edition: repo.translationById(urdu ? 'ur.jalandhry' : 'en.sahih'),
+              script: QuranScript.hafs,
+              style: style,
+              size: size,
+              reciter: 'Mishary Alafasy',
+              highlight: word,
+              text: text,
+              fit: fit,
+              wordStyle: ws,
+            ),
+          ),
+        ),
+      ));
+      await t.runAsync(() async {
+        await precacheImage(const AssetImage('assets/images/logo.png'), key.currentContext!);
+      });
+      await t.pump();
+      expect(t.takeException(), isNull, reason: '$name lays out without overflow');
+      await t.runAsync(() async {
+        final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final img = await b.toImage(pixelRatio: 3);
+        final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+        await File('$out/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
       });
     }
   });

@@ -18,6 +18,7 @@ import '../stats_sheet.dart';
 import '../shell.dart';
 import '../study.dart';
 import '../widgets/common.dart';
+import '../widgets/line_icon.dart';
 import '../widgets/notice_card.dart';
 import '../widgets/quran_text.dart';
 import '../widgets/update_card.dart';
@@ -49,20 +50,23 @@ class HomeScreen extends StatelessWidget {
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, 0.46], colors: [topTint, c.bg]),
       ),
       child: Column(children: [
-      Padding(
-        padding: EdgeInsets.fromLTRB(20, top + 10, 10, 4),
+      Container(
+        // The design's 64-high bar: 10 above, the greeting and buttons centred
+        // in the 54 below.
+        height: top + 64,
+        padding: EdgeInsets.fromLTRB(20, top + 10, 10, 0),
         child: Row(children: [
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Text('Assalamu Alaikum', style: T.ui(12, w: FontWeight.w600, color: c.fg2)),
               Text('One Verse', style: T.display(23, color: c.fg)),
             ]),
           ),
-          RoundIcon(Icons.search_rounded, tooltip: 'Find a surah', size: 44, onTap: () async {
+          RoundIcon.line(LineIcons.search, tooltip: 'Find a surah', size: 44, iconSize: 23, onTap: () async {
             final n = await showSurahPicker(context, title: 'Find a surah');
             if (n != null && context.mounted) Nav.surah(context, n);
           }),
-          RoundIcon(Icons.tune_rounded, tooltip: 'Settings', size: 44, onTap: () => _showSettings(context)),
+          RoundIcon.line(LineIcons.sliders, tooltip: 'Settings', size: 44, iconSize: 23, onTap: () => _showSettings(context)),
         ]),
       ),
       Expanded(
@@ -86,7 +90,7 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       if (settings.favSurahs.isNotEmpty) ...[
-        SectionTitle('Your favourites', action: 'See all', onAction: () {
+        SectionTitle('Your favourites', action: '${settings.favSurahs.length}', actionLabel: 'See all ${settings.favSurahs.length} favourite surahs', onAction: () {
           surahsFilter.value = 'fav';
           goToTab(1);
         }),
@@ -150,7 +154,7 @@ class HomeScreen extends StatelessWidget {
                 toast(context, 'Now reciting: ${r.name}');
               },
               child: SizedBox(
-                width: 84,
+                width: 92,
                 child: Column(children: [
                   Container(
                     padding: const EdgeInsets.all(3),
@@ -160,18 +164,17 @@ class HomeScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(r.name,
                       maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: T.ui(12.5, w: FontWeight.w600, color: c.fg, height: 1.2)),
-                  const SizedBox(height: 2),
                   Text(r.syncLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: T.ui(11, w: FontWeight.w600, color: r.hasWordSync || r.hasAyahSync ? c.emerald : c.fg3)),
+                      style: T.ui(11, w: FontWeight.w400, color: r.hasWordSync || r.hasAyahSync ? c.emerald : c.fg3)),
                 ]),
               ),
             );
           },
         ),
       ),
-      SectionTitle('Start here', action: 'See all', onAction: () => goToTab(1)),
+      SectionTitle('Start here', action: 'All 114', actionLabel: 'All 114 surahs', onAction: () => goToTab(1)),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: GridView.count(
@@ -221,6 +224,11 @@ void _showSettings(BuildContext context) {
   });
 }
 
+/// The tiles' star lattice and edge.
+const _tilePattern = 0.07;
+const _tileEdge = Color(0x1AFFFFFF);
+const _tileMuted = Color(0xBFFFFFFF); // white at 75%
+
 class _MomentCard extends StatelessWidget {
   final Pick m;
   const _MomentCard(this.m);
@@ -254,18 +262,29 @@ class _MomentCard extends StatelessWidget {
         seed: m.surah,
         radius: BorderRadius.circular(18),
         padding: const EdgeInsets.all(14),
+        pattern: _tilePattern,
+        cell: 44,
+        star: 11,
+        stroke: 1.1,
+        border: _tileEdge,
         child: SizedBox(
           height: 112,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Row(children: [
-              Icon(icon, size: 14, color: Colors.white70),
+              Icon(icon, size: 14, color: _tileMuted),
               const SizedBox(width: 6),
-              Text(m.kicker.toUpperCase(), style: T.label(Colors.white70).copyWith(fontSize: 10)),
+              // Some days' kickers are long: at a large text size one ends in
+              // "…" rather than run past the tile.
+              Flexible(
+                child: Text(m.kicker.toUpperCase(),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: T.label(_tileMuted).copyWith(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+              ),
             ]),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(m.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(15, w: FontWeight.w700, color: Colors.white, height: 1.2)),
+              const SizedBox(height: 3),
               if (m.passage) Text('${m.surah}:${m.from}${m.to > m.from ? '–${m.to}' : ''}', style: T.ui(11, w: FontWeight.w700, color: Colors.white)),
-              Text(m.why, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(11.5, color: Colors.white70, height: 1.3)),
+              Text(m.why, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(11.5, w: FontWeight.w400, color: _tileMuted, height: 1.3)),
             ]),
           ]),
         ),
@@ -284,12 +303,18 @@ class _SurahTile extends StatelessWidget {
       child: Art(
         seed: s.number,
         radius: BorderRadius.circular(18),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        pattern: _tilePattern,
+        cell: 44,
+        star: 11,
+        stroke: 1.1,
+        border: _tileEdge,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(s.nameAr, textAlign: TextAlign.right, style: T.kufi(22, color: Colors.white)),
+          Text(s.nameArPlain, textAlign: TextAlign.right, style: T.kufi(22, color: Colors.white)),
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(s.nameEn, style: T.ui(14.5, w: FontWeight.w700, color: Colors.white)),
-            Text('${s.meaning} · ${s.ayahs} ayahs', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(11.5, color: Colors.white70)),
+            const SizedBox(height: 1),
+            Text('${s.meaning} · ${s.ayahs} ayahs', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(11.5, w: FontWeight.w400, color: _tileMuted)),
           ]),
         ]),
       ),
@@ -335,17 +360,20 @@ class _VerseOfDayState extends State<_VerseOfDay> {
           colors: const [Color(0xFF1E5444), Color(0xFF0B1F19)],
           radius: BorderRadius.circular(24),
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          pattern: 0.06,
+          star: 14,
+          stroke: 1.2,
           child: FutureBuilder<(VerseText, String)>(
             future: _future,
             builder: (context, snap) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
-                Expanded(child: Text('VERSE OF THE DAY', style: T.label(gold).copyWith(fontSize: 11.5, fontWeight: FontWeight.w800))),
+                Expanded(child: Text('VERSE OF THE DAY', style: T.label(gold).copyWith(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 1.15))),
                 Text('${info.nameEn} · $n:$a', style: T.ui(12, w: FontWeight.w700, color: ink.withValues(alpha: 0.85))),
               ]),
               const SizedBox(height: 8),
               if (snap.hasData) ...[
                 QuranText(words: snap.data!.$1.of(settings.script), script: settings.script, fontSize: 21, ayahNumber: a, color: ink),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 TranslationText(snap.data!.$2, repo.translationById(settings.translationId), size: 13.5, color: ink.withValues(alpha: 0.9)),
               ] else
                 SizedBox(
@@ -376,7 +404,7 @@ class _VerseOfDayState extends State<_VerseOfDay> {
                       child: SizedBox(
                         height: 44,
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.play_arrow_rounded, color: Color(0xFF060D0B)),
+                          Icon(Icons.play_arrow_rounded, size: 20, color: Color(0xFF060D0B)),
                           SizedBox(width: 6),
                           Text('Listen', style: TextStyle(fontFamily: AppFonts.ui, fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF060D0B))),
                         ]),
@@ -488,6 +516,32 @@ class _PlaylistTile extends StatelessWidget {
 
 /// Today at a glance: minutes listened against the goal, and whether today
 /// already counts for the streak. Gentle words, no countdowns.
+/// The streak's flame: one solid shape on a 24-unit grid.
+class _Flame extends CustomPainter {
+  final Color color;
+  const _Flame(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 24);
+    canvas.drawPath(
+      Path()
+        ..moveTo(12, 2.5)
+        ..relativeCubicTo(0.6, 3, -1.6, 4.6, -3, 6.4)
+        ..cubicTo(7.6, 10.7, 6.5, 12.4, 6.5, 15)
+        ..arcToPoint(const Offset(17.5, 15), radius: const Radius.circular(5.5), clockwise: false)
+        ..relativeCubicTo(0, -2.2, -1, -4, -2.3, -5.4)
+        ..relativeCubicTo(-0.2, 1.4, -0.9, 2.5, -2, 3)
+        ..relativeCubicTo(0.5, -3.3, -0.4, -6.9, -1.2, -10.1)
+        ..close(),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Flame old) => old.color != color;
+}
+
 class _TodayCard extends StatelessWidget {
   final ListeningLog log;
   final int goal;
@@ -519,6 +573,7 @@ class _TodayCard extends StatelessWidget {
                   child: CircularProgressIndicator(
                     value: frac,
                     strokeWidth: 6,
+                    strokeAlign: CircularProgressIndicator.strokeAlignInside,
                     // Round ends, except at zero, where a round cap would show a dot.
                     strokeCap: frac > 0 ? StrokeCap.round : StrokeCap.butt,
                     color: done ? c.emerald : c.gold,
@@ -527,14 +582,14 @@ class _TodayCard extends StatelessWidget {
                 ),
                 Column(mainAxisSize: MainAxisSize.min, children: [
                   Text('${minutes.floor()}', style: T.display(18, w: FontWeight.w700, color: c.fg).copyWith(height: 1)),
-                  Text('min', style: T.ui(10, color: c.fg3)),
+                  Text('min', style: T.ui(10, w: FontWeight.w400, color: c.fg2)),
                 ]),
               ]),
             ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('TODAY', style: T.label(c.fg3).copyWith(fontSize: 10.5)),
+                Text('TODAY', style: T.label(c.fg2).copyWith(fontSize: 10.5, letterSpacing: 1.05)),
                 const SizedBox(height: 2),
                 Text(done ? 'Daily goal reached, masha\'Allah' : '${minutes.floor()} of $goal minutes',
                     style: T.ui(15, w: FontWeight.w700, color: c.fg)),
@@ -545,13 +600,13 @@ class _TodayCard extends StatelessWidget {
                         : streak > 0
                             ? 'One minute today keeps your $streak-day streak going'
                             : 'One minute today starts a streak',
-                    style: T.ui(12.5, color: counted ? c.emerald : c.fg2)),
+                    style: T.ui(12.5, w: FontWeight.w400, color: counted ? c.emerald : c.fg2)),
               ]),
             ),
             Column(children: [
-              Icon(Icons.local_fire_department_rounded, color: counted ? c.gold : c.fg3),
+              CustomPaint(size: const Size.square(24), painter: _Flame(counted ? c.gold : c.fg3)),
               Text('$streak', style: T.ui(14, w: FontWeight.w800, color: counted ? c.gold : c.fg2)),
-              Text(streak == 1 ? 'day' : 'days', style: T.ui(10, color: c.fg3)),
+              Text(streak == 1 ? 'day' : 'days', style: T.ui(10, w: FontWeight.w400, color: c.fg2)),
             ]),
           ]),
         ),

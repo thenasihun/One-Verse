@@ -199,10 +199,10 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
     return Column(children: [
       // The surah, then Go to ayah and the script and size.
       Padding(
-        padding: const EdgeInsets.fromLTRB(20, 2, 8, 6),
+        padding: const EdgeInsets.fromLTRB(18, 4, 10, 4),
         child: Row(children: [
-          Text(info.nameAr, textDirection: TextDirection.rtl, style: T.kufi(28, color: c.gold).copyWith(height: 1.2)),
-          const SizedBox(width: 12),
+          Text(info.nameArPlain, textDirection: TextDirection.rtl, style: T.kufi(24, color: c.gold).copyWith(height: 1.2)),
+          const SizedBox(width: 10),
           Expanded(
             child: Semantics(
               button: true,
@@ -215,16 +215,13 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
                   if (n != null && n != widget.surah) widget.onSurah(n);
                 },
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(child: Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(17, w: FontWeight.w800, color: c.fg))),
-                    Icon(Icons.expand_more_rounded, size: 20, color: c.fg2),
-                  ]),
-                  Text('${info.ayahs} ayahs · ${info.place}', style: T.ui(12.5, w: FontWeight.w600, color: c.fg2)),
+                  Text(info.nameEn, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(15, w: FontWeight.w800, color: c.fg)),
+                  Text('${info.ayahs} ayahs · ${info.place}', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(12, w: FontWeight.w600, color: c.fg3)),
                 ]),
               ),
             ),
           ),
-          RoundIcon(Icons.tag_rounded, tooltip: 'Go to ayah', size: 44, onTap: () => showJumpSheet(context, widget.surah, _goTo)),
+          RoundIcon(Icons.tag_rounded, tooltip: 'Go to ayah', size: 44, iconSize: 20, color: c.fg2, onTap: () => showJumpSheet(context, widget.surah, _goTo)),
           AaButton(onTap: () => showDisplaySheet(context)),
         ]),
       ),
@@ -249,16 +246,16 @@ class _AyahListViewState extends State<AyahListView> with SingleTickerProviderSt
                   if (snap.hasError)
                     SliverToBoxAdapter(child: _Offline(onRetry: () => setState(() => _future = _load(repo, settings))))
                   else if (!snap.hasData)
-                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(60), child: Center(child: CircularProgressIndicator(strokeWidth: 2))))
+                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(60), child: Center(child: LoadingSpinner())))
                   else ...[
                     if (widget.surah != 1 && widget.surah != 9)
                       SliverToBoxAdapter(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: QuranText(
                             words: splitWords(bismillahByScript[settings.script]!),
                             script: settings.script,
-                            fontSize: 24,
+                            fontSize: 22,
                             align: TextAlign.center,
                             color: c.gold,
                           ),
@@ -340,7 +337,7 @@ class AaButton extends StatelessWidget {
       child: InkResponse(
         onTap: onTap,
         radius: 24,
-        child: SizedBox(width: 44, height: 44, child: Center(child: Text('Aa', style: T.ui(16, w: FontWeight.w800, color: c.fg)))),
+        child: SizedBox(width: 44, height: 44, child: Center(child: Text('Aa', style: T.ui(15, w: FontWeight.w800, color: c.fg2)))),
       ),
     );
   }
@@ -391,12 +388,15 @@ class _VerseCardState extends State<_VerseCard> {
     final about = here && pb.estimated;
     final words = widget.verse.of(s.script);
     void menu() => showAyahMenu(context, surah: widget.surah, ayah: a, anchor: _anchor);
-    Widget arabic(int h) => QuranText(words: words, script: s.script, fontSize: s.arabicSize, ayahNumber: a, highlight: h < 0 && !pb.playing ? -2 : h, active: active);
+    // Only the word being recited is lit; the ones still to come keep the
+    // text colour.
+    Widget arabic(int h) =>
+        QuranText(words: words, script: s.script, fontSize: s.arabicSize, ayahNumber: a, highlight: h < 0 && !pb.playing ? -2 : h, active: active, upcomingColor: c.fg);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         key: _anchor,
-        color: active || about ? c.surface : c.surface.withValues(alpha: 0.55),
+        color: active || about ? c.surface : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(color: active ? c.gold.withValues(alpha: 0.55) : about ? c.gold.withValues(alpha: 0.3) : c.line),
@@ -411,28 +411,39 @@ class _VerseCardState extends State<_VerseCard> {
           },
           onLongPress: menu,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 6, 14),
+            padding: const EdgeInsets.fromLTRB(14, 12, 6, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                AyahBadge(a, lit: active),
-                const SizedBox(width: 8),
-                Text('${widget.surah}:$a', style: T.ui(12.5, w: FontWeight.w700, color: active ? c.gold : c.fg3)),
-                if (about) ...[
+              // 32 high: the "…" button's tap area reaches past it.
+              SizedBox(
+                height: 32,
+                child: Row(children: [
+                  AyahBadge(a, lit: active),
                   const SizedBox(width: 8),
-                  Text('≈ now', style: T.ui(11.5, w: FontWeight.w700, color: c.gold.withValues(alpha: 0.8))),
-                ],
-                const Spacer(),
-                if (s.bookmarkOf(widget.surah, a) != null) Icon(Icons.bookmark_rounded, size: 18, color: c.gold),
-                RoundIcon(Icons.more_horiz_rounded, tooltip: 'Ayah $a actions', size: 36, color: c.fg2, onTap: menu),
-              ]),
+                  Text('${widget.surah}:$a', style: T.ui(12.5, w: FontWeight.w700, color: active ? c.gold : c.fg3)),
+                  if (about) ...[
+                    const SizedBox(width: 8),
+                    Text('≈ now', style: T.ui(11.5, w: FontWeight.w700, color: c.gold.withValues(alpha: 0.8))),
+                  ],
+                  const Spacer(),
+                  if (s.bookmarkOf(widget.surah, a) != null) Icon(Icons.bookmark_rounded, size: 18, color: c.gold),
+                  SizedBox(
+                    width: 48,
+                    height: 32,
+                    child: OverflowBox(
+                      maxHeight: 48,
+                      child: RoundIcon(Icons.more_horiz_rounded, tooltip: 'Ayah $a actions', size: 36, iconSize: 20, color: c.fg2, onTap: menu),
+                    ),
+                  ),
+                ]),
+              ),
               if (s.show != ShowMode.translation)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2, right: 8),
+                  padding: const EdgeInsets.only(top: 6, right: 8),
                   child: active ? ValueListenableBuilder<int>(valueListenable: pb.word, builder: (_, h, _) => arabic(h)) : arabic(-2),
                 ),
               if (s.show != ShowMode.arabic && widget.translation != null)
                 Padding(
-                  padding: const EdgeInsets.only(top: 8, right: 8),
+                  padding: const EdgeInsets.only(top: 6, right: 8),
                   child: TranslationText(widget.translation!, widget.edition, size: s.translationSize, color: active ? c.fg : c.fg2),
                 ),
             ]),

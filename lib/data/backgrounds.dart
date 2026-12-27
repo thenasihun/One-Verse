@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'background_pictures.dart';
 import 'board.dart';
 import 'cache_store.dart';
 
@@ -16,16 +17,53 @@ class BackgroundVideo {
   final Uri url;
   final int seconds, bytes;
 
-  /// A small upright picture, WebP or JPEG.
-  final Uint8List thumb;
+  /// A small upright picture: the id of a document in `pictures/`, for [BackgroundPictures].
+  final String picture;
 
-  const BackgroundVideo({required this.id, required this.name, required this.url, required this.seconds, required this.bytes, required this.thumb});
+  /// Mountains, Sky and so on, as the panel calls them; '' without one.
+  final String group;
 
-  static const most = 60;
+  /// The last frame runs into the first by itself.
+  final bool loops;
+
+  /// Where a card's text reads best on it, as the list has it: one entry for
+  /// each card size by its name, which CardFit.fromJson reads.
+  final Map<String, Object?> fit;
+
+  const BackgroundVideo({
+    required this.id,
+    required this.name,
+    required this.url,
+    required this.seconds,
+    required this.bytes,
+    required this.picture,
+    this.group = '',
+    this.loops = false,
+    this.fit = const {},
+  });
+
+  static const most = 100;
+
+  /// The group of videos without one, when others have one.
+  static const more = 'More';
+
+  /// [videos] by group, the groups in the order in which they first appear and
+  /// [more] last. Empty when no video has a group.
+  static List<({String name, List<BackgroundVideo> videos})> groups(List<BackgroundVideo> videos) {
+    final by = <String, List<BackgroundVideo>>{};
+    for (final v in videos) {
+      if (v.group.isNotEmpty) (by[v.group] ??= []).add(v);
+    }
+    if (by.isEmpty) return const [];
+    final rest = [...?by.remove(more), ...videos.where((v) => v.group.isEmpty)];
+    if (rest.isNotEmpty) by[more] = rest;
+    return [for (final e in by.entries) (name: e.key, videos: e.value)];
+  }
 
   /// The videos that are on, in the panel's order, from the document as
   /// Firestore's REST API sends it. The rules there check only that it is a list
-  /// of at most [most], so each video is checked here. An odd one is left out.
+  /// of at most [most], so each video is checked here. An odd one is left out,
+  /// but never for its group, its loops or its fit: it can do without them.
   static List<BackgroundVideo> listFrom(Object? document) {
     final items = Board.fields(document)['items'];
     final values = items is Map ? items['values'] : null;
@@ -37,18 +75,29 @@ class BackgroundVideo {
     ];
   }
 
+  static final _id = RegExp(r'^[A-Za-z0-9_-]{1,64}$'); // it is in a file's name, or in an address
+
   static BackgroundVideo? _from(Object? value) {
     final m = Board.fields(value is Map ? value['mapValue'] : null);
-    final id = m['id'], name = m['name'], link = m['url'], seconds = m['seconds'], bytes = m['bytes'], thumb = m['thumb'];
+    final id = m['id'], name = m['name'], link = m['url'], seconds = m['seconds'], bytes = m['bytes'], picture = m['picture'], group = m['group'], fit = m['fit'];
     if (m['on'] != true) return null;
-    if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{1,64}$').hasMatch(id)) return null; // it is in a file's name
+    if (id is! String || !_id.hasMatch(id) || picture is! String || !_id.hasMatch(picture)) return null;
     if (name is! String || name.trim().isEmpty || name.trim().length > 40) return null;
     if (seconds is! int || seconds < 1 || seconds > 30) return null;
     if (bytes is! int || bytes < 1 || bytes > 8000000) return null;
-    if (thumb is! Uint8List || thumb.isEmpty || thumb.length > 20 * 1024) return null;
     final url = link is String && link.length <= 500 ? Uri.tryParse(link) : null;
     if (url == null || !url.isScheme('https') || url.host.isEmpty) return null;
-    return BackgroundVideo(id: id, name: name.trim(), url: url, seconds: seconds, bytes: bytes, thumb: thumb);
+    return BackgroundVideo(
+      id: id,
+      name: name.trim(),
+      url: url,
+      seconds: seconds,
+      bytes: bytes,
+      picture: picture,
+      group: group is String && group.trim().length <= 20 ? group.trim() : '',
+      loops: m['loops'] == true,
+      fit: fit is Map<String, Object?> ? fit : const {},
+    );
   }
 }
 
@@ -74,6 +123,9 @@ class Backgrounds extends ChangeNotifier {
   final Future<Object?> Function(String url) _get;
   final Future<Directory> Function() _dir;
   final Dio _dio;
+
+  /// The videos' small pictures. Each is asked for when it is to be seen.
+  late final pictures = BackgroundPictures(_get);
 
   /// How many bytes of videos stay on the phone. The one used longest ago goes first.
   final int cap;
@@ -129,6 +181,7 @@ class Backgrounds extends ChangeNotifier {
       if (document != null && !(document is Map && document['name'] is String)) throw const FormatException('Not a Firestore document');
       _list(document);
       await CacheStore.instance.write(_key, document);
+      if (!_gone) await pictures.keepOnly({for (final v in _videos) v.picture});
     } catch (e) {
       debugPrint('Backgrounds: $e');
     }
@@ -137,9 +190,13 @@ class Backgrounds extends ChangeNotifier {
   void _list(Object? document) {
     if (_gone) return;
     _videos = BackgroundVideo.listFrom(document);
-    bool on(BackgroundVideo? v) => _videos.any((x) => x.id == v?.id);
-    if (!on(_picked)) _stop();
-    if (!on(_shown?.video)) _shown = null;
+    BackgroundVideo? on(BackgroundVideo? v) => _videos.where((x) => x.id == v?.id).firstOrNull;
+    if (on(_picked) == null) _stop();
+    if (_shown case final s?) {
+      final now = on(s.video);
+      // The same file may have another fit now. Another file is only another choice.
+      _shown = now == null ? null : (video: now.bytes == s.video.bytes ? now : s.video, path: s.path);
+    }
     if (!getting && _problem == null) _picked = _shown?.video;
     notifyListeners();
   }
@@ -188,6 +245,7 @@ class Backgrounds extends ChangeNotifier {
   void dispose() {
     _gone = true;
     _getting?.cancel();
+    pictures.stop();
     progress.dispose();
     super.dispose();
   }

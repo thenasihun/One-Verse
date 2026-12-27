@@ -154,6 +154,35 @@ void main() {
       expect(words, contains("file '/cards/1_499.png'\nduration 0.500\nfile '/cards/1_500.png'\nduration 1.000\n"));
     });
 
+    test('shorter, and it loops by itself: whole rounds one after another, no dissolve', () async {
+      length = 2.6;
+      String? rounds;
+      ex = Exporter(_Repo(), _Downloads(), workDir: () async => dir, run: (args) async {
+        if (args.contains('-progress')) {
+          final work = Directory(File(args[1]).parent.path);
+          rounds = File('${work.path}/rounds.txt').readAsStringSync().replaceAll(work.path, '~');
+          expect(File('${work.path}/seams.txt').existsSync(), isFalse);
+        }
+        return ffmpeg(args);
+      });
+      await ex.video(two, card, wordCardFor: word, background: const MovingBackground('/videos/dunes.mp4', 1920, loops: true));
+      final [_, make, ...] = picture();
+      expect(rounds, 'ffconcat version 1.0\n${"file '~/background.mp4'\nduration 2.600000\n" * 3}', reason: '6 seconds of 2.6 each, to the last frame');
+      expect(
+          make,
+          startsWith('-progress ~/work/progress.txt -y -hide_banner -loglevel error -f concat -safe 0 -i ~/work/rounds.txt -f concat -safe 0 -i ~/work/frames.txt -i ~/work/all.wav '
+              "-filter_complex [0:v]fps=24,crop='min(iw,ih*1080/1920)':'min(ih,iw*1920/1080)',scale=1080:1920:flags=bilinear:out_color_matrix=bt709:out_range=tv,setsar=1,format=yuv420p[back];[1:v]"));
+      expect(ran.where((c) => c.contains('xfade') || c.contains('seam')), isEmpty);
+    });
+
+    test('longer than the recitation: whether it loops makes no difference', () async {
+      await ex.video(two, card, wordCardFor: word, background: back);
+      final once = picture();
+      ran.clear();
+      await ex.video(two, card, wordCardFor: word, background: const MovingBackground('/videos/dunes.mp4', 1920, loops: true));
+      expect(picture(), once);
+    });
+
     test('every shape gets its own height, and audio is joined as always', () async {
       for (final h in [1920, 1350, 1080, 608]) {
         final args = Exporter.backgroundArgs('/b', '/c', '/a', '/o', seconds: 5, height: h, codec: 'mpeg4').join(' ');
@@ -238,6 +267,18 @@ void main() {
       });
       await expectLater(ex.video(two, card, background: back), throwsA(isA<BackgroundException>()));
     });
+  });
+
+  test('the flip book dissolves too, but not for a video that loops by itself', () async {
+    const pages = 'fps=12,scale=480:-2:flags=bilinear:out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p';
+    final into = Directory('${dir.path}/book')..createSync();
+    expect(await ex.flipBook('/v.mp4', into, loops: true), isTrue);
+    expect(ran.last, '-y -hide_banner -loglevel error -i /v.mp4 -map 0:v:0 -vf $pages -q:v 4 -atomic_writing 1 ~/book/%04d.jpg');
+    expect(await ex.flipBook('/v.mp4', into), isTrue);
+    expect(
+        ran.last,
+        '-y -hide_banner -loglevel error -ss 0.500000 -i /v.mp4 -t 0.500000 -i /v.mp4 '
+        '-filter_complex [0:v]$pages[a];[1:v]$pages[b];[a][b]xfade=transition=fade:duration=0.500000:offset=13.000000[v] -map [v] -q:v 4 -atomic_writing 1 ~/book/%04d.jpg');
   });
 
   test('how long a video is, from the times of its frames', () {

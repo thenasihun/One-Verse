@@ -8,15 +8,18 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oneverse/data/background_pictures.dart';
 import 'package:oneverse/data/backgrounds.dart';
+import 'package:oneverse/data/board.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/ui/widgets/card_text.dart';
 
 const _link = 'https://github.com/x/releases/download/v/dunes.mp4';
 
 /// A video as the panel writes it, with some fields changed.
 Map<String, Object?> _item([Map<String, Object?> change = const {}]) =>
-    {'id': 'dunes', 'name': 'Dunes at dusk', 'url': _link, 'seconds': 14, 'bytes': 4000, 'on': true, 'thumb': Uint8List.fromList([1, 2, 3]), ...change};
+    {'id': 'dunes', 'name': 'Dunes at dusk', 'url': _link, 'seconds': 14, 'bytes': 4000, 'on': true, 'picture': 'p1', ...change};
 
 /// A value as Firestore's REST API writes it.
 Object? _fs(Object? v) => switch (v) {
@@ -40,6 +43,12 @@ Map<String, Object?> _document(Object? items) => {
     };
 
 List<String> _ids(Object? items) => [for (final v in BackgroundVideo.listFrom(_document(items))) v.id];
+
+/// A picture's document, as it is in `pictures/`.
+Map<String, Object?> _picture([int number = 1]) => {
+      'name': 'projects/nasihun-one-verse/databases/(default)/documents/pictures/p$number',
+      'fields': {'type': _fs('image/jpeg'), 'data': _fs(Uint8List(20)..setRange(0, 3, [0xFF, 0xD8, number]))},
+    };
 
 /// [n] bytes that begin like an MP4.
 Uint8List _mp4(int n) => Uint8List(n)..setRange(4, 8, 'ftyp'.codeUnits);
@@ -78,7 +87,8 @@ void main() {
       expect([for (final v in list) (v.id, v.name)], [('sea', 'Calm sea'), ('dunes', 'Dunes at dusk')]);
       final v = list.last;
       expect((v.url.toString(), v.seconds, v.bytes), (_link, 14, 4000));
-      expect(v.thumb, [1, 2, 3]);
+      expect((v.picture, v.group, v.loops), ('p1', '', false));
+      expect(v.fit, isEmpty);
     });
 
     test('an odd video is left out, the others stay', () {
@@ -89,7 +99,7 @@ void main() {
         'seconds': [null, '14', 14.5, 0, -1, 31],
         'bytes': [null, '4000', 0, -5, 8000001],
         'on': [null, false, 'true', 1],
-        'thumb': [null, 'abc', Uint8List(0), Uint8List(20 * 1024 + 1)],
+        'picture': [null, 5, '', 'a/b', 'a b', 'a' * 65, Uint8List(3)],
       };
       for (final e in odd.entries) {
         for (final value in e.value) {
@@ -101,12 +111,85 @@ void main() {
     });
 
     test('what is just allowed is allowed', () {
-      expect(_ids([_item({'id': 'aZ9_-' * 12, 'name': 'n' * 40, 'seconds': 30, 'bytes': 8000000, 'thumb': Uint8List(20 * 1024)}), _item({'id': 'b', 'seconds': 1, 'bytes': 1})]), hasLength(2));
+      expect(_ids([_item({'id': 'aZ9_-' * 12, 'name': 'n' * 40, 'seconds': 30, 'bytes': 8000000, 'picture': 'aZ9_-' * 12}), _item({'id': 'b', 'seconds': 1, 'bytes': 1})]), hasLength(2));
     });
 
-    test('doubles are left out, and no more than 60 are read', () {
+    test('doubles are left out, and no more than 100 are read', () {
       expect(_ids([_item(), _item({'name': 'Again'}), _item({'id': 'sea'})]), ['dunes', 'sea']);
-      expect(_ids([for (var i = 0; i < 70; i++) _item({'id': 'v$i'})]), [for (var i = 0; i < 60; i++) 'v$i']);
+      expect(_ids([for (var i = 0; i < 110; i++) _item({'id': 'v$i'})]), [for (var i = 0; i < 100; i++) 'v$i']);
+    });
+
+    test('its group, its loops and its fit are read', () {
+      final v = BackgroundVideo.listFrom(_document([
+        _item({
+          'group': ' Light and stone ',
+          'loops': true,
+          'fit': {
+            'story': {'place': 'top', 'ink': 'dark', 'shade': 0.04, 'head': 'light', 'foot': 'dark'},
+            'post': {'place': 'bottom', 'ink': 'light', 'shade': 1}, // the panel's 1.0 comes as a whole number
+          },
+        }),
+      ])).single;
+      expect((v.group, v.loops), ('Light and stone', true));
+      final story = CardFit.fromJson(v.fit['story'])!, post = CardFit.fromJson(v.fit['post'])!;
+      expect((story.place, story.darkInk, story.shade, story.darkHead, story.darkFoot), (CardPlace.top, true, 0.04, false, true));
+      expect((post.place, post.darkInk, post.shade, post.darkHead, post.darkFoot), (CardPlace.bottom, false, 1.0, null, null));
+      expect(CardFit.fromJson(v.fit['square']), isNull);
+    });
+
+    test('a shade comes as a whole number or as another one, in maps within maps', () {
+      // Word for word what Firestore's REST API sends.
+      final v = BackgroundVideo.listFrom(jsonDecode('''
+{"name": "projects/x/databases/(default)/documents/board/videos", "fields": {"items": {"arrayValue": {"values": [{"mapValue": {"fields": {
+  "id": {"stringValue": "calm-sea"}, "name": {"stringValue": "Calm sea"}, "url": {"stringValue": "https://x.org/calm-sea-1a2b.mp4"},
+  "seconds": {"integerValue": "12"}, "bytes": {"integerValue": "5478710"}, "on": {"booleanValue": true}, "loops": {"booleanValue": true},
+  "picture": {"stringValue": "calm-sea-b56e0499"}, "group": {"stringValue": "Water"},
+  "fit": {"mapValue": {"fields": {
+    "story": {"mapValue": {"fields": {"place": {"stringValue": "top"}, "ink": {"stringValue": "dark"}, "shade": {"integerValue": "0"}, "head": {"stringValue": "dark"}, "foot": {"stringValue": "light"}}}},
+    "post": {"mapValue": {"fields": {"place": {"stringValue": "top"}, "ink": {"stringValue": "light"}, "shade": {"doubleValue": 0.46}, "head": {"stringValue": "light"}, "foot": {"stringValue": "light"}}}},
+    "wide": {"mapValue": {"fields": {"place": {"stringValue": "middle"}, "ink": {"stringValue": "light"}, "shade": {"doubleValue": "NaN"}}}}
+  }}}
+}}}]}}}}''')).single;
+      expect((v.id, v.seconds, v.bytes, v.loops, v.group), ('calm-sea', 12, 5478710, true, 'Water'));
+      expect([for (final s in ['story', 'post', 'wide']) CardFit.fromJson(v.fit[s])!.shade], [0.0, 0.46, 0.0]);
+      expect(CardFit.fromJson(v.fit['story'])!.darkHead, isTrue);
+    });
+
+    test('no video is left out for an odd group, loops or fit', () {
+      BackgroundVideo one(String field, Object? value) => BackgroundVideo.listFrom(_document([_item({field: value})])).single;
+      for (final odd in [null, 5, '', '  ', 'g' * 21, true, <Object?>['Sky'], {'a': 1}]) {
+        expect(one('group', odd).group, '', reason: '$odd');
+      }
+      expect(one('group', 'g' * 20).group, 'g' * 20);
+      for (final odd in [null, 'true', 1, 0, <Object?>[], {'a': 1}]) {
+        expect(one('loops', odd).loops, isFalse, reason: '$odd');
+      }
+      for (final odd in [null, 'top', 5, true, <Object?>[], <String, Object?>{}]) {
+        expect(one('fit', odd).fit, isEmpty, reason: '$odd');
+      }
+      // One odd size leaves the others as they are.
+      final fit = one('fit', {
+        'story': {'place': 'left', 'ink': 'light', 'shade': 0.2},
+        'post': 'top',
+        'square': {'place': 'middle', 'ink': 'light', 'shade': 'much', 'head': 5},
+        'wide': {'place': 'middle', 'ink': 'light', 'shade': 7},
+      }).fit;
+      expect([for (final s in ['story', 'post']) CardFit.fromJson(fit[s])], [null, null]);
+      final square = CardFit.fromJson(fit['square'])!;
+      expect((square.shade, square.darkHead), (0.0, null));
+      expect(CardFit.fromJson(fit['wide'])!.shade, 1.0);
+    });
+
+    test('groups come in the order in which they first appear, and videos without one last', () {
+      List<String> groups(List<(String, String?)> videos) => [
+            for (final g in BackgroundVideo.groups(BackgroundVideo.listFrom(_document([for (final (id, group) in videos) _item({'id': id, 'group': group})]))))
+              '${g.name}: ${[for (final v in g.videos) v.id].join(' ')}',
+          ];
+      expect(groups([('a', null), ('b', 'Sky'), ('c', 'Water'), ('d', 'Sky'), ('e', 'g' * 30)]), ['Sky: b d', 'Water: c', 'More: a e']);
+      expect(groups([('a', 'Sky'), ('b', 'Sky')]), ['Sky: a b']);
+      expect(groups([('a', null), ('b', null)]), isEmpty, reason: 'nothing to choose between');
+      // A group the panel calls More is that same last one.
+      expect(groups([('a', 'More'), ('b', 'Sky'), ('c', null)]), ['Sky: b', 'More: a c']);
     });
 
     test('anything else is an empty list', () {
@@ -178,6 +261,122 @@ void main() {
       final full = app((_) async => _document([_item()]));
       await full.look();
       expect(full.videos.single.id, 'dunes');
+    });
+  });
+
+  group('the pictures', () {
+    late MemoryCacheStore store;
+    late List<String> asked;
+    setUp(() {
+      CacheStore.instance = store = MemoryCacheStore();
+      asked = [];
+    });
+
+    /// Asks, but answers only when told to.
+    (BackgroundPictures, Map<String, Completer<Object?>>) slow() {
+      final open = <String, Completer<Object?>>{};
+      return (
+        BackgroundPictures((url) {
+          final id = url.split('/').last;
+          asked.add(id);
+          return (open[id] = Completer()).future;
+        }),
+        open
+      );
+    }
+
+    test('come from their own address once, and stay on the phone for good', () async {
+      Future<Object?> get(String url) async {
+        asked.add(url);
+        return _picture();
+      }
+
+      final p = BackgroundPictures(get);
+      expect(p.here('p1'), isNull);
+      final [a, b] = await Future.wait([p.of('p1'), p.of('p1')]);
+      expect((a![2], identical(a, b), identical(p.here('p1'), a)), (1, true, true));
+      expect(asked, [Board.pictureUrl('p1')]);
+      await p.of('p1');
+      // Another visit, years later and offline.
+      await store.write('video_picture_p1', _picture(), fetchedAt: DateTime(2020));
+      expect((await BackgroundPictures(get).of('p1'))![2], 1);
+      expect(asked, hasLength(1));
+    });
+
+    test('a few at a time, and the last one asked for goes first', () async {
+      final (p, open) = slow();
+      final all = [for (var i = 0; i < 9; i++) p.of('v$i')];
+      await pumpEventQueue();
+      expect(asked, ['v0', 'v1', 'v2', 'v3']);
+      open['v1']!.complete(_picture());
+      await pumpEventQueue();
+      expect(asked.last, 'v8');
+      expect(asked, hasLength(5));
+      open['v0']!.completeError(const SocketException('offline'));
+      await pumpEventQueue();
+      expect(asked.last, 'v7', reason: 'a failure makes room too');
+      while (open.values.any((c) => !c.isCompleted)) {
+        for (final c in open.values.where((c) => !c.isCompleted).toList()) {
+          c.complete(_picture());
+        }
+        await pumpEventQueue();
+      }
+      expect([for (final b in await Future.wait(all)) b != null], [false, ...List.filled(8, true)]);
+      expect(asked, hasLength(9));
+    });
+
+    test('one that fails is asked for again the next time', () async {
+      final answers = <Object?>[const SocketException('offline'), null, '<html>Sign in</html>', {'name': 'x', 'fields': {'data': _fs(Uint8List(50))}}, _picture()];
+      final p = BackgroundPictures((_) async {
+        final a = answers.removeAt(0);
+        return a is Exception ? throw a : a;
+      });
+      for (final why in ['offline', 'not there', 'a hotel', 'not a picture']) {
+        expect(await p.of('p1'), isNull, reason: why);
+        expect(await store.keys('video_picture_'), isEmpty, reason: why);
+      }
+      expect(await p.of('p1'), isNotNull);
+    });
+
+    test('a full phone shows them all the same', () async {
+      CacheStore.instance = _Full();
+      expect(await BackgroundPictures((_) async => _picture()).of('p1'), isNotNull);
+    });
+
+    test('leave the phone when a new list no longer has their video, not before', () async {
+      await store.write('board_videos', _document([_item(), _item({'id': 'sea', 'picture': 'p2'})]), fetchedAt: DateTime(2020));
+      await store.write('board_picture', {'id': 'p9'}); // the notice's own
+      for (final n in [1, 2, 3]) {
+        await store.write('video_picture_p$n', _picture(n));
+      }
+      final offline = Backgrounds(get: (_) async => throw const SocketException('offline'));
+      await offline.look();
+      expect(await store.keys('video_picture_'), hasLength(3));
+
+      final b = Backgrounds(get: (_) async => _document([_item(), _item({'id': 'sea', 'picture': 'p4'}), _item({'id': 'off', 'picture': 'p3', 'on': false})]));
+      await b.look();
+      expect(await store.keys('video_picture_'), ['video_picture_p1']);
+      expect(await store.read('board_picture'), isNotNull);
+      expect((await b.pictures.of('p1'))![2], 1);
+    });
+
+    test('are not asked for with the list, and not after the studio is closed', () async {
+      final b = Backgrounds(get: (url) async {
+        asked.add(url);
+        return url == Backgrounds.listUrl ? _document([_item()]) : _picture();
+      });
+      await b.look();
+      expect(asked, [Backgrounds.listUrl]);
+      final (p, open) = slow();
+      asked.clear();
+      final all = [for (var i = 0; i < 6; i++) p.of('v$i')];
+      await pumpEventQueue();
+      p.stop();
+      for (final c in open.values) {
+        c.complete(_picture());
+      }
+      expect([for (final x in await Future.wait(all)) x != null], [true, true, true, true, false, false]);
+      expect(asked, hasLength(4));
     });
   });
 
@@ -389,6 +588,27 @@ void main() {
       server.answers['https://x.org/dunes.mp4'] = (_) => _file(_mp4(4000));
       await b.pick(video('dunes'));
       expect(files(), ['dunes-4000.mp4']);
+    });
+
+    test('a newer list brings the video that shows its new fit', () async {
+      CacheStore.instance = MemoryCacheStore();
+      Map<String, Object?> sea(int bytes, String place) => _document([
+            _item({'id': 'sea', 'url': 'https://x.org/sea.mp4', 'bytes': bytes, 'fit': {'story': {'place': place, 'ink': 'dark', 'shade': 0}}}),
+          ]);
+      final list = [sea(4000, 'top'), sea(4000, 'bottom'), sea(5000, 'middle')];
+      b = Backgrounds(get: (_) async => list.removeAt(0), dir: () async => dir, dio: Dio()..httpClientAdapter = server);
+      server.answers['https://x.org/sea.mp4'] = (_) => _file(_mp4(4000));
+      await b.look();
+      await b.pick(b.videos.single);
+      Future<String> next() async {
+        await CacheStore.instance.delete('board_videos');
+        await b.look();
+        return '${(b.shown!.video.fit['story']! as Map)['place']}';
+      }
+
+      expect(await next(), 'bottom');
+      expect(identical(b.picked, b.shown!.video), isTrue);
+      expect(await next(), 'bottom', reason: 'the new entry is for another file');
     });
 
     test('taken off the list while it shows: the colour is back', () async {

@@ -80,7 +80,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               subtitle: Text(
                   context.watch<Settings>().bookmarks.isEmpty
                       ? 'Save ayahs from the reader'
-                      : '${context.watch<Settings>().bookmarks.length} saved ayahs',
+                      : context.watch<Settings>().bookmarks.length == 1 ? '1 saved ayah' : '${context.watch<Settings>().bookmarks.length} saved ayahs',
                   style: T.ui(12.5, color: c.fg3)),
               trailing: Icon(Icons.chevron_right_rounded, color: c.fg3),
               onTap: () => BookmarksScreen.open(context),
@@ -100,7 +100,7 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
               subtitle: Text(
                   context.watch<Settings>().playlists.isEmpty
                       ? 'Your own order, reciter and reminder'
-                      : '${context.watch<Settings>().playlists.length} playlists',
+                      : context.watch<Settings>().playlists.length == 1 ? '1 playlist' : '${context.watch<Settings>().playlists.length} playlists',
                   style: T.ui(12.5, color: c.fg3)),
               trailing: Icon(Icons.chevron_right_rounded, color: c.fg3),
               onTap: () => PlaylistsScreen.open(context),

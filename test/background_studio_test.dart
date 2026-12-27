@@ -1,6 +1,7 @@
 // The choice of a moving background in the share studio. The panel's list, the
 // downloads and the export are played by fakes. With OUT=dir the screens are
-// also drawn there, to look at.
+// also drawn there, to look at; with LIST=file.json (the panel's list as plain
+// JSON) and PICTURES=dir (<id>.jpg) of the real videos.
 
 import 'dart:convert';
 import 'dart:io';
@@ -11,6 +12,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/core/theme.dart';
+import 'package:oneverse/data/background_pictures.dart';
 import 'package:oneverse/data/backgrounds.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
@@ -22,6 +24,8 @@ import 'package:oneverse/data/repository.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/share_studio.dart';
 import 'package:oneverse/ui/widgets/background_preview.dart';
+import 'package:oneverse/ui/widgets/card_text.dart';
+import 'package:oneverse/ui/widgets/quran_text.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,10 +43,29 @@ class _Repo extends QuranRepository {
       List.filled(43, 'Those who have believed and whose hearts are assured by the remembrance of Allāh. Unquestionably, by the remembrance of Allāh hearts are assured."');
 }
 
+/// A small upright picture, blue above and orange below.
+final _jpeg = base64Decode('/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgoKC8oLzc3Nzc3N0E8QUNDQ0FBQUFDQ0NISEhVVVVISEhDQ0hIUFBVVVxfXFdXVVdfX2RkZHh4c3OMjJGsrM//xABPAAEBAAAA'
+    'AAAAAAAAAAAAAAAGBwEBAQEAAAAAAAAAAAAAAAAABAUBEAEBAAAAAAAAAAAAAAAAAAAAEhEBAQAAAAAAAAAAAAAAAAAAABH/wAARCAAgABIDARIAAhIAAxIA/9oADAMBAAIRAxEAPwCfySSbU+tLG5JJUKn0'
+    'QsbkklQqfRCyOSSQKnUosbkklRqdRCxuSSVGp1ELf//Z');
+
 /// The panel's list and the phone's files. [arrive] and [fail] end a download.
 class _Backgrounds extends Backgrounds {
-  _Backgrounds(this.list) : super(get: (_) async => null);
+  _Backgrounds(List<BackgroundVideo> list) : this._(list, <String>[]);
+  _Backgrounds._(this.list, this.asked)
+      : super(get: (url) async {
+          final id = url.split('/').last;
+          asked.add(id);
+          if (id.startsWith('none')) return null;
+          final real = File('${Platform.environment['PICTURES']}/$id.jpg');
+          return {
+            'name': url,
+            'fields': {'data': {'bytesValue': base64Encode(real.existsSync() ? real.readAsBytesSync() : _jpeg)}},
+          };
+        });
   List<BackgroundVideo> list;
+
+  /// The pictures that were asked for.
+  final List<String> asked;
   List<BackgroundVideo> _on = const [];
   int looks = 0;
   bool left = false;
@@ -117,11 +140,11 @@ class _Exporter extends Exporter {
   @override
   Future<Directory> newWorkDir(String prefix) async => Directory('${_dir.path}/$prefix');
   @override
-  Future<bool> flipBook(String video, Directory into) async => false;
+  Future<bool> flipBook(String video, Directory into, {bool loops = false}) async => false;
   @override
   Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor,
       {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor, void Function(String note)? onNote, MovingBackground? background}) async {
-    made.add(background == null ? null : '${background.path} ${background.height}');
+    made.add(background == null ? null : '${background.path} ${background.height}${background.loops ? ' loops' : ''}');
     if (broken && background != null) throw const BackgroundException();
     return File('/out/x.mp4');
   }
@@ -133,8 +156,8 @@ class _Player extends Exporter {
   final pages = <Uint8List>[];
   final asked = <String>[];
   @override
-  Future<bool> flipBook(String video, Directory into) async {
-    asked.add(video);
+  Future<bool> flipBook(String video, Directory into, {bool loops = false}) async {
+    asked.add('$video${loops ? ' loops' : ''}');
     for (final (i, p) in pages.indexed) {
       File('${into.path}/000${i + 1}.jpg').writeAsBytesSync(p);
     }
@@ -160,18 +183,11 @@ void main() {
   });
   tearDownAll(() => _Exporter._dir.deleteSync(recursive: true));
 
-  Future<BackgroundVideo> video(WidgetTester t, String id, String name, List<Color> colours) async {
-    late Uint8List picture;
-    await t.runAsync(() async {
-      final r = ui.PictureRecorder();
-      Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 90, 160), Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, 160), colours));
-      picture = (await (await r.endRecording().toImage(90, 160)).toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-    });
-    return BackgroundVideo(id: id, name: name, url: Uri.parse('https://x.org/$id.mp4'), seconds: 14, bytes: 4823450, thumb: picture);
-  }
+  BackgroundVideo video(String id, String name, {String group = '', String? picture, bool loops = false, Map<String, Object?> fit = const {}}) => BackgroundVideo(
+      id: id, name: name, url: Uri.parse('https://x.org/$id.mp4'), seconds: 14, bytes: 4823450, picture: picture ?? id, group: group, loops: loops, fit: fit);
 
   /// The studio on Ar-Ra'd 28, on a phone 390 wide (or as given).
-  Future<void> open(WidgetTester t, {bool list = true, Size size = const Size(390, 800), double text = 1}) async {
+  Future<void> open(WidgetTester t, {bool list = true, List<BackgroundVideo>? videos, Size size = const Size(390, 800), double text = 1, bool light = false}) async {
     t.view.physicalSize = size * 3;
     t.view.devicePixelRatio = 3;
     t.platformDispatcher.textScaleFactorTestValue = text;
@@ -190,15 +206,16 @@ void main() {
     final repo = _Repo();
     final downloads = Downloads(repo);
     ex = _Exporter(repo, downloads);
-    back = _Backgrounds(list
-        ? [
-            await video(t, 'dunes', 'Dunes at dusk', const [Color(0xFF2C2B55), Color(0xFFEFAE72)]),
-            await video(t, 'sea', 'Calm sea', const [Color(0xFF16324A), Color(0xFFF0BE8F)]),
-            await video(t, 'stars', 'Night sky', const [Color(0xFF050918), Color(0xFF4A4C7C)]),
-            await video(t, 'clouds', 'Slow clouds', const [Color(0xFF2F6090), Color(0xFFFFFFFF)]),
-            await video(t, 'mist', 'Mountains in mist', const [Color(0xFFB9C9CC), Color(0xFF2C4A4E)]),
-          ]
-        : []);
+    back = _Backgrounds(videos ??
+        [
+          if (list) ...[
+            video('dunes', 'Dunes at dusk'),
+            video('sea', 'Calm sea'),
+            video('stars', 'Night sky'),
+            video('clouds', 'Slow clouds'),
+            video('mist', 'Mountains in mist'),
+          ],
+        ]);
     await t.pumpWidget(MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
@@ -210,7 +227,7 @@ void main() {
         key: screen,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: AppTheme.build(Brightness.dark),
+          theme: AppTheme.build(light ? Brightness.light : Brightness.dark),
           home: ShareStudio(surah: 13, ayah: 28, backgrounds: back, exporter: ex),
         ),
       ),
@@ -226,7 +243,10 @@ void main() {
 
   Future<void> tile(WidgetTester t, String name) async {
     await t.tap(find.bySemanticsLabel('Video $name'));
-    await t.pump();
+    // The line below the list slides in, and the list moves up for it.
+    for (var i = 0; i < 6; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
   }
 
   Future<void> shot(WidgetTester t, String name) async {
@@ -282,13 +302,17 @@ void main() {
 
     await tile(t, 'Dunes at dusk');
     expect(find.text('Getting “Dunes at dusk” · 4.6 MB, once'), findsOneWidget);
+    expect(find.text('Pick a video to move behind the ayah'), findsOneWidget, reason: 'nothing moves yet, and the tiles do not jump');
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(card(t).overVideo, isFalse, reason: 'the card keeps its colour until then');
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
     await shot(t, 'getting');
 
     back.arrive();
     await t.pump();
     expect(find.text('Dunes at dusk · moves behind the ayah'), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
+    expect(find.descendant(of: find.byType(CustomScrollView), matching: find.byIcon(Icons.check_rounded)), findsOneWidget);
     expect(card(t).overVideo, isTrue);
     expect(t.widget<BackgroundPreview>(find.byType(BackgroundPreview)).background.path, '/videos/dunes.mp4');
     await shot(t, 'dunes');
@@ -326,7 +350,8 @@ void main() {
     await tap(t, 'Videos');
     await tile(t, 'Calm sea');
     await tap(t, 'Cancel');
-    expect(find.text('Pick a video to move behind the ayah'), findsOneWidget);
+    expect(find.text('Cancel'), findsNothing);
+    expect(find.text('Pick a video to move behind the ayah', skipOffstage: false), findsOneWidget);
 
     await tile(t, 'Calm sea');
     back.fail('Could not get “Calm sea”. Check the connection and try again.');
@@ -403,13 +428,14 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final repo = _Repo();
     final player = _Player(repo, Downloads(repo), dir);
-    final v = await video(t, 'dunes', 'Dunes', const [Color(0xFF000000), Color(0xFFFFFFFF)]);
-    Future<void> show({bool playing = true, String path = '/a.mp4', bool still = false}) => t.pumpWidget(MediaQuery(
+    final pictures = BackgroundPictures((_) async => null);
+    Future<void> show({bool playing = true, String path = '/a.mp4', bool still = false, bool loops = false}) => t.pumpWidget(MediaQuery(
           data: MediaQueryData(disableAnimations: still),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Center(
-              child: BackgroundPreview(background: (video: v, path: path), exporter: player, playing: playing, child: const SizedBox(width: 90, height: 160)),
+              child: BackgroundPreview(
+                  background: (video: video('dunes', 'Dunes', loops: loops), path: path), pictures: pictures, exporter: player, playing: playing, child: const SizedBox(width: 90, height: 160)),
             ),
           ),
         ));
@@ -454,14 +480,346 @@ void main() {
     expect((await pages(4)).toSet(), hasLength(1));
 
     // Another video, then gone: no folder stays.
-    await show(path: '/b.mp4');
+    await show(path: '/b.mp4', loops: true);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await pages(2);
-    expect(player.asked, ['/a.mp4', '/b.mp4']);
+    expect(player.asked, ['/a.mp4', '/b.mp4 loops']);
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     expect(dir.listSync(), isEmpty);
   });
+
+  /// [groups]: a name and how many videos are in it.
+  List<BackgroundVideo> many(Map<String, int> groups) => [
+        for (final e in groups.entries)
+          for (var i = 1; i <= e.value; i++) video('${e.key.toLowerCase()}$i', '${e.key.isEmpty ? 'Other' : e.key} $i', group: e.key),
+      ];
+
+  Future<void> videosTool(WidgetTester t) async {
+    await tap(t, 'Video');
+    await tap(t, 'Background');
+    await tap(t, 'Videos');
+    await t.pumpAndSettle();
+  }
+
+  Finder button(Pattern label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.button == true && label.allMatches(w.properties.label ?? '').isNotEmpty);
+  Finder tileOf(String name) => button(RegExp('^Video $name\$'));
+  Finder chip(String name) => button(RegExp('^$name\$'));
+  final list = find.byType(CustomScrollView);
+
+  /// Scrolls until the tile of [name] is [below] the list's top: under the groups, or under its row's heading too.
+  Future<void> bring(WidgetTester t, String name, {double below = 60}) async {
+    final all = find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'Video $name', skipOffstage: false);
+    final at = t.widget<CustomScrollView>(list).controller!;
+    at.jumpTo((at.offset + t.getTopLeft(all).dy - t.getTopLeft(list).dy - below).clamp(0, at.position.maxScrollExtent));
+    await t.pumpAndSettle();
+  }
+
+  /// The names on the tiles that are built, from the top left on.
+  List<String> tiles(WidgetTester t) {
+    final all = [
+      for (final e in button(RegExp('^Video .+')).evaluate())
+        ((e.widget as Semantics).properties.label!.substring(6), t.getTopLeft(find.byWidget(e.widget))),
+    ]..sort((a, b) => a.$2.dy != b.$2.dy ? a.$2.dy.compareTo(b.$2.dy) : a.$2.dx.compareTo(b.$2.dx));
+    return [for (final x in all) x.$1];
+  }
+
+  group('the chooser', () {
+    testWidgets('All: each group with its name, See all and four tiles; then one group whole', (t) async {
+      await open(t, videos: many({'Mountains': 9, 'Sky': 5, '': 2, 'Water': 2}), size: const Size(390, 1600));
+      await videosTool(t);
+      final chips = [for (final name in ['All', 'Mountains', 'Sky', 'Water', 'More']) t.getTopLeft(chip(name)).dx];
+      expect(chips, [...chips]..sort());
+      final seen = <String>{};
+      for (var i = 0; i < 12; i++) {
+        seen.addAll(tiles(t));
+        await t.drag(list, const Offset(0, -60));
+        await t.pumpAndSettle();
+      }
+      expect(seen, [
+        for (final (name, n) in [('Mountains', 4), ('Sky', 4), ('Water', 2), ('Other', 2)])
+          for (var i = 1; i <= n; i++) '$name $i',
+      ], reason: 'four of each, and those without a group last');
+
+      await t.drag(list, const Offset(0, 900));
+      await t.pumpAndSettle();
+      await t.tap(button('See all, Mountains'));
+      await t.pumpAndSettle();
+      expect(find.text('See all'), findsNothing);
+      seen.clear();
+      for (var i = 0; i < 6; i++) {
+        seen.addAll(tiles(t));
+        await t.drag(list, const Offset(0, -60));
+        await t.pumpAndSettle();
+      }
+      expect(seen, [for (var i = 1; i <= 9; i++) 'Mountains $i']);
+      expect(t.getSemantics(chip('Mountains')), isSemantics(isSelected: true, isButton: true, hasTapAction: true));
+
+      await t.tap(chip('All'));
+      await t.pumpAndSettle();
+      expect(find.text('See all'), findsWidgets);
+    });
+
+    testWidgets('a chosen group starts at its first tile, with the groups still in view', (t) async {
+      await open(t, videos: many({'Mountains': 30, 'Sky': 30, 'Light and stone': 30}));
+      await videosTool(t);
+      await t.tap(chip('Sky'));
+      await t.pumpAndSettle();
+      await t.drag(list, const Offset(0, -400));
+      await t.pumpAndSettle();
+      expect(tiles(t).first, isNot('Sky 1'));
+      await t.tap(chip('Light and stone'));
+      await t.pumpAndSettle();
+      expect(tiles(t).first, 'Light and stone 1');
+      final top = t.getTopLeft(list).dy;
+      expect(t.getTopLeft(tileOf('Light and stone 1')).dy, inInclusiveRange(top + 48, top + 90));
+      final now = t.getRect(chip('Light and stone'));
+      expect((now.top, now.left >= 0, now.right <= 390), (top, true, true));
+    });
+
+    testWidgets('no video with a group: no chips and no headings, just the videos', (t) async {
+      await open(t);
+      await videosTool(t);
+      expect(find.text('All'), findsNothing);
+      expect(find.text('More'), findsNothing);
+      expect(find.text('See all'), findsNothing);
+      final seen = tiles(t).toSet();
+      await t.drag(list, const Offset(0, -200));
+      await t.pumpAndSettle();
+      expect({...seen, ...tiles(t)}, ['Dunes at dusk', 'Calm sea', 'Night sky', 'Slow clouds', 'Mountains in mist']);
+    });
+
+    testWidgets('the chosen video is always there under All, and the row does not move under the finger', (t) async {
+      await open(t, videos: many({'Mountains': 9, 'Sky': 5}));
+      await videosTool(t);
+      await bring(t, 'Mountains 1');
+      List<String> row() => tiles(t).where((n) => n.startsWith('Mountains')).toList();
+      await tile(t, 'Mountains 3');
+      back.arrive();
+      await t.pump();
+      expect(row(), ['Mountains 1', 'Mountains 2', 'Mountains 3', 'Mountains 4'], reason: 'it is among the four already');
+
+      await t.tap(chip('Mountains'));
+      await t.pumpAndSettle();
+      await bring(t, 'Mountains 7');
+      await tile(t, 'Mountains 7');
+      back.arrive();
+      await t.pump();
+      await t.tap(chip('All'));
+      await t.pumpAndSettle();
+      await bring(t, 'Mountains 7');
+      expect(row(), ['Mountains 7', 'Mountains 1', 'Mountains 2', 'Mountains 3']);
+      expect(t.getSemantics(tileOf('Mountains 7')), isSemantics(isSelected: true, isButton: true, hasTapAction: true));
+      expect(t.getSemantics(tileOf('Mountains 1')), isSemantics(isSelected: false, isButton: true, hasTapAction: true));
+
+      await tile(t, 'Mountains 2');
+      expect(row(), ['Mountains 7', 'Mountains 1', 'Mountains 2', 'Mountains 3']);
+
+      // Back from another tool it is still there.
+      await t.tap(chip('Mountains'));
+      await t.pumpAndSettle();
+      await bring(t, 'Mountains 9');
+      await tile(t, 'Mountains 9');
+      back.arrive();
+      await tap(t, 'Size');
+      await tap(t, 'Background');
+      await bring(t, 'Mountains 9');
+      expect(row().first, 'Mountains 9');
+    });
+
+    testWidgets('only the pictures near the view are asked for; one that fails shows an icon', (t) async {
+      final all = many({'Mountains': 20, 'Sky': 20, 'Water': 20, 'Plants': 20});
+      await open(t, videos: [video('odd', 'Odd', group: 'Mountains', picture: 'none1'), ...all]);
+      await videosTool(t);
+      expect(back.asked.toSet(), hasLength(lessThanOrEqualTo(12)), reason: '${back.asked}');
+      expect(back.asked, contains('mountains3'));
+      expect(back.asked, isNot(contains('mountains4')), reason: 'not among the four');
+      expect(find.descendant(of: tileOf('Odd'), matching: find.byIcon(Icons.movie_outlined)), findsOneWidget);
+      await t.tap(chip('Mountains'));
+      await t.pumpAndSettle();
+      final before = back.asked.length;
+      expect(back.asked, isNot(contains('mountains20')));
+      await t.drag(list, const Offset(0, -900));
+      await t.pumpAndSettle();
+      expect(back.asked, contains('mountains20'));
+      expect(back.asked.length, greaterThan(before));
+      final once = back.asked.where((id) => id != 'none1').toList();
+      expect(once.toSet(), hasLength(once.length), reason: 'none twice');
+
+      // Scrolled away and back, the one that failed is tried again.
+      expect(back.asked.where((id) => id == 'none1'), hasLength(greaterThan(1)));
+    });
+
+    testWidgets('while a video is on its way its tile is not hidden by the line that says so', (t) async {
+      await open(t, videos: many({'Mountains': 9, 'Sky': 5}));
+      await videosTool(t);
+      await t.drag(list, const Offset(0, -80));
+      await t.pumpAndSettle();
+      expect(t.getRect(tileOf('Mountains 2')).bottom, greaterThan(t.getRect(list).bottom), reason: 'cut off below');
+      await tile(t, 'Mountains 2');
+      final view = t.getRect(list), shown = t.getRect(tileOf('Mountains 2'));
+      expect(t.getTopLeft(find.text('Cancel')).dy, greaterThan(view.bottom));
+      expect(shown.top, moreOrLessEquals(view.top + 48 + 8, epsilon: 1));
+      expect(shown.center.dy, lessThan(view.bottom));
+    });
+
+    testWidgets('a group the panel takes away leads back to All', (t) async {
+      await open(t, videos: many({'Mountains': 5, 'Sky': 5}));
+      await videosTool(t);
+      await t.tap(chip('Sky'));
+      await t.pumpAndSettle();
+      back.list = many({'Mountains': 5, 'Water': 2});
+      await back.look();
+      await t.pumpAndSettle();
+      expect(chip('Sky'), findsNothing);
+      expect(tiles(t).first, 'Mountains 1');
+      expect(find.text('See all'), findsWidgets);
+    });
+  });
+
+  group('Auto', () {
+    Map<String, Object?> at(String place, String ink, num shade) => {'place': place, 'ink': ink, 'shade': shade, 'head': ink, 'foot': ink};
+    List<BackgroundVideo> videos() => [
+          video('day', 'Day', loops: true, fit: {'story': at('top', 'dark', 0), 'post': at('bottom', 'light', 0.4), 'square': 'odd'}),
+          video('night', 'Night', fit: {for (final s in CardSize.values) s.name: at('bottom', 'light', 0.3)}),
+          video('old', 'Old'),
+        ];
+
+    /// The passage's place on the card (0 its top, 1 its foot), its ink, and the veil behind it.
+    (double, Color, double) look(WidgetTester t) {
+      final box = t.getRect(find.byType(ShareCard)), ayah = t.getRect(find.byType(QuranText)), text = t.widget<QuranText>(find.byType(QuranText));
+      final veils = [
+        for (final d in t.widgetList<DecoratedBox>(find.descendant(of: find.byType(ShareCard), matching: find.byType(DecoratedBox))))
+          if (d.decoration case BoxDecoration(boxShadow: [final s, ...])) s.color.a,
+      ];
+      return ((ayah.top - box.top) / box.height, text.color!, veils.firstOrNull ?? 0);
+    }
+
+    Future<void> choose(WidgetTester t, String name) async {
+      await tap(t, 'Background');
+      await tile(t, name);
+      back.arrive();
+      await t.pump();
+    }
+
+    testWidgets('the text takes its place, ink and veil from the video, for each size', (t) async {
+      await open(t, videos: videos());
+      await videosTool(t);
+      await choose(t, 'Day');
+      final shade = find.byType(BackgroundShade);
+      final (top, dark, none) = look(t);
+      expect((card(t).fit!.place, dark, none), (CardPlace.top, const Color(0xFF2A2116), 0));
+      expect(shade, findsNothing, reason: 'only the text has a veil');
+
+      await tap(t, 'Size');
+      await tap(t, 'Post');
+      final (low, white, veil) = look(t);
+      expect((card(t).fit!.place, white), (CardPlace.bottom, const Color(0xFFFFFFFF)));
+      expect(veil, closeTo(0.4, 0.005));
+      expect(low, greaterThan(top + 0.1));
+      expect(shade, findsNothing);
+
+      // Nothing to read for these two sizes: as before.
+      for (final size in ['Square', 'Wide']) {
+        await tap(t, size);
+        expect(card(t).fit, isNull);
+        expect(look(t).$2, const Color(0xFFFFFFFF));
+        expect(look(t).$3, 0);
+        expect(shade, findsOneWidget);
+      }
+      await tap(t, 'Story');
+      await choose(t, 'Old');
+      expect(card(t).fit, isNull);
+      expect(shade, findsOneWidget);
+
+      // A colour has no fit, whatever was chosen.
+      await t.drag(list, const Offset(0, 300));
+      await t.pumpAndSettle();
+      await tap(t, 'Colours');
+      expect((card(t).fit, card(t).overVideo), (null, false));
+    });
+
+    testWidgets('what the person set wins, also on the next video', (t) async {
+      await open(t, videos: videos());
+      await videosTool(t);
+      await choose(t, 'Day');
+      final top = look(t).$1;
+      await tap(t, 'Style');
+      await t.tap(find.text('Middle'));
+      await t.pump();
+      await tap(t, 'Ink and veil');
+      await t.tap(find.text('Strong'));
+      await t.pump();
+      void byHand(Color ink) {
+        final (place, now, veil) = look(t);
+        expect(place, greaterThan(top + 0.05));
+        expect(now, ink);
+        expect(veil, closeTo(0.62, 0.005));
+      }
+
+      byHand(const Color(0xFF2A2116));
+      await choose(t, 'Night');
+      byHand(const Color(0xFFFFFFFF)); // the ink was left on Auto
+      expect(card(t).text.place, CardPlace.middle);
+      await tap(t, 'Style');
+      await t.tap(find.byTooltip('All to Auto'));
+      await t.pump();
+      expect(look(t).$3, closeTo(0.3, 0.005));
+      expect(look(t).$1, greaterThan(top + 0.1));
+    });
+
+    testWidgets('the finished video is told whether its background loops', (t) async {
+      await open(t, videos: videos());
+      await videosTool(t);
+      await choose(t, 'Day');
+      await tap(t, 'Save');
+      await choose(t, 'Night');
+      await tap(t, 'Save');
+      expect(ex.made, ['/videos/day.mp4 1920 loops', '/videos/night.mp4 1920']);
+    });
+  });
+
+  for (final width in [320.0, 390.0]) {
+    for (final scale in [1.0, 1.3]) {
+      for (final light in [false, true]) {
+        testWidgets('the chooser fits: $width wide, text × $scale, ${light ? 'light' : 'dark'}', (t) async {
+          final file = Platform.environment['LIST'];
+          final real = file == null
+              ? null
+              : [
+                  for (final v in jsonDecode(File(file).readAsStringSync()) as List)
+                    if (v case {'id': final String id, 'name': final String name, 'group': final String group, 'fit': final Map<String, Object?> fit})
+                      video(id, name, group: group, fit: fit, loops: true),
+                ];
+          final videos = real ?? [...many({'Mountains': 9, 'Sky': 5, 'A group of 20 lettrs': 6}), video('long', 'A name as long as a name can be, forty', group: 'Sky')];
+          await open(t, videos: videos, size: Size(width, width == 320 ? 640 : 844), text: scale, light: light);
+          final name = 'chooser-${width.round()}-$scale-${light ? 'light' : 'dark'}';
+          await videosTool(t);
+          await shot(t, '$name-1-first');
+          for (final name in ['All', videos.first.group]) {
+            expect(t.getSize(chip(name)), isA<Size>().having((s) => s.height, 'height', greaterThanOrEqualTo(48)).having((s) => s.width, 'width', greaterThanOrEqualTo(48)));
+          }
+          await bring(t, videos.first.name, below: 96);
+          await tile(t, videos.first.name);
+          await shot(t, '$name-2-getting');
+          expect(t.getSize(find.widgetWithText(TextButton, 'Cancel')), isA<Size>().having((s) => s.width, 'width', greaterThanOrEqualTo(48)).having((s) => s.height, 'height', greaterThanOrEqualTo(40)));
+          back.fail('Could not get “${videos.first.name}”. Check the connection and try again.');
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 400));
+          await t.pump(const Duration(milliseconds: 400));
+          await shot(t, '$name-3-problem');
+          await tap(t, 'Try again');
+          back.arrive();
+          await t.pumpAndSettle();
+          await bring(t, videos.first.name, below: 96);
+          await shot(t, '$name-4-chosen');
+          await t.tap(chip(videos.first.group));
+          await t.pumpAndSettle();
+          await shot(t, '$name-5-group');
+        });
+      }
+    }
+  }
 
   for (final (width, scale) in [(360.0, 1.0), (360.0, 1.3), (320.0, 1.0)]) {
     testWidgets('fits a small phone: $width wide, text × $scale', (t) async {
@@ -474,9 +832,7 @@ void main() {
       back.fail('Could not get “Dunes at dusk”. Check the connection and try again.');
       await t.pump();
       await shot(t, 'small-${width.round()}-$scale-offline');
-      for (final button in ['Videos', 'Try again']) {
-        expect(t.getSize(find.ancestor(of: find.text(button), matching: find.byType(InkWell)).first).height, greaterThanOrEqualTo(32));
-      }
+      expect(t.getSize(find.widgetWithText(TextButton, 'Try again')).height, greaterThanOrEqualTo(40));
     });
   }
 }

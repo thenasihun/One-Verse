@@ -10,11 +10,14 @@ import '../../state/settings.dart';
 import '../sheets.dart';
 import '../study.dart';
 import '../widgets/common.dart';
+import '../widgets/line_icon.dart';
 
 /// The menu for one ayah: Bookmark, Tafseer, Share and Memorise (and, with
-/// an estimated place, Play from here), in a card that points at the ayah. It opens under the ayah, or above it when there
-/// is no room below.
-void showAyahMenu(BuildContext context, {required int surah, required int ayah, required GlobalKey anchor}) {
+/// an estimated place, Play from here), in a card that points at the ayah,
+/// which gets a faint gold ring while it is open. It opens under the ayah,
+/// or above it when there is no room below. [clearBelow] is what the
+/// screen keeps at its foot (its dock, say), which the menu does not cover.
+void showAyahMenu(BuildContext context, {required int surah, required int ayah, required GlobalKey anchor, double clearBelow = 150}) {
   final box = anchor.currentContext?.findRenderObject() as RenderBox?;
   final overlay = Overlay.of(context);
   final overlayBox = overlay.context.findRenderObject() as RenderBox?;
@@ -31,6 +34,7 @@ void showAyahMenu(BuildContext context, {required int surah, required int ayah, 
     pageBuilder: (ctx, _, _) => _AyahMenuLayer(
       anchor: rect,
       area: Offset.zero & overlayBox.size,
+      clearBelow: clearBelow,
       surah: surah,
       ayah: ayah,
       host: context,
@@ -43,10 +47,12 @@ void showAyahMenu(BuildContext context, {required int surah, required int ayah, 
 
 class _AyahMenuLayer extends StatefulWidget {
   final Rect anchor, area;
+  final double clearBelow;
   final int surah, ayah;
   final BuildContext host;
   final VoidCallback onClose;
-  const _AyahMenuLayer({required this.anchor, required this.area, required this.surah, required this.ayah, required this.host, required this.onClose});
+  const _AyahMenuLayer(
+      {required this.anchor, required this.area, required this.clearBelow, required this.surah, required this.ayah, required this.host, required this.onClose});
 
   @override
   State<_AyahMenuLayer> createState() => _AyahMenuLayerState();
@@ -56,7 +62,9 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
   late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 170))..forward();
   bool _closing = false;
 
-  static const _w = 300.0, _h = 76.0, _playH = 46.0;
+  // Four 70 × 56 buttons, 2 apart, in 5 of padding and a 1 border.
+  static const _item = 70.0, _itemH = 56.0, _gap = 2.0, _pad = 5.0;
+  static const _w = 4 * _item + 3 * _gap + 2 * _pad + 2, _h = _itemH + 2 * _pad + 2, _playH = 46.0;
 
   @override
   void dispose() {
@@ -81,19 +89,20 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
     final pb = widget.host.read<Playback>();
     final about = pb.estimated && pb.surah == widget.surah;
     final h = _h + (about ? _playH : 0);
-    final below = widget.anchor.bottom + 12 + h < widget.area.bottom - pad.bottom - 150;
+    final below = widget.anchor.bottom + 12 + h < widget.area.bottom - pad.bottom - widget.clearBelow;
     final top = below ? widget.anchor.bottom + 10 : math.max(pad.top + 8, widget.anchor.top - 10 - h);
     final left = (widget.anchor.center.dx - _w / 2).clamp(12.0, widget.area.width - _w - 12);
     final arrowX = (widget.anchor.center.dx - left).clamp(24.0, _w - 24);
     final s = context.watch<Settings>();
     final marked = s.bookmarkOf(widget.surah, widget.ayah) != null;
     final host = widget.host;
-    final items = <(IconData, String, VoidCallback)>[
-      (marked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, marked ? 'Bookmarked' : 'Bookmark', () => onBookmarkTap(host, widget.surah, widget.ayah)),
-      (Icons.article_outlined, 'Tafseer', () => showTafsirSheet(host, widget.surah, widget.ayah)),
-      (Icons.ios_share_rounded, 'Share', () => shareAyah(host, widget.surah, widget.ayah)),
+    // A bookmarked ayah's bookmark is filled.
+    final items = <(String, String, VoidCallback)>[
+      (LineIcons.bookmark, marked ? 'Bookmarked' : 'Bookmark', () => onBookmarkTap(host, widget.surah, widget.ayah)),
+      (LineIcons.tafseer, 'Tafseer', () => showTafsirSheet(host, widget.surah, widget.ayah)),
+      (LineIcons.share, 'Share', () => shareAyah(host, widget.surah, widget.ayah)),
       (
-        Icons.repeat_on_rounded,
+        LineIcons.memorise,
         'Memorise',
         () async {
           final pb = host.read<Playback>();
@@ -104,9 +113,22 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
         }
       ),
     ];
+    final edge = c.gold.withValues(alpha: 0.4);
     return Stack(children: [
       Positioned.fill(
         child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _close, child: const SizedBox.expand()),
+      ),
+      // The ayah the menu is for, ringed.
+      Positioned.fromRect(
+        rect: widget.anchor.inflate(4),
+        child: IgnorePointer(
+          child: FadeTransition(
+            opacity: _a,
+            child: DecoratedBox(
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(22), border: Border.all(color: c.gold.withValues(alpha: 0.08), width: 4)),
+            ),
+          ),
+        ),
       ),
       Positioned(
         left: left,
@@ -118,67 +140,76 @@ class _AyahMenuLayerState extends State<_AyahMenuLayer> with SingleTickerProvide
             scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: _a, curve: Curves.easeOutCubic)),
             alignment: Alignment(((arrowX / _w) * 2 - 1).toDouble(), below ? -1 : 1),
             child: Stack(clipBehavior: Clip.none, children: [
-              Material(
-                color: c.raised,
-                elevation: 12,
-                shadowColor: Colors.black,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.gold.withValues(alpha: 0.35))),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  if (about)
-                    InkWell(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
-                      onTap: () => _close(() => pb.seekToAboutAyah(widget.ayah)),
-                      child: Container(
-                        height: _playH,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
-                        child: Row(children: [
-                          Icon(Icons.play_arrow_rounded, size: 22, color: c.gold),
-                          const SizedBox(width: 8),
-                          Text('Play from here (about)', style: T.ui(13, w: FontWeight.w700, color: c.fg)),
-                        ]),
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: const [BoxShadow(color: Color(0x8C000000), blurRadius: 25, offset: Offset(0, 14))],
+                ),
+                child: Material(
+                  color: c.raised2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: edge)),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    if (about)
+                      InkWell(
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                        onTap: () => _close(() => pb.seekToAboutAyah(widget.ayah)),
+                        child: Container(
+                          height: _playH,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+                          child: Row(children: [
+                            Icon(Icons.play_arrow_rounded, size: 22, color: c.gold),
+                            const SizedBox(width: 8),
+                            Text('Play from here (about)', style: T.ui(13, w: FontWeight.w700, color: c.fg)),
+                          ]),
+                        ),
                       ),
-                    ),
-                  SizedBox(
-                    height: _h,
-                    child: Row(children: [
-                      for (final (icon, label, act) in items)
-                        Expanded(
-                          child: Semantics(
+                    // The border is drawn inside the padding: 1 more for it.
+                    Padding(
+                      padding: const EdgeInsets.all(_pad + 1),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                        for (final (icon, label, act) in items)
+                          Semantics(
                             button: true,
                             label: label,
                             excludeSemantics: true,
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(12),
                               onTap: () => _close(act),
-                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                Icon(icon, size: 22, color: c.gold),
-                                const SizedBox(height: 7),
-                                Text(label, style: T.ui(11.5, w: FontWeight.w700, color: c.fg)),
-                              ]),
+                              child: SizedBox(
+                                width: _item,
+                                height: _itemH,
+                                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                  LineIcon(icon, size: 20, color: c.gold, fill: marked && icon == LineIcons.bookmark),
+                                  const SizedBox(height: 4),
+                                  FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: T.ui(11, w: FontWeight.w700, color: c.fg))),
+                                ]),
+                              ),
                             ),
                           ),
-                        ),
-                    ]),
-                  ),
-                ]),
+                      ]),
+                    ),
+                  ]),
+                ),
               ),
+              // The point, centred on the edge that faces the ayah.
               Positioned(
-                left: arrowX - 7,
-                top: below ? -6.5 : null,
-                bottom: below ? null : -6.5,
+                left: arrowX - 6,
+                top: below ? -6 : null,
+                bottom: below ? null : -6,
                 child: Transform.rotate(
                   angle: math.pi / 4,
                   child: Container(
-                    width: 14,
-                    height: 14,
+                    width: 12,
+                    height: 12,
                     decoration: BoxDecoration(
-                      color: c.raised,
+                      color: c.raised2,
                       border: Border(
-                        left: below ? BorderSide(color: c.gold.withValues(alpha: 0.35)) : BorderSide.none,
-                        top: below ? BorderSide(color: c.gold.withValues(alpha: 0.35)) : BorderSide.none,
-                        right: below ? BorderSide.none : BorderSide(color: c.gold.withValues(alpha: 0.35)),
-                        bottom: below ? BorderSide.none : BorderSide(color: c.gold.withValues(alpha: 0.35)),
+                        left: below ? BorderSide(color: edge) : BorderSide.none,
+                        top: below ? BorderSide(color: edge) : BorderSide.none,
+                        right: below ? BorderSide.none : BorderSide(color: edge),
+                        bottom: below ? BorderSide.none : BorderSide(color: edge),
                       ),
                     ),
                   ),

@@ -189,6 +189,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   Reciter get reciter => _override ?? settings.reciter;
   /// Whether a chosen ayah can be played and followed. False for reciters
   /// whose surahs are single files without ayah timings, in Arabic mode.
+  @override
   bool get ayahWise => ayahWiseWith(reciter);
   bool ayahWiseWith(Reciter r) => settings.listenMode == ListenMode.translation || r.hasAyahSync;
 
@@ -521,6 +522,8 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       await player.setAudioSources(sources,
           initialIndex: idx < 0 ? 0 : idx, initialPosition: Duration(milliseconds: offsetMs));
       check();
+      final at = idx < 0 ? 0 : idx;
+      if (at + 1 < _startMs.length) surahPosition.value = Duration(milliseconds: _startMs[at] + offsetMs);
     }
     await player.setSpeed(settings.speed);
     _lastIndex = player.currentIndex;
@@ -920,10 +923,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       await play(surah, startAyah: a, autoplay: autoplay || player.playing);
       return;
     }
+    // The clock is set here too: paused, the player may report no position
+    // after a seek, and the times under the slider stayed at the old place.
     if (singleFile) {
       _expect(_fromMs(a));
       await player.seek(Duration(milliseconds: _fromMs(a)));
       _setAyah(a, Phase.arabic);
+      surahPosition.value = Duration(milliseconds: _fromMs(a));
     } else {
       final idx = items.indexWhere((p) => p.ayah == a);
       if (idx >= 0) {
@@ -932,6 +938,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         _lastIndex = idx;
         await player.seek(Duration.zero, index: idx);
         _setAyah(items[idx].ayah, items[idx].phase);
+        if (idx + 1 < _startMs.length) surahPosition.value = Duration(milliseconds: _startMs[idx]);
       }
     }
     // Cleared after every seek, also one that stays on the same file

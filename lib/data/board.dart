@@ -43,6 +43,14 @@ class Board {
     return f is Map ? {for (final e in f.entries) '${e.key}': _value(e.value)} : {};
   }
 
+  /// The bytes of a document in `pictures/`, if they begin like a JPEG or a WebP.
+  static Uint8List? picture(Object? document) {
+    final d = fields(document)['data'];
+    if (d is! Uint8List || d.length < 12) return null;
+    final webp = String.fromCharCodes(d, 0, 4) == 'RIFF' && String.fromCharCodes(d, 8, 12) == 'WEBP';
+    return webp || (d[0] == 0xFF && d[1] == 0xD8) ? d : null;
+  }
+
   static Object? _value(Object? v) {
     if (v is! Map || v.isEmpty) return null;
     final x = v.values.first;

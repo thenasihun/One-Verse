@@ -224,24 +224,16 @@ class NoticeBoard extends ChangeNotifier {
     Uint8List? bytes;
     await _safely(() async {
       final kept = (await CacheStore.instance.read(_pictureKey))?.data;
-      if (kept is Map && kept['id'] == id) bytes = _image(kept['document']);
+      if (kept is Map && kept['id'] == id) bytes = Board.picture(kept['document']);
     });
     if (bytes != null) return bytes;
     await _safely(() async {
       final document = await _get(Board.pictureUrl(id));
-      bytes = _image(document);
+      bytes = Board.picture(document);
       // One place for all: a new picture takes that of the old one.
       if (bytes != null && _fetching == id) unawaited(_safely(() => CacheStore.instance.write(_pictureKey, {'id': id, 'document': document})));
     });
     return bytes;
-  }
-
-  /// The bytes of a picture document, if they begin like a JPEG or a WebP.
-  static Uint8List? _image(Object? document) {
-    final d = Board.fields(document)['data'];
-    if (d is! Uint8List || d.length < 12) return null;
-    final webp = String.fromCharCodes(d, 0, 4) == 'RIFF' && String.fromCharCodes(d, 8, 12) == 'WEBP';
-    return webp || (d[0] == 0xFF && d[1] == 0xD8) ? d : null;
   }
 
   // ------------------------------------------------------------------ helpers
