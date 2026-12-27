@@ -51,7 +51,21 @@ class Settings extends ChangeNotifier {
 
   Reciter get reciter => reciterById(reciterId);
   Reciter get translationVoice => reciterById(translationVoiceId);
-  TafsirBook get tafsir => tafsirById(tafsirId != 0 ? tafsirId : defaultTafsirFor(translationId));
+
+  /// The book chosen, or the one for the translation's language.
+  TafsirBook get chosenTafsir => tafsirById(tafsirId != 0 ? tafsirId : defaultTafsirFor(translationId));
+
+  /// The book that opens: [chosenTafsir] unless the admin panel hid it. Then
+  /// the one for the translation's language, another in that language, or
+  /// the first one shown.
+  TafsirBook get tafsir {
+    final chosen = chosenTafsir;
+    if (!chosen.hidden) return chosen;
+    final lang = tafsirById(defaultTafsirFor(translationId));
+    if (!lang.hidden) return lang;
+    final shown = tafsirBooks.where((b) => !b.hidden);
+    return shown.where((b) => b.language == lang.language).firstOrNull ?? shown.firstOrNull ?? chosen;
+  }
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();

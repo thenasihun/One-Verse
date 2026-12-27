@@ -112,15 +112,15 @@ void main() {
               ],
             });
       final repo = QuranRepository(store: MemoryCacheStore(), api: api);
-      final t = (await repo.timing(sudais, 3))!;
-      expect(t.audioUrl, 'https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/003.mp3');
-      expect(t.ayahs[143].from, 720000, reason: '3:144 starts where that recording has it');
+      final t = (await repo.timing(sudais, 4))!;
+      expect(t.audioUrl, 'https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/004.mp3');
+      expect(t.ayahs[143].from, 720000, reason: 'each ayah starts where that recording has it');
       expect((await repo.timing(sudais, 2))!.audioUrl, contains('quranicaudio'), reason: 'other surahs are unchanged');
     });
 
-    test('Al-Baqarah by Abdul Basit plays from ayah files', () async {
+    test('Al-Baqarah by Abdul Basit plays from ayah files when our timings cannot be had', () async {
       final basit = reciterById('ar.abdulbasitmurattal');
-      final repo = QuranRepository(store: MemoryCacheStore(), api: _FakeApi((_, _) async => fail('no request is needed')));
+      final repo = QuranRepository(store: MemoryCacheStore(), api: _FakeApi((_, _) async => throw const NetworkException('No internet connection', offline: true)));
       expect(await repo.timing(basit, 2), isNull);
       expect(basit.ayahEdition, isNotNull);
     });
@@ -138,10 +138,11 @@ void main() {
       }
     });
 
-    test('a replaced surah has no word sync, the others keep theirs', () {
+    test('a surah played from a replacement has no word sync, the others keep theirs', () {
       for (final r in reciters) {
         for (var n = 1; n <= 114; n++) {
-          expect(r.hasWordSyncIn(n), r.hasWordSync && r.timingFor(n) == r.timing, reason: '${r.id} $n');
+          final t = r.timingFor(n);
+          expect(r.wordSyncIn(n), r.hasWordSync && (t == r.timing || t?.kind == TimingKind.hosted), reason: '${r.id} $n');
         }
       }
     });
@@ -158,13 +159,13 @@ void main() {
 
     test('timings saved for the old recording are not reused', () async {
       final store = MemoryCacheStore();
-      await store.write('timing_${sudais.id}_3', SurahTiming('https://old/3.mp3', const [AyahTiming(0, 1, [])]).toJson());
+      await store.write('timing_${sudais.id}_4', SurahTiming('https://old/4.mp3', const [AyahTiming(0, 1, [])]).toJson());
       final repo = QuranRepository(
           store: store,
           api: _FakeApi((_, _) async => [
                 {'ayah': 1, 'start_time': 10, 'end_time': 20},
               ]));
-      expect((await repo.timing(sudais, 3))!.audioUrl, startsWith('https://cdn.mp3quran.net/'));
+      expect((await repo.timing(sudais, 4))!.audioUrl, startsWith('https://cdn.mp3quran.net/'));
     });
 
     test('a saved copy of the old recording is removed, everything else is kept', () async {
@@ -187,7 +188,7 @@ void main() {
       expect(File('${audio.path}/3.mp3').existsSync(), isFalse);
 
       // The new recording is saved under its own name and survives a restart.
-      File('${audio.path}/3_r2.mp3').writeAsBytesSync(List.filled(10, 1));
+      File('${audio.path}/3_q1.mp3').writeAsBytesSync(List.filled(10, 1));
       dl.debugAddRecord(DownloadRecord(3, sudais.id, const [], null, 10, DateTime(2026)));
       final again = Downloads(QuranRepository(store: store))..useNativeDownloader = false;
       await again.init();
