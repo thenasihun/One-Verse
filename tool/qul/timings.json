@@ -1,0 +1,16 @@
+{
+  "about": "Surahs that play Quran.com's recording with QUL's word timings, because Quran.com's own timings were made for an older copy of the file. Checked on 2026-12-27 with check_timings.py: the share of ayah ends that fall in a pause of the recording, with QUL's timings and with Quran.com's. The other replaced surahs (Sudais 4 and 29, Dosari 50 and 92, Rifai 16, Tunaiji 10) keep their mp3quran.net recording: QUL's timings end where Quran.com's file does not.",
+  "reciters": {
+    "ar.abdurrahmaansudais": {"qul": "abdur-rahman-as-sudais", "qdc": 3, "surahs": {"3": [0.985, 0.859], "5": [0.983, 0.714], "28": [0.977, 0.828]}},
+    "ar.shaatree": {"qul": "abu-bakr-al-shatri-surah-by-surah", "qdc": 4, "surahs": {"10": [1, 0.537], "17": [1, 0.6], "59": [1, 0.609]}},
+    "ov.tunaiji": {"qul": "khalifah-taniji", "qdc": 161, "surahs": {"72": [1, 0.741]}},
+    "ar.abdulbasitmurattal": {"qul": "abdul-basit-abdul-samad-murattal-surah-by-surah", "qdc": 2, "surahs": {"2": [1, 0.404]}}
+  },
+  "fixes": {
+    "about": "Measured by hand where QUL's timing is off. 28:1 (ta sin mim) is recited from 0.7 s to 6.7 s, with a pause until 7.1 s; QUL ends it at 2.3 s.",
+    "ar.abdurrahmaansudais": {
+      "28:1": {"timestamp_to": 6900, "segments": [[1, 700, 6700]]},
+      "28:2": {"timestamp_from": 6900, "first_word_from": 7100}
+    }
+  }
+}
