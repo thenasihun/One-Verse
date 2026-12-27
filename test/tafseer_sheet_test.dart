@@ -227,8 +227,8 @@ void main() {
     expect(inPicker(find.text('4 books')), findsOneWidget);
     expect(inPicker(find.text('3 books')), findsOneWidget);
     expect(inPicker(find.text('بیان القرآن')), findsOneWidget, reason: 'the name as the book writes it');
-    expect(t.getSemantics(_label('Bayan ul Quran, Dr. Israr Ahmad')), containsSemantics(isChecked: true, isInMutuallyExclusiveGroup: true));
-    expect(t.getSemantics(_label('Tafsir Ibn Kathir, Hafiz Ibn Kathir')), containsSemantics(isChecked: false));
+    expect(t.getSemantics(_label('Bayan ul Quran, Dr. Israr Ahmad')), isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true));
+    expect(t.getSemantics(_label('Tafsir Ibn Kathir, Hafiz Ibn Kathir')), isSemantics(isChecked: false));
 
     await t.tap(find.text('Ibn Kathir (Abridged)'));
     await t.pumpAndSettle();
@@ -253,7 +253,7 @@ void main() {
       await t.pump();
     }
     expect(s.tafsirZoom, tafsirZoomMin);
-    expect(t.getSemantics(_label('Smaller text')), containsSemantics(isEnabled: false, hasEnabledState: true));
+    expect(t.getSemantics(_label('Smaller text')), isSemantics(isEnabled: false, hasEnabledState: true));
   });
 
   testWidgets('the bookmark button keeps this tafseer in Bookmarks, and removes it with Undo', (t) async {
@@ -332,6 +332,31 @@ void main() {
     expect(s.bookmarks, hasLength(1), reason: 'the same lines, now with a note');
     expect(s.bookmarks.single.note, 'A pause, not an end');
     expect(find.text('Note saved to Bookmarks'), findsOneWidget);
+  });
+
+  testWidgets('lines chosen across paragraphs are kept one per line', (t) async {
+    _phone(t);
+    final (s, repo) = await _world(book: 169);
+    await _open(t, s, repo);
+    await t.tap(find.byTooltip('Open full height'));
+    await t.pumpAndSettle();
+    final from = find.textContaining('In this Ayah Allah named');
+    final to = find.textContaining('Death is a pause');
+    await t.ensureVisible(to);
+    await t.pumpAndSettle();
+    final g = await t.startGesture(t.getTopLeft(from) + const Offset(12, 10));
+    await t.pump(const Duration(milliseconds: 700));
+    await g.moveTo(t.getBottomRight(to) - const Offset(12, 10));
+    await t.pump();
+    await g.up();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Save'));
+    await t.pump();
+    final lines = s.bookmarks.single.lines.split('\n');
+    expect(lines.length, greaterThanOrEqualTo(2), reason: s.bookmarks.single.lines);
+    expect(lines.first, startsWith('In this Ayah'));
+    expect(lines.last, startsWith('Death is a pause'));
+    expect(find.text('Al-Mulk 67:2 · Ibn Kathir (Abridged) · ${lines.length} lines'), findsOneWidget);
   });
 
   testWidgets('loading, offline and error, each with a way on', (t) async {
