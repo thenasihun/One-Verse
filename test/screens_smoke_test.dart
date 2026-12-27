@@ -39,6 +39,8 @@ import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/listen/listen_screen.dart';
 import 'package:oneverse/ui/playlists_screen.dart';
 import 'package:oneverse/ui/screens/about_screen.dart';
+import 'package:oneverse/ui/screens/download_settings_screen.dart';
+import 'package:oneverse/ui/screens/library_reciter_screen.dart';
 import 'package:oneverse/ui/share_studio.dart';
 import 'package:oneverse/ui/widgets/card_text.dart';
 import 'package:oneverse/ui/sheets.dart';
@@ -711,6 +713,21 @@ void main() {
     _case('Progress · notifications blocked, a month back · $x', reciter: 'ar.alafasy', scale: scale, open: _progressBlocked);
     _case('Playlists · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const PlaylistsScreen()));
     _case('About · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const AboutScreen()));
+    // The Library's own pages, on a phone with surahs of several reciters saved.
+    _case('Library: reciter page · $x', reciter: 'ar.alafasy', scale: scale, open: _home(const LibraryReciterScreen('ar.alafasy')));
+    _case('Library: complete reciter page · $x', reciter: 'ar.alafasy', scale: scale, open: _home(const LibraryReciterScreen('ar.minshawi')));
+    _case('Library: select to remove · $x', reciter: 'ar.alafasy', scale: scale, open: (t, w) async {
+      await _home(const LibraryReciterScreen('ar.alafasy'))(t, w);
+      await t.tap(find.bySemanticsLabel('Select surahs to remove'));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel(RegExp(r'^Al-Faatiha, ')));
+      await t.pump();
+    });
+    _case('Library: download settings · $x', reciter: 'ar.alafasy', scale: scale, open: _home(const DownloadSettingsScreen()));
+    _case('Library · offline · $x', reciter: 'ar.alafasy', scale: scale, open: (t, w) async {
+      NetworkStatus.instance.debugSet(NetKind.offline);
+      await _tab(3)(t, w);
+    });
     // A long surah far in: three-digit ayah numbers on the card and the strip.
     _case('Listen: player · Al-Baqarah 255 · $x', reciter: 'ar.alafasy', scale: scale, surah: 2, ayah: 255, open: _listen(ListenView.player));
     _case('Listen: ayah list · Al-Baqarah 255 · $x', reciter: 'ar.alafasy', scale: scale, surah: 2, ayah: 255, open: _listen(ListenView.list, surah: 2));

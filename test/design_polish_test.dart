@@ -38,6 +38,13 @@ class _FakeDownloads extends Downloads {
 
   @override
   Future<void> removeReciter(String reciterId) async => removed.add(reciterId);
+
+  @override
+  Future<int> streamCacheBytes() async => 0;
+
+  /// No network in tests: the size of a whole download is not known.
+  @override
+  Future<int?> estimateQuranBytes(Reciter r, {Reciter? voice}) async => null;
 }
 
 DownloadRecord _rec(int surah, String reciterId) => DownloadRecord(surah, reciterId, const ['en.sahih'], null, 15 << 20, DateTime(2026));
@@ -126,8 +133,16 @@ void main() {
       expect(find.textContaining('All 95 recorded surahs play without internet'), findsOneWidget);
       expect(find.textContaining('95 recorded surahs · '), findsWidgets);
 
-      await t.tap(find.text('Complete Quran'));
-      await t.pump();
+      // Choosing them again from their page in the Library.
+      settings.update((x) => x.reciterId = 'ar.alafasy');
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel(RegExp('^${r.name}, ')));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('More: remove all of ${r.name}, check saved files'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Listen with ${r.name}'));
+      await t.pumpAndSettle();
+      expect(settings.reciterId, id);
       expect(find.text('${r.name} chosen · all 95 recorded surahs play offline'), findsOneWidget);
       expect(pb.reloads, 1, reason: 'a surah that is playing goes on in the new voice');
     });
@@ -136,13 +151,17 @@ void main() {
       phone(t);
       await t.pumpWidget(app);
       await t.pumpAndSettle();
-      expect(find.text('Recitations 0 KB'), findsOneWidget);
+      expect(find.text('One Verse uses'), findsNothing, reason: 'nothing saved yet');
+      final name = reciterById('ar.alafasy').name;
       dl.add(_rec(1, 'ar.alafasy'));
       await t.pumpAndSettle();
-      expect(find.text('Recitations 15.0 MB'), findsOneWidget);
+      expect(find.text('One Verse uses'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Storage: $name 15 MB')), findsOneWidget);
+      expect(find.text('1 surah · 15 MB'), findsOneWidget);
       dl.add(_rec(2, 'ar.alafasy'));
       await t.pumpAndSettle();
-      expect(find.text('Recitations 30.0 MB'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('^Storage: $name 30 MB')), findsOneWidget);
+      expect(find.text('2 surahs · 30 MB'), findsOneWidget);
     });
 
     testWidgets('"Remove all" asks first', (t) async {
@@ -152,14 +171,13 @@ void main() {
       }
       await t.pumpWidget(app);
       await t.pumpAndSettle();
-      await t.tap(find.text('By reciter'));
-      await t.pumpAndSettle();
       final name = reciterById('ar.alafasy').name;
-      await t.tap(find.descendant(of: find.byType(ExpansionTile), matching: find.text(name)));
+      await t.tap(find.bySemanticsLabel(RegExp('^$name, ')));
       await t.pumpAndSettle();
 
+      final more = find.byTooltip('More: remove all of $name, check saved files');
       final removeAll = find.text('Remove all of $name');
-      await t.ensureVisible(removeAll);
+      await t.tap(more);
       await t.pumpAndSettle();
       await t.tap(removeAll);
       await t.pumpAndSettle();
@@ -168,6 +186,8 @@ void main() {
       await t.pumpAndSettle();
       expect(dl.removed, isEmpty);
 
+      await t.tap(more);
+      await t.pumpAndSettle();
       await t.tap(removeAll);
       await t.pumpAndSettle();
       await t.tap(find.text('Remove'));

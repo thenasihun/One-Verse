@@ -123,6 +123,19 @@ reminder is opt-in and easy to turn off. Word the streak saver gently ("A few mi
   word timings when the reciter has them. Other translations and the translation voice are optional extras.
 - Files stay organised as `Music/OneVerse/<language>/<reciter>/<surah>/` so content creators can find clips.
 - Show total size before downloading and progress per item while downloading.
+- The Library tab (Library board): Bookmarks and Playlists at the top; "One Verse uses" with a bar and
+  legend of the real sizes per reciter, "Text and timings" and "Auto-saved plays", and the phone's free
+  space (Android only, read with `StatFs` on the app's files folder; the pill is hidden when it cannot be
+  read); the Complete Quran card with a ring, one big Pause / Resume and Cancel; the saved reciters, the
+  one in use first. Offline it says what still plays, and the Complete Quran waits for a connection.
+- A reciter's page lists their saved surahs (length when known on the phone, and size); tap to play,
+  Select to remove some, "Save the other N surahs" saves the rest as one complete download. The ⋯ menu:
+  listen with them, remove all of them, check their files. A reciter the admin panel hid stays listed
+  so their files can be removed, but is not chosen or saved.
+- Download settings (the gear): Wi-Fi only (also changes a download under way), translation audio too,
+  Auto-save what you play (the stream cache, up to 400 MB: off keeps nothing new, and what was kept can
+  be cleared), keep the Quran text in sync on Wi-Fi, check saved files, remove all downloads. No quality
+  choice: almost every recitation comes in one quality.
 - If the text, translations or audio come from Quran Foundation, the offline copy must be kept through
   Content Sync and refreshed at least weekly (see `quran-foundation-api.md`). Fonts may be bundled with
   credit. Audio from alquran.cloud or mp3quran follows those sources' terms.

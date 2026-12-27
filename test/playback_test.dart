@@ -1197,4 +1197,39 @@ void main() {
     expect(audio.uris.last, contains(saved.path));
     expect((p.syncLabel, p.wordExact), ('Word sync', true));
   });
+
+  group('Auto-save what you play', () {
+    for (final keep in [true, false]) {
+      test(keep ? 'on, a streamed surah is kept for next time' : 'off, a streamed surah is not kept', () async {
+        final dl = _KeptDownloads(repo);
+        final p = Playback(
+          repo: repo,
+          settings: settings,
+          downloads: dl,
+          log: log,
+          sync: OfflineSync(repo),
+          handler: OvAudioHandler(AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false)),
+        );
+        addTearDown(p.dispose);
+        repo.timings['ar.alafasy'] = _timed;
+        settings.update((s) {
+          s.reciterId = 'ar.alafasy';
+          s.listenMode = ListenMode.arabic;
+          s.keepPlays = keep;
+        });
+        await p.play(67);
+        await _settle();
+        expect(audio.uris.last, endsWith('/timed/67.mp3'), reason: 'streamed');
+        expect(dl.kept, keep ? [67] : isEmpty);
+      });
+    }
+  });
+}
+
+/// Notes the streams it is asked to keep.
+class _KeptDownloads extends Downloads {
+  _KeptDownloads(super.repo);
+  final kept = <int>[];
+  @override
+  Future<void> cacheStream(String reciterId, int n, String url, {String? recording}) async => kept.add(n);
 }
