@@ -14,9 +14,12 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it | The next release |
 | Deletion requests | "Delete my data" from the app arrives here. "Delete at Google" passes a request on; the page shows which ones are due | The next release. Until then people send an email |
 | Video backgrounds | The videos in Share › Video › Background: groups, order, on or off, names, and where the text goes on each | The next release |
+| Home suggestions | The cards under "For this moment" on Home and the verse of the day: for each part of the day, Friday, each Hijri month and special day, Discover and the verses, the app's own list or one of ours. Order, surah or passage, the small line, title and why | The next release |
+| Mood | The feelings and moments of the Mood screen: groups, order, names in English and Urdu, on or off, which are on Home, and the passages of each, checked one by one with a note. Everything in it is public once published, the notes too | When the Mood screen is built |
+| Reciters, translations and tafseer | Hide a reciter, a translation voice, a translation or a tafseer book, and choose the recording of a surah that has more than one: as built in, Quran.com with its own timings, Quran.com with QUL's timings, or the other recording. See "Reciters, translations and tafseer" below | The next release |
 
-**Notice board and App update:** people see a change the next time they open the app, but the app looks at most once every
-15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
+**Notice board, App update, Home suggestions and Reciters, translations and tafseer:** people see a change the next time they open the app, but
+the app looks at most once every 15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
 
 ## Where the code is
 
@@ -29,7 +32,11 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | The update card and the important update | `lib/state/app_update.dart`, `lib/ui/widgets/update_card.dart`, `PlayUpdates.kt` |
 | Deletion requests in the app | `lib/data/deletion.dart`, `lib/ui/stats_sheet.dart` |
 | Video backgrounds in the app | `lib/data/backgrounds.dart`, `lib/ui/widgets/background_*.dart`, the end of `lib/data/exporter.dart` |
+| Home's suggestions | The app's own lists in `assets/data/home.json`; `lib/data/recommend.dart` chooses from them or from ours, `lib/state/home_picks.dart` looks for ours |
 | The website with the videos | `tool/videos/` |
+| The first Mood lists, and the QUL topics the Mood page suggests passages from | `tool/qul/site.mjs`, on the website `nasihun-one-verse-data.web.app`. The Mood page needs it online |
+| What is hidden, in the app | `lib/data/catalog_choices.dart`, `lib/state/catalog_board.dart`; the reciters, voices and recordings themselves in `lib/data/catalog.dart`, the tafseer books in `lib/data/tafsir.dart` |
+| The website with QUL's timings | `tool/qul/` |
 | Who may read and write | `firestore.rules`, tested by `tool/rules_test/` |
 | Hosting, database location, emulators | `firebase.json` |
 
@@ -37,8 +44,11 @@ In the database:
 
 | Where | What | Who reads it | Who writes it |
 |---|---|---|---|
-| `board/live` | The notice and the important update | Anyone: the app has no sign-in | Admins |
+| `board/live` | The notice and the important update, and `stamps`: when Home suggestions and the catalog were last published. See "What the free plan carries" | Anyone: the app has no sign-in | Admins |
 | `board/videos` | The list of video backgrounds | Anyone | Admins |
+| `board/home` | Our lists of Home's suggestions, one field for each list that is not the app's own | Anyone | Admins |
+| `board/mood` | The feelings and moments, with their passages | Anyone | Admins |
+| `board/catalog` | The reciters, translation voices, translations and tafseer books hidden, and the recording chosen for a surah | Anyone | Admins |
 | `pictures/` | The notice's picture, and a small one of each video | Anyone | Admins |
 | `deletions/` | The codes of installs that asked for deletion | Admins | Anyone can add one, nobody can change it but an admin |
 | `sent/`, `phones/` | The notifications that were sent, and our own test phones | Admins | Admins |
@@ -134,9 +144,13 @@ the role.
 
 ## Deploy the rules and the page
 
-After each change in `firestore.rules` or `admin/`. From the root of the repository:
+After each change in `firestore.rules` or `admin/`. From the root of the repository, **on `main`**:
 
-1. Test the rules: `rules_test.mjs`, `sent.mjs` and `lists.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
+> A rules deploy replaces all the rules at once, and a hosting deploy the whole page. Deploy only from `main`, after its
+> branches are merged: from an older branch, the pages and rules it does not have (Mood, Home suggestions, the catalog…)
+> would be gone until the next deploy from `main`.
+
+1. Test the rules: `rules_test.mjs`, `sent.mjs`, `lists.mjs`, `mood.mjs`, `home.mjs` and `catalog.mjs` in `tool/rules_test/`. The command is at the top of each. Then the
    page: see [admin/README.md](../admin/README.md#test).
 2. Look that `firebase.json` still says `"location": "europe-west3"` under `firestore`.
 3. `npx firebase-tools deploy --only firestore:rules,hosting --project nasihun-one-verse`. It runs `admin/build.mjs` by
@@ -229,6 +243,40 @@ shows its colours, and videos already on a phone go on working. See how much is 
 Before many people have the release, move the files to a place without that limit. Only the links change, so the app needs no
 update: a different `HOST` in `admin/public/pages/videos.js` and `tool/videos/site.mjs`, then **Take the newer** in the panel.
 
+## Reciters, translations and tafseer
+
+The page has three tabs: **Reciters**, **Translations** and **Tafseer**. Each has a search, a **Shown** switch on every row,
+and **Hidden** to see only what is hidden. **Publish changes** writes all three at once, in one document; phones take it the
+next time the app looks for news, as for the notice board. One of each kind always stays shown: the page does not hide the
+last one, and the app treats a list that hides all of a kind as hiding none.
+
+- **Reciters,** in the order of the app. Only the 16 surahs in section 2.6 of [reciters-and-sources.md](reciters-and-sources.md)
+  have more than one recording. Each shows what is built in, and for the 8 on our data site the share of ayah ends that fall
+  in a pause of the recording with QUL's timings and with Quran.com's. **As built in** follows `catalog.dart`, also after an
+  app update changes it. QUL's timings are offered only where our data site has the file (`tool/qul/timings.json`). A copy
+  saved of another recording is no longer counted as saved; its file is kept as a played one, so it still plays offline.
+- **Translations:** the voices that read a translation aloud, then alquran.cloud's translations by language, the list the app
+  gets. **All languages** narrows it to one. When alquran.cloud does not answer, the page shows only what is hidden, so it
+  can still be shown again; **Try again** loads the list. A hidden translation alquran.cloud no longer lists stays under
+  "Hidden, not in the list".
+- **Tafseer:** the 9 books by language. "Opens first" marks the book a reader of that language gets when they never chose one.
+
+What is hidden leaves every list, picker and chip in the app. Someone who had it chosen gets another one, and is told so
+once, in one message for all of them:
+
+| Hidden | Instead |
+|---|---|
+| Reciter | The first reciter still shown: Mishary Alafasy, unless he is hidden too. What is saved of a hidden reciter stays in Library, to be removed; it does not play until they are shown again |
+| Translation voice | The voice of their translation, else the first voice still shown |
+| Translation | The app's own one in the same language (Saheeh International, Muhammad Asad, Fateh Muhammad Jalandhry), else Saheeh International, else any one shown. Its voice comes with it |
+| Tafseer book | The one that opens first for the language of their translation, else another one shown in that language, else the first one shown |
+
+The database takes at most 100 reciters, 50 voices, 300 translations and 50 books hidden, and 500 recordings chosen.
+
+QUL's timings are on `https://nasihun-one-verse-data.web.app`, made by `tool/qul/site.mjs` (the commands are at its top). When a
+phone cannot reach it and has not kept the timings yet, the surah plays the recording built in before them (mp3quran.net, or
+Abdul Basit's ayah files) with ayah sync, and saving it waits until the site answers.
+
 ## Test a notice
 
 - **While writing:** the page shows the card as you type.
@@ -261,7 +309,7 @@ Firebase project itself can change everything, with or without this list. Remove
 
 | | Free | Google's page |
 |---|---|---|
-| Reads | 50,000 a day. One look by the app is one read, and one more the first time for a picture | [Firestore](https://firebase.google.com/docs/firestore/quotas) |
+| Reads | 50,000 a day. One look by the app is one read, `board/live`. See below | [Firestore](https://firebase.google.com/docs/firestore/quotas) |
 | Writes, deletes | 20,000 a day each. Publishing takes one or two writes | The same page |
 | Stored | 1 GiB | The same page |
 | Sent by the database | 10 GiB a month | The same page |
@@ -271,6 +319,23 @@ Firebase project itself can change everything, with or without this list. Remove
 | Reports of Google Analytics | Free, with a [limit for each hour and day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) that one or two people do not reach. If they do, the page says so | Data API |
 
 The day starts again around midnight in California. How many people this carries is worked out in
-[admin-panel-plan.md](admin-panel-plan.md#1-notice-board). To see what is used: **Databases & Storage** › **Firestore** ›
+[admin-panel-plan.md](admin-panel-plan.md#1-notice-board): one read for each look, so at three looks a day about 16,000 people.
+
+**The reads of one look.** The app reads `board/live`, and `board/home` and `board/catalog` only when they changed. When the
+Home suggestions page or the Reciters, translations and tafseer page publishes, it also sets its stamp in `board/live`
+(`stamps.home`, `stamps.catalog`, the time in milliseconds), in the same step. A phone reads one of the two again only when its
+stamp is not the one it read it with (`lib/state/stamped_document.dart`):
+
+| When | Reads |
+|---|---|
+| A look, usually | 1: `board/live` |
+| The first look after Home suggestions or the catalog was published | 2, or 3 if both were. Once for each phone |
+| The first look on a phone, or after its data was cleared | 3, and one for the notice's picture |
+| A new notice with a picture | 1 more, once for each phone |
+| `board/live` has no stamps (written by an older panel) or odd ones | `board/home` and `board/catalog` at most once in 6 hours each, until the next publish there sets them again |
+| Versions of the app before the stamps | 3 at every look, until people update |
+
+Opening Background for a shared video reads `board/videos` too, at most once in 15 minutes. A publish that fails changes no stamp,
+and a read that fails is tried again at the next look. To see what is used: **Databases & Storage** › **Firestore** ›
 [**Usage**](https://firebase.google.com/docs/firestore/pricing). Only one database in a project is free, so do not create
 a second one.

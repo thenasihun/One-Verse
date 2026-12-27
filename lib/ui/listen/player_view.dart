@@ -195,7 +195,7 @@ class _ArtCard extends StatelessWidget {
     final foldOpacity = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
     final meaning = translationVoiceLine(s, pb);
     final rec = pb.reciter;
-    final sync = pb.mode == ListenMode.translation ? 'Meaning only' : rec.syncLabel;
+    final sync = pb.mode == ListenMode.translation ? 'Meaning only' : pb.syncLabel;
     final white82 = Colors.white.withValues(alpha: 0.82);
     return Art(
       seed: pb.surah,
@@ -408,8 +408,8 @@ class _PlayerBody extends StatelessWidget {
                   Icon(Icons.queue_music_rounded, color: c.gold, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text('${pb.run!.name} · ${pb.runIndex + 1} of ${pb.run!.items.length}'
-                        '${pb.runIndex + 1 < pb.run!.items.length ? ' · next: ${repo.surah(pb.run!.items[pb.runIndex + 1].surah).nameEn}' : ''}',
+                    child: Text('${pb.run!.name} · ${pb.runStep} of ${pb.run!.items.length}'
+                        '${pb.runNext != null ? ' · next: ${repo.surah(pb.runNext!.surah).nameEn}' : ''}',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13, w: FontWeight.w700, color: c.fg)),
                   ),
                 ]),

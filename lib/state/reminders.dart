@@ -44,6 +44,59 @@ SpecialDay? specialDayOn(DateTime d) {
   return l.isEmpty ? null : l.first;
 }
 
+/// A reminder the phone is to show: when, and which one ([what] is its name
+/// on the Progress screen, or the special day's or the playlist's).
+typedef PlannedReminder = ({DateTime when, String what});
+
+/// The special days from a day on, worked out once a day.
+(String, List<SpecialDay>)? _specialMemo;
+
+/// The first reminder after [now], by the same rules as
+/// [Reminders.reschedule] plans them. Keep the two in step. Null when none
+/// is on.
+PlannedReminder? nextReminder(Settings s, {required DateTime now, required bool todayCounts, required int streak}) {
+  final out = <PlannedReminder>[];
+  DateTime at(int hour, int minute, {int? weekday}) {
+    var t = DateTime(now.year, now.month, now.day, hour, minute);
+    while (t.isBefore(now) || (weekday != null && t.weekday != weekday)) {
+      t = DateTime(t.year, t.month, t.day + 1, hour, minute);
+    }
+    return t;
+  }
+
+  final r = s.reminders;
+  if (r['daily'] == true) out.add((when: at(s.dailyTime.hour, s.dailyTime.minute), what: 'Daily reminder'));
+  if (r['streak'] == true && streak > 0) {
+    if (!todayCounts && now.hour < 20) {
+      out.add((when: at(20, 0), what: 'Before your streak breaks'));
+    } else if (todayCounts) {
+      out.add((when: DateTime(now.year, now.month, now.day + 1, 20), what: 'Before your streak breaks'));
+    }
+  }
+  if (r['kahf'] == true) out.add((when: at(7, 15, weekday: DateTime.friday), what: 'Al-Kahf on Friday'));
+  if (r['mulk'] == true) out.add((when: at(22, 30), what: 'Al-Mulk before sleep'));
+  for (final p in s.playlists) {
+    if (!p.remind || p.items.isEmpty) continue;
+    final h = p.remindAt ~/ 60, m = p.remindAt % 60;
+    for (final int? d in p.daily ? const [null] : p.days.toList()) {
+      out.add((when: at(h, m, weekday: d), what: p.name));
+    }
+  }
+  if (r['special'] == true) {
+    final day = '${now.year}-${now.month}-${now.day}';
+    final memo = _specialMemo?.$1 == day ? _specialMemo!.$2 : (_specialMemo = (day, upcomingSpecialDays(now).take(20).toList())).$2;
+    for (final d in memo) {
+      final when = DateTime(d.date.year, d.date.month, d.date.day, d.surah == 97 ? 21 : 6, 30);
+      if (when.isAfter(now)) {
+        out.add((when: when, what: d.title));
+        break;
+      }
+    }
+  }
+  out.sort((a, b) => a.when.compareTo(b.when));
+  return out.firstOrNull;
+}
+
 /// Opt-in reminders. Wording is gentle by design: no countdowns. The streak
 /// reminder comes only when there is a streak and today has not counted yet.
 class Reminders {
@@ -99,10 +152,56 @@ class Reminders {
   }
 
   Future<bool> requestPermission() async {
+    if (_debugAllowed != null) return _debugAllowed = _debugAllowed! || _debugGrants;
     if (!_ready) return false;
     final a = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     final i = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
     return (await a?.requestNotificationsPermission()) ?? (await i?.requestPermissions(alert: true, sound: true)) ?? true;
+  }
+
+  /// Whether the phone lets One Verse show notifications. Null where that
+  /// cannot be known (the web, or the plugin did not start).
+  Future<bool?> notificationsAllowed() async {
+    if (_debugAllowed != null) return _debugAllowed;
+    await initialized;
+    if (!_ready) return null;
+    if (_android case final a?) return a.areNotificationsEnabled();
+    if (_plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>() case final i?) {
+      return (await i.checkPermissions())?.isEnabled;
+    }
+    return null;
+  }
+
+  /// "Turn on": asks for the permission; where the phone no longer asks (it
+  /// was refused before), opens One Verse's notification settings. True when
+  /// notifications are allowed now; after the settings, the caller checks
+  /// again when the app comes back.
+  Future<bool> allowNotifications() async {
+    if (await requestPermission()) return true;
+    if (_debugAllowed != null) {
+      debugSettingsOpened++;
+      return false;
+    }
+    if (!_ready) return false;
+    final i = _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
+    await (_android?.openAppNotificationSettings() ?? i?.openAppNotificationSettings());
+    return false;
+  }
+
+  bool? _debugAllowed;
+  bool _debugGrants = false;
+
+  /// How often [allowNotifications] opened the phone's settings, in tests.
+  @visibleForTesting
+  int debugSettingsOpened = 0;
+
+  /// Tests: the phone [allowed] notifications or not (null: back to the
+  /// plugin), and whether it says yes when asked.
+  @visibleForTesting
+  void debugSetPermission(bool? allowed, {bool grants = false}) {
+    _debugAllowed = allowed;
+    _debugGrants = grants;
+    debugSettingsOpened = 0;
   }
 
   static const _details = NotificationDetails(

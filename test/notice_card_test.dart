@@ -24,6 +24,7 @@ import 'package:oneverse/state/app_update.dart';
 import 'package:oneverse/state/listening_log.dart';
 import 'package:oneverse/state/notice_board.dart';
 import 'package:oneverse/state/playback.dart';
+import 'package:oneverse/state/playlists.dart';
 import 'package:oneverse/state/reminders.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/listen/listen_screen.dart';
@@ -109,6 +110,8 @@ class _FakePlayback extends Fake with ChangeNotifier implements Playback {
   int get surah => 1;
   @override
   int get ayah => 1;
+  @override
+  Playlist? get run => null;
   @override
   void saveSession() {}
 }
@@ -497,6 +500,8 @@ void main() {
         await tapButton(t);
         await t.pump();
         expect(tab(t), index);
+        // The Library, now on screen, asks the size of a whole download: let it answer.
+        await t.pump(const Duration(seconds: 1));
       });
     }
 

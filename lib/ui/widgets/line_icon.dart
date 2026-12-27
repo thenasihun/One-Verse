@@ -18,6 +18,30 @@ class LineIcons {
   static const translation = 'M4 5h8M8 3v2m3 0c-1 5-4 8-7 9m2-5c1 2 3 4 6 5M13 21l4-9 4 9m-7-3h6';
   static const sleep = 'M20 14A8 8 0 1110 4a7 7 0 0010 10z';
   static const upNext = 'M4 6h16M4 12h10M4 18h7M17 15l4 3-4 3z';
+  // The Playlists board.
+  static const back = 'M19 12H5M11 6l-6 6 6 6';
+  static const shuffle = 'M3 7h3.2c2 0 3.2.9 4.3 2.6l3 4.8c1.1 1.7 2.3 2.6 4.3 2.6H21M18 14l3 3-3 3M3 17h3.2c1.2 0 2.1-.3 2.9-1'
+      'M14.6 8c.8-.7 1.7-1 2.9-1H21M18 4l3 3-3 3';
+  static const loop = 'M17 3l3 3-3 3M4 12v-1.5A4.5 4.5 0 018.5 6H20M7 21l-3-3 3-3M20 12v1.5A4.5 4.5 0 0115.5 18H4';
+  static const download = 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14';
+  static const plus = 'M12 5v14M5 12h14';
+  static const checkCircle = 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM8.5 12.2l2.4 2.4 4.6-4.8';
+  static const trash = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13';
+  static const close = 'M6 6l12 12M18 6L6 18';
+  static const pencil = 'M4 20l1-4L16 5l3 3L8 19z';
+  static const playlist = 'M4 6.5h11M4 11.5h11M4 16.5h6';
+
+  // Filled, on the Playlists board.
+  static const play = 'M8 5l11 7-11 7z';
+  static const playlistMark = 'M15.5 14.5l5 3-5 3z';
+  static const dots = 'M7.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM13.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z'
+      'M20.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z';
+  static const handle = 'M10.5 7a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0zM16.5 7a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0z'
+      'M10.5 12a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0zM16.5 12a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0z'
+      'M10.5 17a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0zM16.5 17a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0z';
+  static const bars = 'M5.5 9h1.2a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z'
+      'M11.4 5h1.2a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-1.2a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z'
+      'M17.3 11h1.2a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-1.2a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z';
   /// Home's header, as on its board: a thin glass and two sliders.
   static const search = 'M17.5 11a6.5 6.5 0 1 1-13 0a6.5 6.5 0 1 1 13 0zM16 16l4.5 4.5';
   static const sliders = 'M4 7h10M18 7h2M4 17h2M10 17h10M18 7a2 2 0 1 1-4 0a2 2 0 1 1 4 0zM10 17a2 2 0 1 1-4 0a2 2 0 1 1 4 0z';
@@ -32,7 +56,33 @@ class LineIcons {
       'M10.82 20.42A8.5 8.5 0 0 1 7.03 18.89M5.21 17.12A8.5 8.5 0 0 1 3.61 13.36'
       'M3.58 10.82A8.5 8.5 0 0 1 5.11 7.03M6.88 5.21A8.5 8.5 0 0 1 10.64 3.61M10 9l5 3-5 3z';
 
+  /// The Library board's icons.
+  static const gear = 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0z'
+      'M19.4 13.5a7.6 7.6 0 000-3l2-1.6-2-3.4-2.4.9a7.6 7.6 0 00-2.6-1.5L14 2.5h-4l-.4 2.4A7.6 7.6 0 007 6.4l-2.4-.9-2 3.4 2 1.6'
+      'a7.6 7.6 0 000 3l-2 1.6 2 3.4 2.4-.9a7.6 7.6 0 002.6 1.5l.4 2.4h4l.4-2.4a7.6 7.6 0 002.6-1.5l2.4.9 2-3.4z';
+  static const playlistLines = 'M4 6.5h11M4 11.5h11M4 16.5h6';
+  static const shieldCheck = 'M9 11.5l2.2 2.2 4.3-4.4M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z';
+  static const cloudOff = 'M7 18a4.5 4.5 0 01-.6-8.96 6 6 0 014.4-4.4M15.6 6.1A6 6 0 0118 9.5a4.25 4.25 0 01.9 8.3M3.5 3.5l17 17';
+  static const chevronRight = 'M9 6l6 6-6 6';
+  static const check = 'M5.5 12.5l4 4L18.5 7.5';
+
+  /// The Progress board's: the week's marks, the month arrows and the
+  /// reminders. [flame] and [playMark] are drawn filled.
+  static const flame = 'M12 2.5c.6 3-1.6 4.6-3 6.4C7.6 10.7 6.5 12.4 6.5 15a5.5 5.5 0 0011 0c0-2.2-1-4-2.3-5.4-.2 1.4-.9 2.5-2 3 .5-3.3-.4-6.9-1.2-10.1z';
+  static const playMark = 'M8 5l11 7-11 7z';
+  static const minus = 'M7 12h10';
+  static const chevronLeft = 'M15 6l-6 6 6 6';
+  static const bell = 'M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0';
+  static const bellOff = 'M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0M3.5 3.5l17 17';
+  static const star = 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z';
+  static const sparkles = 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z';
+  static const clock = 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2';
+  /// Not on the board (news has no row there): a megaphone in the same line.
+  static const news = 'M4 10v4a1 1 0 001 1h2l7 4V5L7 9H5a1 1 0 00-1 1zM17.5 9.5a3.5 3.5 0 010 5';
+
   // Filled.
+  static const more = 'M7.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM13.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z'
+      'M20.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z';
   static const previous = 'M18.5 19.5L9 12l9.5-7.5zM6 5h.6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z';
   static const next = 'M5.5 4.5L15 12l-9.5 7.5zM17.4 5h.6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z';
   static const pause = 'M7.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 7.7 5z'

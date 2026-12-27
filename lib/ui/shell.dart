@@ -10,6 +10,7 @@ import '../data/offline_sync.dart';
 import '../data/repository.dart';
 import '../state/analytics.dart';
 import '../state/app_update.dart';
+import '../state/catalog_board.dart';
 import '../state/listening_log.dart';
 import '../state/news.dart';
 import '../state/notice_board.dart';
@@ -98,6 +99,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     tabIndex.addListener(_onTab);
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterLaunch());
     _notice = context.read<Playback>().notice..addListener(_showNotice);
+    CatalogBoard.instance.told.addListener(_showTold);
   }
 
   late final ValueNotifier<String?> _notice;
@@ -109,7 +111,17 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     _notice.value = null;
   }
 
+  /// The chosen reciter was hidden in the admin panel: said once, also when
+  /// it happened before the app was on screen.
+  void _showTold() {
+    final told = CatalogBoard.instance.told;
+    if (told.value == null || !mounted) return;
+    toast(context, told.value!);
+    told.value = null;
+  }
+
   Future<void> _afterLaunch() async {
+    _showTold();
     unawaited(AppUpdate.instance.check());
     unawaited(NoticeBoard.instance.check());
     Reminders.instance.onOpen = _openPayload;
@@ -205,6 +217,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     tabIndex.removeListener(_onTab);
     _notice.removeListener(_showNotice);
+    CatalogBoard.instance.told.removeListener(_showTold);
     _scrolled.dispose();
     super.dispose();
   }

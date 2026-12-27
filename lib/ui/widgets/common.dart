@@ -55,6 +55,9 @@ class Art extends StatelessWidget {
 
   /// A hairline drawn over the edge, or none.
   final Color? border;
+
+  /// Where the gradient starts and ends.
+  final AlignmentGeometry begin, end;
   const Art({
     super.key,
     required this.seed,
@@ -67,6 +70,8 @@ class Art extends StatelessWidget {
     this.star = 12,
     this.stroke = 1,
     this.border,
+    this.begin = Alignment.topLeft,
+    this.end = Alignment.bottomRight,
   });
 
   @override
@@ -75,7 +80,7 @@ class Art extends StatelessWidget {
     final art = ClipRRect(
       borderRadius: radius,
       child: DecoratedBox(
-        decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c)),
+        decoration: BoxDecoration(gradient: LinearGradient(begin: begin, end: end, colors: c)),
         child: CustomPaint(
           painter: pattern <= 0 ? null : _StarLattice(pattern, cell, star, stroke),
           child: Padding(padding: padding, child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white), child: child ?? const SizedBox())),

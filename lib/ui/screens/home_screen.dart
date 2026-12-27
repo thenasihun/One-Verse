@@ -6,6 +6,8 @@ import '../../data/catalog.dart';
 import '../../data/models.dart';
 import '../../data/recommend.dart';
 import '../../data/repository.dart';
+import '../../data/tafsir.dart' show tafsirById;
+import '../../state/home_picks.dart';
 import '../../state/listening_log.dart';
 import '../../state/playback.dart';
 import '../../state/playlists.dart';
@@ -41,7 +43,7 @@ class HomeScreen extends StatelessWidget {
     final shown = [
       for (final id in settings.favReciters.reversed) reciterById(id),
       ...reciters.where((r) => !settings.isFavReciter(r.id)),
-    ].take(14).toList();
+    ].where((r) => !r.hidden).take(14).toList();
 
     final topTint = context.isDark ? const Color(0xFF12302A) : Color.lerp(c.bg, c.emerald, 0.1)!;
     return DecoratedBox(
@@ -81,7 +83,7 @@ class HomeScreen extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 20),
           scrollDirection: Axis.horizontal,
           children: [
-            for (final p in const Recommender().picksFor(DateTime.now(), recent: {
+            for (final p in Recommender(context.watch<HomePicks?>()?.lists).picksFor(DateTime.now(), recent: {
               for (final e in log.top('surah', daysBack: 7)) int.tryParse(e.key) ?? 0,
             }))
               Padding(padding: const EdgeInsets.only(right: 10), child: SizedBox(width: 176, child: _MomentCard(p))),
@@ -335,7 +337,7 @@ class _VerseOfDayState extends State<_VerseOfDay> {
   Widget build(BuildContext context) {
     final repo = context.read<QuranRepository>();
     final settings = context.watch<Settings>();
-    final (n, a) = const Recommender().verseOfTheDay(DateTime.now());
+    final (n, a) = Recommender(context.watch<HomePicks?>()?.lists).verseOfTheDay(DateTime.now());
     // A new verse after midnight, a new translation, or a retry.
     final key = '$n:$a:${settings.translationId}';
     if (_future == null || _forKey != key) {
@@ -450,20 +452,22 @@ class _BookmarkTile extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: c.line)),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: () => Nav.surah(context, b.surah, ayah: b.ayah),
+          // A tafseer opens in the same book at the same ayah.
+          onTap: () => openBookmark(context, b),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               Row(children: [
-                Icon(Icons.bookmark_rounded, size: 16, color: c.gold),
+                Icon(b.isTafsir ? Icons.menu_book_rounded : Icons.bookmark_rounded, size: 16, color: c.gold),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text('${info.nameEn} ${b.surah}:${b.ayah}',
+                  child: Text('${b.isTafsir ? 'Tafseer · ' : ''}${info.nameEn} ${b.surah}:${b.ayah}',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13.5, w: FontWeight.w700, color: c.fg)),
                 ),
               ]),
               const SizedBox(height: 4),
-              Text(b.note.isNotEmpty ? b.note : info.meaning, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg2)),
+              Text(b.note.isNotEmpty ? b.note : b.isTafsir ? tafsirById(b.book).name : info.meaning,
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: T.ui(12, color: c.fg2)),
             ]),
           ),
         ),

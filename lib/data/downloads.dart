@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'catalog_choices.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
 import 'models.dart';
@@ -66,6 +67,17 @@ class QuranPlan {
 }
 
 enum QuranState { idle, running, waitingForNetwork, paused, done }
+
+/// A reciter on the Library tab: how many of their surahs are saved, in how
+/// many bytes, and whether every surah they recorded is.
+class SavedReciter {
+  final String id;
+  final int surahs, bytes;
+  const SavedReciter(this.id, this.surahs, this.bytes);
+
+  Reciter get reciter => reciterById(id);
+  bool get complete => surahs >= reciter.surahCount;
+}
 
 /// Saves recitations, text in every script and the chosen translations so a
 /// surah plays and reads with no connection.
@@ -134,6 +146,54 @@ class Downloads extends ChangeNotifier {
     return [for (final e in m.entries) (e.key, e.value.$1, e.value.$2)]..sort((a, b) => b.$2.compareTo(a.$2));
   }
 
+  /// The Library's reciters: everyone with a saved surah, and the reciter the
+  /// complete-Quran download is saving, who may have none saved yet. Most
+  /// bytes first.
+  ///
+  /// The Library builds its list only from here, so a filter (reciters the
+  /// admin hides) can be added in this one place. A reciter with saved files
+  /// must stay listed whatever such a filter says, so the files can always
+  /// be found and removed.
+  List<SavedReciter> get savedReciters {
+    final list = [for (final (id, n, bytes) in reciterSummary()) SavedReciter(id, n, bytes)];
+    final p = quranPlan;
+    if (p != null && quranState != QuranState.idle && !list.any((x) => x.id == p.reciterId)) list.add(SavedReciter(p.reciterId, 0, 0));
+    return list;
+  }
+
+  /// How long the saved recitation of [rec] plays, from what is on the phone
+  /// only: its timings, the length the player measured, or the sizes of its
+  /// ayah files. Null when none of these is known; it never waits for the
+  /// network.
+  Future<Duration?> savedLength(DownloadRecord rec) async {
+    final r = reciterById(rec.reciterId);
+    final n = rec.surah;
+    try {
+      final t = r.timingFor(n);
+      if (t != null && t.kind == TimingKind.measured) return Duration(milliseconds: t.ends!.last);
+      if (t != null && t.kind != TimingKind.ayahFiles && chapterFile(r.id, n) != null) {
+        final e = await repo.store.read(QuranRepository.timingKey(r, n));
+        if (e?.data is Map) {
+          final timing = SurahTiming.fromJson(Map<String, dynamic>.from(e!.data as Map));
+          if (timing.ayahs.isNotEmpty) return Duration(milliseconds: timing.ayahs.last.to);
+        }
+        final len = (await repo.store.read('len_${r.id}_$n'))?.data;
+        return len is int && len > 0 ? Duration(milliseconds: len) : null;
+      }
+      // Ayah files: only when they are on the phone, with the list of them
+      // kept when the surah was saved (so the list is not fetched).
+      final ed = r.ayahEdition;
+      if (ed == null || ayahFile(ed, n, 1) == null) return null;
+      if (!ayahFilePatterns.containsKey(ed) && await repo.store.read(QuranRepository.ayahAudioKey(ed, n)) == null) return null;
+      final each = await ayahDurations(ed, n, localOnly: true);
+      if (each.isEmpty || each.contains(null)) return null;
+      return Duration(milliseconds: each.fold<int>(0, (a, b) => a + b!));
+    } catch (e) {
+      debugPrint('Saved length ${r.id} $n: $e');
+      return null;
+    }
+  }
+
   /// Whether the files of [r] are all on the phone (read from the disk).
   Future<bool> isComplete(DownloadRecord r) async {
     if (!supported) return true;
@@ -155,12 +215,15 @@ class Downloads extends ChangeNotifier {
     return arabicOk && (voice == null || await ayahs(voice));
   }
 
-  /// Checks every saved surah against the files on the phone and forgets the
-  /// ones whose files are gone or cut short (they can be downloaded again).
-  /// Returns how many were removed.
-  Future<int> verify() async {
+  /// Checks every saved surah (of [reciterId] only, when given) against the
+  /// files on the phone and forgets the ones whose files are gone or cut
+  /// short (they can be downloaded again). Returns how many were removed.
+  Future<int> verify({String? reciterId}) async {
     if (!supported) return 0;
-    final broken = [for (final r in _records.values.toList()) if (!await isComplete(r)) r];
+    final broken = [
+      for (final r in _records.values.toList())
+        if ((reciterId == null || r.reciterId == reciterId) && !await isComplete(r)) r,
+    ];
     for (final r in broken) {
       await remove(r);
     }
@@ -198,7 +261,7 @@ class Downloads extends ChangeNotifier {
         _records['${r.surah}_${r.reciterId}'] = r;
       }
     }
-    if (supported) await _dropReplaced();
+    await dropUnchosen();
     final plan = await repo.store.read(_planKey);
     if (supported && plan?.data is Map) {
       quranPlan = QuranPlan.fromJson(plan!.data as Map);
@@ -214,25 +277,66 @@ class Downloads extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Forgets saved copies of recordings that have since been replaced (see
-  /// [Reciter.replaced]): their sound does not match any timings. The surah
-  /// shows as not downloaded and can be saved again.
-  Future<void> _dropReplaced() async {
+  /// Forgets saved copies that are not of the recording now chosen for their
+  /// surah ([Reciter.recordingName]): the catalog's replacements and our own
+  /// timings, and what the admin panel chose ([CatalogChoices]). Their sound
+  /// does not match the timings that play now. The surah shows as not saved
+  /// and can be saved again. Runs at start and after the panel's choices
+  /// change.
+  Future<void> dropUnchosen() async {
+    if (!supported) return;
     var changed = false;
     for (final r in reciters) {
-      for (final n in r.replaced.keys) {
-        final old = File('${_audioDir(r.id)}/$n.mp3');
-        try {
-          if (!await old.exists()) continue;
-          await old.delete();
-        } catch (e) {
-          debugPrint('Replaced recording ${r.id} $n: $e');
-          continue;
+      for (final n in {...r.replaced.keys, ...r.hosted, ...?CatalogChoices.current.uses[r.id]?.keys}) {
+        if (jobs.containsKey(jobKey(n, r.id))) continue; // being saved now, under the name it had
+        final chosen = r.recordingName(n);
+        for (final name in {for (final use in AudioUse.values) r.nameOf(n, use)}.difference({chosen})) {
+          final old = File(_chapterPath(r.id, n, name));
+          try {
+            if (await old.exists()) await _toStreamCache(old, r.id, n, name);
+          } catch (e) {
+            debugPrint('Saved recording ${r.id} $n: $e');
+          }
+          _files.remove(old.path);
         }
-        if (_records.remove('${n}_${r.id}') != null) changed = true;
+        if (_records.containsKey('${n}_${r.id}') && !await _savedAsChosen(r, n)) {
+          _records.remove('${n}_${r.id}');
+          changed = true;
+        }
       }
     }
     if (changed) await _saveIndex();
+  }
+
+  /// A full-surah file no longer saved goes to the stream cache: offline it
+  /// still plays, as the recording before ours ([Reciter.fallbackIn]), with
+  /// the timings kept for it.
+  Future<void> _toStreamCache(File f, String reciterId, int n, String recording) async {
+    final to = File(streamCacheFile(reciterId, n, recording: recording)!);
+    if (await to.exists()) {
+      await f.delete();
+      return;
+    }
+    await to.parent.create(recursive: true);
+    await f.rename(to.path);
+    await to.setLastModified(DateTime.now()); // not the first to go when the cache is trimmed
+  }
+
+  /// Whether the copy of surah [n] on the phone is of the recording chosen:
+  /// its full-surah file, or its ayah files where it has no full-surah file.
+  /// Other ayah files (Abdul Basit's Al-Baqarah, saved before our timings)
+  /// are deleted.
+  Future<bool> _savedAsChosen(Reciter r, int n) async {
+    final t = r.timingFor(n), ayahs = r.ayahEdition == null ? null : Directory('${_audioDir(r.ayahEdition!)}/$n');
+    if (t == null || t.kind == TimingKind.ayahFiles) return ayahs != null && await ayahs.exists();
+    if (ayahs != null && await ayahs.exists()) {
+      await ayahs.delete(recursive: true).catchError((Object e) {
+        debugPrint('Saved ayahs ${r.id} $n: $e');
+        return ayahs;
+      });
+      _files.removeWhere((p) => p.startsWith('${ayahs.path}/'));
+    }
+    return File(_chapterPath(r.id, n)).exists();
   }
 
   Future<void> _configureNative() async {
@@ -266,13 +370,14 @@ class Downloads extends ChangeNotifier {
 
   String _audioDir(String folder) => '${repo.store.filesRoot}/audio/$folder';
 
-  String _chapterPath(String reciterId, int n) =>
-      '${_audioDir(reciterId)}/${reciterById(reciterId).recordingName(n)}.mp3';
+  String _chapterPath(String reciterId, int n, [String? recording]) =>
+      '${_audioDir(reciterId)}/${recording ?? reciterById(reciterId).recordingName(n)}.mp3';
 
-  /// Local file for a full-surah recording, if downloaded.
-  String? chapterFile(String reciterId, int n) {
+  /// Local file for a full-surah recording, if downloaded: the one chosen
+  /// now, or [recording] ([SurahTiming.recording]).
+  String? chapterFile(String reciterId, int n, {String? recording}) {
     if (!supported) return null;
-    final p = _chapterPath(reciterId, n);
+    final p = _chapterPath(reciterId, n, recording);
     return _has(p) ? p : null;
   }
 
@@ -288,14 +393,14 @@ class Downloads extends ChangeNotifier {
   /// Where a streamed full-surah file is kept, so playing it again does not
   /// download it again. Not a download: it is not listed in the library and
   /// is trimmed to [streamCacheLimit].
-  String? streamCacheFile(String reciterId, int n) {
+  String? streamCacheFile(String reciterId, int n, {String? recording}) {
     final root = repo.store.filesRoot;
-    return root == null ? null : '$root/stream/${reciterId}_${reciterById(reciterId).recordingName(n)}.mp3';
+    return root == null ? null : '$root/stream/${reciterId}_${recording ?? reciterById(reciterId).recordingName(n)}.mp3';
   }
 
   /// The cached copy of a streamed file, once it is complete.
-  String? cachedStream(String reciterId, int n) {
-    final p = streamCacheFile(reciterId, n);
+  String? cachedStream(String reciterId, int n, {String? recording}) {
+    final p = streamCacheFile(reciterId, n, recording: recording);
     return p != null && File(p).existsSync() ? p : null;
   }
 
@@ -306,9 +411,9 @@ class Downloads extends ChangeNotifier {
   /// in the background, one at a time. The player uses the copy from the
   /// next play on (and Arabic + translation then cuts its clips from the
   /// file instead of reopening the remote one for every ayah).
-  Future<void> cacheStream(String reciterId, int n, String url) async {
-    final p = streamCacheFile(reciterId, n);
-    if (p == null || _streaming != null || chapterFile(reciterId, n) != null) return;
+  Future<void> cacheStream(String reciterId, int n, String url, {String? recording}) async {
+    final p = streamCacheFile(reciterId, n, recording: recording);
+    if (p == null || _streaming != null || chapterFile(reciterId, n, recording: recording) != null) return;
     _streaming = p;
     final part = File('$p.part');
     try {
@@ -350,6 +455,39 @@ class Downloads extends ChangeNotifier {
     }
   }
 
+  /// Bytes the stream cache holds now.
+  Future<int> streamCacheBytes() async {
+    final root = repo.store.filesRoot;
+    if (root == null) return 0;
+    var total = 0;
+    try {
+      final d = Directory('$root/stream');
+      if (!await d.exists()) return 0;
+      await for (final f in d.list()) {
+        if (f is File && !f.path.endsWith('.part')) total += await f.length();
+      }
+    } catch (e) {
+      debugPrint('Stream cache size: $e');
+    }
+    return total;
+  }
+
+  /// Deletes every kept stream, except the one being saved now.
+  Future<void> clearStreamCache() async {
+    final root = repo.store.filesRoot;
+    if (root == null) return;
+    try {
+      final d = Directory('$root/stream');
+      if (!await d.exists()) return;
+      await for (final f in d.list()) {
+        if (f is File && f.path != _streaming && f.path != '$_streaming.part') await f.delete().catchError((_) => f);
+      }
+    } catch (e) {
+      debugPrint('Stream cache: $e');
+    }
+    notifyListeners();
+  }
+
   Future<DownloadRecord?> download({
     required int surah,
     required Reciter reciter,
@@ -374,11 +512,17 @@ class Downloads extends ChangeNotifier {
         ?voiceUrlsF,
       ]);
       final timing = await timingF;
+      // What plays when our own timings cannot be had is not saved: a saved
+      // copy is always of the recording chosen.
+      final chosen = reciter.recordingName(surah);
+      if (reciter.fallbackIn(surah) != null && (timing == null || (timing.recording ?? chosen) != chosen)) {
+        throw const NetworkException('Could not reach the server');
+      }
       final count = repo.surah(surah).ayahs;
       var audio = 0;
       if (timing != null) {
         job.step.value = 'Recitation · full surah';
-        audio += await _fetch(timing.audioUrl, _chapterPath(reciter.id, surah), job, 0.15, voice == null ? 1 : 0.7);
+        audio += await _fetch(timing.audioUrl, _chapterPath(reciter.id, surah, timing.recording), job, 0.15, voice == null ? 1 : 0.7);
       } else if (arabicUrlsF != null) {
         audio += await _fetchAyahs(await arabicUrlsF, _audioDir(reciter.ayahEdition!), surah, job, 0.15, voice == null ? 1 : 0.7,
             (i) => 'Recitation · ayah $i of $count');
@@ -629,6 +773,22 @@ class Downloads extends ChangeNotifier {
     _run = _runQuran().whenComplete(() => _run = null);
   }
 
+  /// Changes whether the complete-Quran download waits for Wi-Fi (the
+  /// "Wi-Fi only" download setting). On mobile data it stops the surahs in
+  /// progress and waits, or carries on if it was waiting for Wi-Fi.
+  Future<void> setWifiOnly(bool on) async {
+    final p = quranPlan;
+    if (p == null || p.wifiOnly == on) return;
+    quranPlan = QuranPlan(p.reciterId, p.translations, p.voiceId, wifiOnly: on);
+    if (quranState == QuranState.running || quranState == QuranState.waitingForNetwork) {
+      await _savePlan(active: true);
+      _onNetwork();
+    } else {
+      await _savePlan(active: false);
+    }
+    notifyListeners();
+  }
+
   /// Stops after cancelling the surah in progress; what is saved stays.
   Future<void> pauseQuran() async {
     _stop = true;
@@ -668,6 +828,8 @@ class Downloads extends ChangeNotifier {
     final p = quranPlan!;
     final reciter = reciterById(p.reciterId);
     final voice = p.voiceId == null ? null : reciterById(p.voiceId);
+    // The plan's Wi-Fi rule can change while it runs (the download setting).
+    bool allowed() => _networkAllows(quranPlan ?? p);
     quranState = QuranState.running;
     notifyListeners();
     var next = 1;
@@ -684,7 +846,7 @@ class Downloads extends ChangeNotifier {
 
     Future<void> worker() async {
       while (!_stop && quranState == QuranState.running) {
-        if (!_networkAllows(p)) {
+        if (!allowed()) {
           quranState = QuranState.waitingForNetwork;
           return;
         }
@@ -694,7 +856,7 @@ class Downloads extends ChangeNotifier {
         quranCurrent = _quranActive.reduce((a, b) => a < b ? a : b);
         notifyListeners();
         var ok = false;
-        for (var attempt = 0; attempt < 3 && !ok && !_stop && _networkAllows(p); attempt++) {
+        for (var attempt = 0; attempt < 3 && !ok && !_stop && allowed(); attempt++) {
           try {
             ok = await download(surah: n, reciter: reciter, translations: p.translations, voice: voice) != null;
           } on DownloadCancelled {
@@ -708,14 +870,14 @@ class Downloads extends ChangeNotifier {
         }
         _quranActive.remove(n);
         quranCurrent = _quranActive.isEmpty ? null : _quranActive.reduce((a, b) => a < b ? a : b);
-        if (!ok && !_stop && _networkAllows(p)) quranFailed.add(n);
+        if (!ok && !_stop && allowed()) quranFailed.add(n);
         if (ok) quranFailed.remove(n);
         notifyListeners();
       }
     }
 
     await Future.wait([for (var w = 0; w < quranParallel; w++) worker()]);
-    if (quranState == QuranState.running && !_networkAllows(p)) quranState = QuranState.waitingForNetwork;
+    if (quranState == QuranState.running && !allowed()) quranState = QuranState.waitingForNetwork;
     quranCurrent = null;
     if (quranState == QuranState.running) {
       quranState = _stop ? QuranState.paused : quranDone >= reciter.surahCount ? QuranState.done : QuranState.paused;
@@ -754,8 +916,8 @@ class Downloads extends ChangeNotifier {
     try {
       var total = 0;
       final t = r.timingFor(n);
-      if (t != null && t.kind == TimingKind.qdc) {
-        total += (await _qdcSizes(t.qdcId!))[n] ?? 0;
+      if (t != null && (t.kind == TimingKind.qdc || t.kind == TimingKind.hosted)) {
+        total += (await _qdcSizes(t.qdcId!))[n] ?? 0; // our timings are for Quran.com's file
       } else if (t != null) {
         final timing = await repo.timing(r, n);
         if (timing != null) total += await _headSize(timing.audioUrl);
@@ -857,6 +1019,29 @@ class Downloads extends ChangeNotifier {
     for (final r in _records.values.where((r) => r.reciterId == reciterId).toList()) {
       await remove(r);
     }
+  }
+
+  /// Removes every saved recitation, and the complete-Quran download with
+  /// them: the audio folder is emptied, files of unfinished downloads too.
+  /// The Quran text, timings and the stream cache stay.
+  Future<void> removeAll() async {
+    await cancelQuran();
+    for (final j in jobs.values.toList()) {
+      _cancelJob(j);
+    }
+    for (final r in _records.values.toList()) {
+      await remove(r);
+    }
+    if (supported) {
+      final d = Directory('${repo.store.filesRoot}/audio');
+      try {
+        if (await d.exists()) await d.delete(recursive: true);
+      } catch (e) {
+        debugPrint('Remove all downloads: $e');
+      }
+      _files.clear();
+    }
+    notifyListeners();
   }
 
   Future<void> remove(DownloadRecord r) async {

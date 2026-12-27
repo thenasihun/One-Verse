@@ -3,6 +3,7 @@ package com.nasihun.oneverse
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.os.StatFs
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,6 +23,17 @@ class MainActivity : AudioServiceActivity() {
                 "whatsapp" -> result.success(
                     shareToWhatsApp(call.argument<String>("path"), call.argument<String>("text") ?: "", call.argument<String>("mime") ?: "text/plain"),
                 )
+                else -> result.notImplemented()
+            }
+        }
+        // The Library's "free on phone": the space left where the app keeps its files.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oneverse/storage").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "free" -> try {
+                    result.success(StatFs(filesDir.path).availableBytes)
+                } catch (e: Exception) {
+                    result.error("statfs", e.message, null)
+                }
                 else -> result.notImplemented()
             }
         }

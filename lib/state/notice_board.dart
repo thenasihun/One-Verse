@@ -10,6 +10,8 @@ import '../data/board.dart';
 import '../data/cache_store.dart';
 import '../data/network.dart';
 import 'analytics.dart';
+import 'catalog_board.dart';
+import 'home_picks.dart';
 
 /// The notice on Home, from the admin panel. See [Board] for what is read.
 ///
@@ -18,12 +20,18 @@ import 'analytics.dart';
 class NoticeBoard extends ChangeNotifier {
   /// [get] gives the document at an address, null when there is none (404),
   /// and throws when there is no answer.
-  NoticeBoard({DateTime Function()? now, Future<Object?> Function(String url)? get, Future<String> Function()? version})
+  /// [alongside] is given each answer, so on its schedule.
+  NoticeBoard({DateTime Function()? now, Future<Object?> Function(String url)? get, Future<String> Function()? version, this.alongside})
       : _now = now ?? DateTime.now,
         _get = get ?? _document,
         _appVersion = version ?? _installed;
 
-  static NoticeBoard instance = NoticeBoard();
+  static NoticeBoard instance = NoticeBoard(alongside: (board) => Future.wait([CatalogBoard.instance.follow(board), HomePicks.instance.follow(board)]));
+
+  /// The panel's other documents that the app reads, board/catalog and
+  /// board/home: each is read only when its stamp in [Board.stamps] changed.
+  /// The card does not wait for them.
+  final Future<void> Function(Board board)? alongside;
 
   static const _boardKey = 'board', _pictureKey = 'board_picture'; // in CacheStore
   static const _closedKey = 'notice_closed', _countedKey = 'notice_counted'; // in SharedPreferences
@@ -177,16 +185,19 @@ class NoticeBoard extends ChangeNotifier {
 
   // ------------------------------------------------------------------ looking
 
-  /// Asks for the board. Without an answer everything stays as it was.
+  /// Asks for the board. Without an answer everything stays as it was, and
+  /// the panel's other documents are not read either: their stamps are not
+  /// known.
   Future<void> _look() async {
     _triedAt = _now();
     try {
       final document = await _get(Board.url);
       // Something else on the way may have answered, such as a hotel's Wi-Fi.
       if (document != null && !(document is Map && document['name'] is String)) throw const FormatException('Not a Firestore document');
-      _board = Board.fromFirestore(document);
+      final board = _board = Board.fromFirestore(document);
       final at = _answeredAt = _now();
       unawaited(_safely(() => CacheStore.instance.write(_boardKey, document, fetchedAt: at)));
+      if (alongside case final also?) unawaited(_safely(() => also(board)));
       _refresh();
     } catch (e) {
       debugPrint('Notice: $e');

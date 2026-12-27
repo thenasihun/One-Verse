@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,6 +79,9 @@ class _FakePlayer extends AudioPlayerPlatform {
       throw PlatformException(code: 'abort', message: 'Loading interrupted');
     }
     loads++;
+    // just_audio puts one file in a list of one.
+    final one = switch (r.audioSourceMessage) { ConcatenatingAudioSourceMessage(:final children) when children.length == 1 => children.single, final m => m };
+    if (one case UriAudioSourceMessage(:final uri)) audio.uris.add(uri);
     index = r.initialIndex ?? 0;
     pos = r.initialPosition ?? Duration.zero;
     state = ProcessingStateMessage.ready;
@@ -154,6 +159,9 @@ class _FakeAudio extends JustAudioPlatform {
   final players = <_FakePlayer>[];
   _FakePlayer get last => players.last;
 
+  /// What each load of one file played: its address, or its path on the phone.
+  final uris = <String>[];
+
   /// How many of the next loads just_audio reports as interrupted.
   int interrupts = 0;
 
@@ -224,6 +232,14 @@ class _Repo extends QuranRepository {
   @override
   Future<List<String>> ayahAudio(String edition, int n) async =>
       noFiles.contains('$edition|$n') ? const [] : [for (var a = 1; a <= surah(n).ayahs; a++) 'https://example.invalid/$edition/$n/$a.mp3'];
+}
+
+/// A store with a folder for files, so saved copies can be found.
+class _FilesStore extends MemoryCacheStore {
+  _FilesStore(this.root);
+  final String root;
+  @override
+  String? get filesRoot => root;
 }
 
 /// One file per surah with exact ayah timings: ayah a runs (a-1)*2 s to a*2 s.
@@ -465,6 +481,26 @@ void main() {
       await end();
       expect(log.days.values.fold<int>(0, (t, d) => t + d.ayahs), 1);
       expect(pb.player.playing, isFalse);
+    });
+
+    test('the log learns which ayahs were heard, but not from a recording without ayah timings', () async {
+      settings.update((s) => s.autoNext = false);
+      await pb.play(113); // Al-Falaq: 5 ayahs, as every surah here
+      await _settle();
+      for (var a = 1; a < 5; a++) {
+        await next();
+      }
+      await end();
+      expect(log.days.values.single.heard, {'113': {1, 2, 3, 4, 5}});
+      expect(log.surahsHeard, 1);
+
+      settings.update((s) => s.reciterId = _untimed);
+      await pb.play(67);
+      await _settle();
+      expect((pb.singleFile, pb.ayahWise), (true, false));
+      await end();
+      expect(log.totalAyahs, 6, reason: 'the end of the recording still counts');
+      expect(log.days.values.single.heard.keys, ['113'], reason: 'nothing says which ayah of 67 played');
     });
 
     test('after An-Nas nothing more plays', () async {
@@ -759,6 +795,74 @@ void main() {
       expect(audio.last.pos, Duration.zero, reason: 'from the very start');
       await end();
       expect((pb.reciter.id, pb.surah, pb.ayah), (_sudais, 3, 2));
+    });
+
+    test('shuffle stays on: every round plays each item once, in a new order, until it is turned off', () async {
+      pb.random = math.Random(7);
+      final p = Playlist(id: 'p', name: 'Mix', shuffle: true, repeat: true, items: [
+        for (final n in [67, 68, 69, 70]) PlaylistItem(n, 1, 5),
+      ]);
+      await pb.playPlaylist(p);
+      await _settle();
+      final rounds = <List<int>>[];
+      for (var r = 0; r < 3; r++) {
+        final round = <int>[];
+        for (var i = 0; i < 4; i++) {
+          expect(pb.runStep, i + 1);
+          round.add(pb.surah);
+          await end();
+        }
+        rounds.add(round);
+      }
+      for (final r in rounds) {
+        expect(r.toSet(), {67, 68, 69, 70}, reason: 'each item once a round: $rounds');
+      }
+      expect(rounds.map((r) => r.join()).toSet().length, greaterThan(1), reason: 'a new order every round: $rounds');
+      expect(pb.run, same(p), reason: 'with Repeat, it keeps going');
+      expect(notices, isEmpty);
+
+      p.shuffle = false; // turned off while it plays: the list order from here
+      final at = pb.runIndex;
+      await end();
+      expect(pb.runIndex, (at + 1) % 4);
+    });
+
+    test('shuffle without repeat plays each item once and stops', () async {
+      pb.random = math.Random(3);
+      final p = Playlist(id: 'p', name: 'Mix', shuffle: true, items: [for (final n in [67, 68, 69]) PlaylistItem(n, 1, 5)]);
+      await pb.playPlaylist(p);
+      await _settle();
+      final played = <int>[];
+      for (var i = 0; i < 3; i++) {
+        played.add(pb.surah);
+        if (i < 2) expect(pb.runNext, isNotNull);
+        await end();
+      }
+      expect(played.toSet(), {67, 68, 69});
+      expect(pb.run, isNull);
+      expect(notices.last, 'Mix finished');
+    });
+
+    test('an item set to ×3 plays three times, then the next one', () async {
+      await pb.playPlaylist(Playlist(id: 'p', name: 'Learn', items: const [PlaylistItem(67, 2, 3, reps: 3), PlaylistItem(68, 4, 5)]));
+      await _settle();
+      for (var round = 1; round <= 3; round++) {
+        expect((pb.surah, pb.ayah, pb.runIndex, pb.runRound), (67, 2, 0, round));
+        expect(pb.runNext!.surah, 68);
+        await next(); // 67:3
+        await next(); // 67:4 is past the passage
+      }
+      expect((pb.surah, pb.ayah, pb.runIndex, pb.runRound), (68, 4, 1, 1));
+      expect(pb.runNext, isNull, reason: 'the last item, and no Repeat');
+    });
+
+    test('what comes next: the next item, the first again with Repeat', () async {
+      final p = Playlist(id: 'p', name: 'Daily', items: const [PlaylistItem(67, 1, 5), PlaylistItem(68, 3, 5)]);
+      await pb.playPlaylist(p, index: 1);
+      await _settle();
+      expect((pb.runStep, pb.runNext), (2, null));
+      p.repeat = true;
+      expect(pb.runNext, same(p.items.first));
     });
   });
 
@@ -1138,4 +1242,63 @@ void main() {
       expect(saved(), (2, 1, 0));
     });
   });
+
+  test("a saved file plays only with its own recording's timings, and the player says how it is followed", () async {
+    final dir = Directory.systemTemp.createTempSync('ov_recording');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final saved = File('${dir.path}/files/audio/$_sudais/3_q1.mp3')..createSync(recursive: true);
+    final files = Downloads(QuranRepository(store: _FilesStore('${dir.path}/files')));
+    final p = Playback(repo: repo, settings: settings, downloads: files, log: log, sync: OfflineSync(repo), handler: OvAudioHandler(AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false)));
+    addTearDown(p.dispose);
+    settings.update((s) => s.reciterId = _sudais);
+    List<AyahTiming> ayahs(bool words) => [for (var a = 0; a < 5; a++) AyahTiming(a * 2000, (a + 1) * 2000, words ? [[1, a * 2000, a * 2000 + 900]] : const [])];
+
+    // Our site is away: the recording before ours streams, with its own timings.
+    repo.timings[_sudais] = (n) => SurahTiming('https://example.invalid/mp3quran/$n.mp3', ayahs(false), recording: '${n}_r2');
+    await p.play(3);
+    await _settle();
+    expect(audio.uris.last, 'https://example.invalid/mp3quran/3.mp3', reason: 'the copy on the phone is of another recording');
+    expect(p.syncLabel, 'Ayah sync');
+
+    repo.timings[_sudais] = (n) => SurahTiming('https://example.invalid/qdc/$n.mp3', ayahs(true), recording: '${n}_q1');
+    await p.play(3);
+    await _settle();
+    expect(audio.uris.last, contains(saved.path));
+    expect((p.syncLabel, p.wordExact), ('Word sync', true));
+  });
+
+  group('Auto-save what you play', () {
+    for (final keep in [true, false]) {
+      test(keep ? 'on, a streamed surah is kept for next time' : 'off, a streamed surah is not kept', () async {
+        final dl = _KeptDownloads(repo);
+        final p = Playback(
+          repo: repo,
+          settings: settings,
+          downloads: dl,
+          log: log,
+          sync: OfflineSync(repo),
+          handler: OvAudioHandler(AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false)),
+        );
+        addTearDown(p.dispose);
+        repo.timings['ar.alafasy'] = _timed;
+        settings.update((s) {
+          s.reciterId = 'ar.alafasy';
+          s.listenMode = ListenMode.arabic;
+          s.keepPlays = keep;
+        });
+        await p.play(67);
+        await _settle();
+        expect(audio.uris.last, endsWith('/timed/67.mp3'), reason: 'streamed');
+        expect(dl.kept, keep ? [67] : isEmpty);
+      });
+    }
+  });
+}
+
+/// Notes the streams it is asked to keep.
+class _KeptDownloads extends Downloads {
+  _KeptDownloads(super.repo);
+  final kept = <int>[];
+  @override
+  Future<void> cacheStream(String reciterId, int n, String url, {String? recording}) async => kept.add(n);
 }
