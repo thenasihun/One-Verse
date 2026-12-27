@@ -119,3 +119,18 @@ reminder is opt-in and easy to turn off. Word the streak saver gently ("A few mi
 6. Word timings and full-surah gapless audio.
 7. Progress tab, streaks and reminders (local first).
 8. Quran ID sign-in and cloud sync with the User APIs; then apply to the Quran App Store (Connected Apps).
+
+## 8. Playlists
+
+| Feature | Behaviour | Build notes |
+|---|---|---|
+| Ready lists | Friday, Before sleep, Morning, Protection and Memorise Juz Amma (An-Naba to An-Nas, each surah 3 times) have covers and play with one tap. Their Shuffle and Repeat are kept. "Save a copy" or "Edit" makes one the listener's own; "Saved" on the card says a copy is kept, "It's Friday" shows on Fridays. | `readyLists` and `ReadyPlaylists` in `state/playlists.dart`; modes in the `ready_modes` preference |
+| Your playlists | Cover, number of items, total time, and the reminder or "Saved offline" | Covers are drawn (gradient and star lattice), never photos: `widgets/playlist_cover.dart` |
+| Real lengths and sizes | Total time and each item's time come from the recording's ayah timings, the saved length of a recording without timings, or the ayah files on the phone; sizes from saved files and the server's file sizes. What is not known yet is not shown, never guessed. | `state/playlist_facts.dart`, one question at a time |
+| Play, Shuffle, Repeat | A big Play (Pause while it plays). Shuffle and Repeat are one-tap toggles that stay on until turned off: with Shuffle each round plays every item once in a new order; with both it keeps going. A line under them says what happens at the end. | `Playback._nextIndex`, `runNext`, `runStep` |
+| Repeat per item | Each item plays 1, 2, 3, 5 or 7 times before the next; tap its pill to change it | `PlaylistItem.reps`, kept as `x` in the JSON |
+| Editing | Tap an item to play from it (again: the player). Hold the handle to move it, swipe left to remove with Undo, More for its ayahs or remove. Rename, duplicate and delete from the page's More. | `ui/playlist_screen.dart` |
+| Save offline | Shows what is left to save and its size; while saving, how far it got, and a tap stops it | Saves whole surahs with the voice that recites each one |
+| Reminder | On, time and days in a sheet; turning it on asks for notifications first, as Progress does | `Reminders` reschedules on every change |
+| Add sheet | Several surahs at once in the order picked; only some ayahs of a surah with From and To pickers (tap the ayah above or below, or turn them); what is playing now in one tap (a second tap takes it out; a passage in the list already says so); a search that finds nothing says what to try | `ui/playlist_add_sheet.dart` |
+| Three empty states | No lists of your own yet; a new list with nothing in it (left empty and unnamed, it is not kept); a search that finds no surah | |
