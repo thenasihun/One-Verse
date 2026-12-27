@@ -93,6 +93,8 @@ class _FakePlayback extends Fake with ChangeNotifier implements Playback {
   Future<void> reload() async => reloads++;
   @override
   Playlist? run;
+  @override
+  bool ayahWiseWith(Reciter r) => r.hasAyahSync;
 }
 
 DownloadRecord _rec(int surah, String reciterId, {int mb = 15, String? voice}) =>
