@@ -440,7 +440,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       }
       final text = await wordsF;
       check();
-      timing = t = _estimateTiming(t, ms ?? 60000, text, n);
+      timing = t = _guessed = _estimateTiming(t, ms ?? 60000, text, n);
     }
 
     Future<List<UriAudioSource>> ayahSources(Reciter who) async {
@@ -867,10 +867,14 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     notifyListeners();
   }
 
-  /// Ayah [a] of this surah was heard to its end. A recording without ayah
-  /// timings cannot tell which ayah played, so the log only counts it.
+  /// The timing last estimated for a recording without ayah timings.
+  SurahTiming? _guessed;
+
+  /// Ayah [a] of this surah was heard to its end. In a recording without
+  /// ayah timings the ayah is a guess, so the log only counts it.
   void _heard(int a) {
-    final known = !singleFile || (timing?.ayahs.isNotEmpty ?? false);
+    final t = timing;
+    final known = !singleFile || (t != null && t.ayahs.isNotEmpty && !identical(t, _guessed));
     log.addAyah(surah: known ? surah : null, ayah: known ? a : null);
   }
 

@@ -467,6 +467,26 @@ void main() {
       expect(pb.player.playing, isFalse);
     });
 
+    test('the log learns which ayahs were heard, but not from a recording without ayah timings', () async {
+      settings.update((s) => s.autoNext = false);
+      await pb.play(113); // Al-Falaq: 5 ayahs, as every surah here
+      await _settle();
+      for (var a = 1; a < 5; a++) {
+        await next();
+      }
+      await end();
+      expect(log.days.values.single.heard, {'113': {1, 2, 3, 4, 5}});
+      expect(log.surahsHeard, 1);
+
+      settings.update((s) => s.reciterId = _untimed);
+      await pb.play(67);
+      await _settle();
+      expect((pb.singleFile, pb.ayahWise), (true, false));
+      await end();
+      expect(log.totalAyahs, 6, reason: 'the end of the recording still counts');
+      expect(log.days.values.single.heard.keys, ['113'], reason: 'nothing says which ayah of 67 played');
+    });
+
     test('after An-Nas nothing more plays', () async {
       await pb.play(114);
       await _settle();
