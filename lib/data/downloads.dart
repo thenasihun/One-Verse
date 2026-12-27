@@ -163,7 +163,8 @@ class Downloads extends ChangeNotifier {
 
   /// How long the saved recitation of [rec] plays, from what is on the phone
   /// only: its timings, the length the player measured, or the sizes of its
-  /// ayah files. Null when none of these is known; no request is made.
+  /// ayah files. Null when none of these is known; it never waits for the
+  /// network.
   Future<Duration?> savedLength(DownloadRecord rec) async {
     final r = reciterById(rec.reciterId);
     final n = rec.surah;
@@ -179,8 +180,11 @@ class Downloads extends ChangeNotifier {
         final len = (await repo.store.read('len_${r.id}_$n'))?.data;
         return len is int && len > 0 ? Duration(milliseconds: len) : null;
       }
+      // Ayah files: only when they are on the phone, with the list of them
+      // kept when the surah was saved (so the list is not fetched).
       final ed = r.ayahEdition;
-      if (ed == null) return null;
+      if (ed == null || ayahFile(ed, n, 1) == null) return null;
+      if (!ayahFilePatterns.containsKey(ed) && await repo.store.read(QuranRepository.ayahAudioKey(ed, n)) == null) return null;
       final each = await ayahDurations(ed, n, localOnly: true);
       if (each.isEmpty || each.contains(null)) return null;
       return Duration(milliseconds: each.fold<int>(0, (a, b) => a + b!));

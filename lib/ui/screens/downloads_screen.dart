@@ -340,7 +340,7 @@ class _QuranCardState extends State<_QuranCard> {
     if (active && state == QuranState.waitingForNetwork && !net.online) return _OfflineQuranCard(done: done, total: total);
 
     final key = '${reciter.id}|${plan?.voiceId}';
-    if (active && _for != key) {
+    if (active && _for != key && Visibility.of(context)) {
       _for = key;
       _estimate = dl.estimateQuranBytes(reciter, voice: plan.voiceId == null ? null : reciterById(plan.voiceId));
     }
@@ -480,7 +480,8 @@ class _EmptyCardState extends State<_EmptyCard> {
     final r = s.reciter;
     final voice = saveVoiceByDefault(s) && r.hasAyahSync && r.alsoReads == null ? s.translationVoice : null;
     final key = '${r.id}|${voice?.id}';
-    if (_for != key) {
+    // Asked once the Library is on screen, not on every launch.
+    if (_for != key && Visibility.of(context)) {
       _for = key;
       _estimate = dl.estimateQuranBytes(r, voice: voice);
     }
