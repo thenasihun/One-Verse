@@ -136,6 +136,25 @@ export async function google(scope, url, body, method = body ? 'POST' : 'GET') {
     : r.status === 403 ? 'google/denied' : r.status === 429 ? 'google/limit' : r.status >= 500 ? 'unavailable' : `google/${status ?? r.status}`, message);
 }
 
+// ---- The stamps in board/live ----
+
+// When board/home or board/catalog is published, its stamp in board/live is set in the same transaction: the app reads either
+// of them only when its stamp is not the one it last read it with, so a look of the app is one read. firestore.rules checks
+// them (isStamps), lib/state/stamped_document.dart reads them. The notice page keeps them as they are.
+const STAMPS = ['home', 'catalog'], LAST = 4102444800000;
+const live = () => fire.fs.doc(fire.db, 'board', 'live');
+
+// board/live as it is, or null. Among the transaction's reads, which come before its writes.
+export const readLive = async t => (await t.get(live())).data() ?? null;
+
+// Sets the stamp of `name` ('home' or 'catalog'), later than the one before even when this computer's clock is behind, and
+// nothing else. A stamp the rules would refuse is left out. Without a board/live it is written as the update page writes it.
+export function stamp(t, now, name) {
+  const was = now?.stamps ?? {}, stamps = Object.fromEntries(STAMPS.filter(k => Number.isInteger(was[k]) && was[k] >= 0 && was[k] <= LAST).map(k => [k, was[k]]));
+  stamps[name] = Math.max(Date.now(), (stamps[name] ?? -1) + 1);
+  now ? t.update(live(), {stamps}) : t.set(live(), {every: 15, importantBelow: '', stamps});
+}
+
 // ---- Small things ----
 
 // The same text for the same content, whatever the order of its fields.
