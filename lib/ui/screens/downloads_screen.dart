@@ -379,6 +379,7 @@ class _QuranCard extends StatelessWidget {
 /// Plays a saved surah with the reciter it was saved with, so it plays
 /// offline whichever reciter was chosen before.
 void _playSaved(BuildContext context, String reciterId, int surah) {
+  if (_unavailable(context, reciterId)) return;
   final s = context.read<Settings>();
   final pb = context.read<Playback>();
   if (s.reciterId != reciterId) {
@@ -387,6 +388,15 @@ void _playSaved(BuildContext context, String reciterId, int surah) {
   }
   pb.play(surah);
   Nav.surah(context, surah);
+}
+
+/// A reciter the admin panel hid is not chosen from here. What is saved stays
+/// listed, so it can still be removed.
+bool _unavailable(BuildContext context, String reciterId) {
+  final r = reciterById(reciterId);
+  if (!r.hidden) return false;
+  toast(context, '${r.name} is not available for now. You can still remove what is saved.');
+  return true;
 }
 
 /// "All 114 surahs", or "All 95 recorded surahs" for a reciter who did not
@@ -408,6 +418,7 @@ class _CompleteRow extends StatelessWidget {
     final current = context.watch<Settings>().reciterId == reciterId;
     return InkWell(
       onTap: () {
+        if (_unavailable(context, reciterId)) return;
         context.read<Settings>().update((x) => x.reciterId = reciterId);
         context.read<Playback>().reload(); // what plays goes on in the new voice
         toast(context, '${r.name} chosen · ${_allSurahs(r).toLowerCase()} play offline');

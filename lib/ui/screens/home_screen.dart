@@ -42,7 +42,7 @@ class HomeScreen extends StatelessWidget {
     final shown = [
       for (final id in settings.favReciters.reversed) reciterById(id),
       ...reciters.where((r) => !settings.isFavReciter(r.id)),
-    ].take(14).toList();
+    ].where((r) => !r.hidden).take(14).toList();
 
     final topTint = context.isDark ? const Color(0xFF12302A) : Color.lerp(c.bg, c.emerald, 0.1)!;
     return DecoratedBox(

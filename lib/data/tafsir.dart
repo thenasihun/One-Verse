@@ -1,3 +1,5 @@
+import 'catalog_choices.dart';
+
 /// Tafsir (commentary) books served by Quran.com, one ayah at a time.
 class TafsirBook {
   final int id;
@@ -7,6 +9,9 @@ class TafsirBook {
   bool get rtl => language != 'en';
   bool get urdu => language == 'ur';
   String get languageName => const {'ur': 'Urdu', 'en': 'English', 'ar': 'Arabic'}[language] ?? language;
+
+  /// Not offered in the app: the admin panel hid it (board/catalog).
+  bool get hidden => CatalogChoices.current.hiddenTafsir.contains(id);
 }
 
 const tafsirBooks = [
