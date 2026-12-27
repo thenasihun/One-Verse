@@ -14,8 +14,11 @@ import 'package:oneverse/data/board.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_io.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/network.dart';
 import 'package:oneverse/state/analytics.dart';
+import 'package:oneverse/state/catalog_board.dart';
+import 'package:oneverse/state/home_picks.dart';
 import 'package:oneverse/state/notice_board.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,10 +44,11 @@ Map<String, Object?> _document(String path, Map<String, Object?> m) => {
     };
 
 Map<String, Object?> _board(DateTime now, String? id,
-        {String title = 'Eid', String picture = '', String below = '', String important = '', int every = 15, Duration from = Duration.zero, Duration until = const Duration(days: 9)}) =>
+        {String title = 'Eid', String picture = '', String below = '', String important = '', int every = 15, Duration from = Duration.zero, Duration until = const Duration(days: 9), Map<String, int>? stamps}) =>
     _document('board/live', {
       'every': every,
       'importantBelow': important,
+      'stamps': ?stamps,
       if (id != null)
         'notice': {
           'id': id,
@@ -102,6 +106,11 @@ class _World {
   /// The documents; null and missing ones are a 404.
   Object? live;
   final pictures = <String, Object?>{};
+
+  /// board/home and board/catalog, by the end of their address. Read alongside
+  /// board/live only when [follows].
+  final others = <String, Object?>{};
+  bool follows = false;
   bool offline = false;
 
   /// Answers held back until completed: 'board', or a picture.
@@ -131,13 +140,19 @@ class _World {
     asked.add(what);
     await gates[what]?.future;
     if (offline) throw const NetworkException('No internet connection', offline: true);
-    return what == 'board' ? live : pictures[what];
+    return what == 'board' ? live : pictures[what] ?? others[what];
   }
 
   /// The app is closed and opened again.
   Future<void> open() async {
     _app?.dispose();
-    final b = _app = NoticeBoard(now: () => now, get: _get, version: () async => version ?? (throw StateError('no version')));
+    final home = HomePicks(now: () => now, get: _get), catalog = CatalogBoard(now: () => now, get: _get);
+    final b = _app = NoticeBoard(
+      now: () => now,
+      get: _get,
+      version: () async => version ?? (throw StateError('no version')),
+      alongside: follows ? (board) => Future.wait([catalog.follow(board), home.follow(board)]) : null,
+    );
     b.addListener(() => saw.add(card));
     await front();
   }
@@ -740,6 +755,51 @@ void main() {
         expect(w.saw, isEmpty);
       });
     }
+  });
+
+  group('the panel\'s other documents', () {
+    board('each look is one read, of board/live, unless the panel published', (w) async {
+      addTearDown(() => CatalogChoices.current = const CatalogChoices());
+      w
+        ..follows = true
+        ..live = _board(w.now, null, stamps: {'home': 1, 'catalog': 1})
+        ..others['home'] = _document('board/home', {})
+        ..others['catalog'] = _document('board/catalog', {});
+
+      /// What the next look reads, [after] this long. [open]: the app was
+      /// closed meanwhile.
+      Future<List<String>> look([Duration after = const Duration(minutes: 15), bool open = false]) async {
+        await w.pass(after);
+        final before = w.asked.length;
+        await (open || w._app == null ? w.open() : w.front());
+        await w.pass(Duration.zero);
+        return w.asked.sublist(before)..sort();
+      }
+
+      expect(await look(Duration.zero), ['board', 'catalog', 'home'], reason: 'the first time on this phone');
+      expect(await look(), ['board']);
+      expect(await look(const Duration(minutes: 15), true), ['board'], reason: 'also after the app was closed');
+      expect(await look(const Duration(minutes: 14)), isEmpty, reason: 'board/live says 15 minutes');
+
+      w.live = _board(w.now, null, stamps: {'home': 2, 'catalog': 1});
+      expect(await look(_min), ['board', 'home'], reason: 'Home suggestions were published');
+      w.live = _board(w.now, null, stamps: {'home': 2, 'catalog': 2});
+      expect(await look(), ['board', 'catalog'], reason: 'and then the catalog');
+      expect(await look(), ['board']);
+
+      w.live = _board(w.now, 'n1'); // the notice page of an older panel, without the stamps
+      expect(await look(), ['board'], reason: 'the others were read less than 6 hours ago');
+      expect(await look(const Duration(hours: 6)), ['board', 'catalog', 'home']);
+      expect(await look(), ['board']);
+
+      w
+        ..live = _board(w.now, 'n1', stamps: {'home': 3, 'catalog': 3})
+        ..offline = true;
+      expect(await look(), ['board'], reason: 'without board/live their stamps are not known');
+      w.offline = false;
+      expect(await look(_min), ['board', 'catalog', 'home']);
+      expect(w.card, 'n1', reason: 'and the notice did not wait for them');
+    });
   });
 
   group('for real', () {

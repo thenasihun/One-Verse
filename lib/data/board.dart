@@ -16,7 +16,14 @@ class Board {
 
   final Notice? notice;
 
-  const Board({this.every = minEvery, this.importantBelow = '', this.notice});
+  /// When the panel last published its other documents, by their names here,
+  /// `home` (board/home) and `catalog` (board/catalog), in milliseconds since
+  /// 1970. The app reads one only when its stamp is not the one it read it
+  /// with. Empty when board/live has none; a stamp that is not a whole number
+  /// is left out.
+  final Map<String, int> stamps;
+
+  const Board({this.every = minEvery, this.importantBelow = '', this.notice, this.stamps = const {}});
 
   static const minEvery = Duration(minutes: 15), maxEvery = Duration(days: 1);
 
@@ -33,6 +40,11 @@ class Board {
       every: minutes is int ? Duration(minutes: minutes.clamp(minEvery.inMinutes, maxEvery.inMinutes)) : minEvery,
       importantBelow: _text(m['importantBelow']),
       notice: Notice.fromMap(m['notice']),
+      stamps: {
+        if (m['stamps'] case final Map s)
+          for (final MapEntry(:key, :value) in s.entries)
+            if (value is int) '$key': value,
+      },
     );
   }
 
