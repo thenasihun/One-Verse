@@ -8,18 +8,40 @@ import '../data/models.dart';
 import '../data/tafsir.dart';
 import 'playlists.dart';
 
-/// A saved ayah, with an optional note.
+/// A saved ayah, or a saved tafseer of an ayah ([book] is not 0): the whole
+/// commentary, or [lines] chosen from it. Each may carry a note, which stays
+/// on the phone.
 class Bookmark {
   final int surah, ayah;
   final String note;
   final DateTime at;
-  const Bookmark(this.surah, this.ayah, {this.note = '', required this.at});
 
-  Bookmark withNote(String n) => Bookmark(surah, ayah, note: n, at: at);
+  /// The tafseer book (tafsir.dart), or 0 for an ayah.
+  final int book;
 
-  Map<String, dynamic> toJson() => {'s': surah, 'a': ayah, 'n': note, 't': at.millisecondsSinceEpoch};
-  factory Bookmark.fromJson(Map<String, dynamic> j) =>
-      Bookmark(j['s'] as int, j['a'] as int, note: (j['n'] as String?) ?? '', at: DateTime.fromMillisecondsSinceEpoch(j['t'] as int));
+  /// The lines chosen from the tafseer, one per line; empty for the whole.
+  final String lines;
+  const Bookmark(this.surah, this.ayah, {this.note = '', required this.at, this.book = 0, this.lines = ''});
+
+  bool get isTafsir => book != 0;
+
+  Bookmark withNote(String n) => Bookmark(surah, ayah, note: n, at: at, book: book, lines: lines);
+
+  /// An ayah's bookmark is stored as before 2.2 ("s", "a", "n", "t"); a
+  /// tafseer adds "b" and "l".
+  Map<String, dynamic> toJson() => {
+        's': surah,
+        'a': ayah,
+        'n': note,
+        't': at.millisecondsSinceEpoch,
+        if (book != 0) 'b': book,
+        if (lines.isNotEmpty) 'l': lines,
+      };
+  factory Bookmark.fromJson(Map<String, dynamic> j) => Bookmark(j['s'] as int, j['a'] as int,
+      note: (j['n'] as String?) ?? '',
+      at: DateTime.fromMillisecondsSinceEpoch(j['t'] as int),
+      book: (j['b'] as int?) ?? 0,
+      lines: (j['l'] as String?) ?? '');
 }
 
 /// Everything the user chooses, persisted immediately so a closed app comes
@@ -51,7 +73,7 @@ class Settings extends ChangeNotifier {
 
   Reciter get reciter => reciterById(reciterId);
   Reciter get translationVoice => reciterById(translationVoiceId);
-  TafsirBook get tafsir => tafsirById(tafsirId != 0 ? tafsirId : defaultTafsirFor(translationId));
+  TafsirBook get tafsir => tafsirFor(tafsirId, translationId);
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
@@ -222,9 +244,10 @@ class Settings extends ChangeNotifier {
 
   static bool _validBookmark(Bookmark b) => b.surah >= 1 && b.surah <= 114 && b.ayah >= 1;
 
+  /// The ayah's own bookmark (not a tafseer of it).
   Bookmark? bookmarkOf(int surah, int ayah) {
     for (final b in bookmarks) {
-      if (b.surah == surah && b.ayah == ayah) return b;
+      if (!b.isTafsir && b.surah == surah && b.ayah == ayah) return b;
     }
     return null;
   }
@@ -239,7 +262,7 @@ class Settings extends ChangeNotifier {
         }
       });
 
-  void removeBookmark(int surah, int ayah) => update((s) => s.bookmarks.removeWhere((b) => b.surah == surah && b.ayah == ayah));
+  void removeBookmark(int surah, int ayah) => update((s) => s.bookmarks.removeWhere((b) => !b.isTafsir && b.surah == surah && b.ayah == ayah));
 
   Playlist? playlistById(String id) {
     for (final p in playlists) {
