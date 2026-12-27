@@ -73,6 +73,12 @@ class Settings extends ChangeNotifier {
 
   Reciter get reciter => reciterById(reciterId);
   Reciter get translationVoice => reciterById(translationVoiceId);
+
+  /// The book chosen, or the one for the translation's language.
+  TafsirBook get chosenTafsir => tafsirById(tafsirId != 0 ? tafsirId : defaultTafsirFor(translationId));
+
+  /// The book that opens: [chosenTafsir] unless the admin panel hid it. Then
+  /// the first shown book in the translation's language, or the first shown.
   TafsirBook get tafsir => tafsirFor(tafsirId, translationId);
 
   Future<void> load() async {

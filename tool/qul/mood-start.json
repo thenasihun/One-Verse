@@ -1,0 +1,663 @@
+{
+ "feelings": [
+  {
+   "group": "Heavy heart",
+   "ur": "دل بھاری",
+   "items": [
+    {
+     "id": "sad",
+     "en": "Sad",
+     "ur": "اداس",
+     "home": 1,
+     "passages": [
+      ["94:5-8", "lists: Fathir, Muwattah, OneVerse, Sakinah, SalahSync"],
+      ["3:139", "lists: Muwattah, OneVerse, SalahSync"],
+      ["12:86-87", "lists: OneVerse, Sakinah"],
+      ["93:3", "lists: Sakinah"],
+      ["2:155-156", "lists: Muwattah"],
+      ["2:286", "lists: OneVerse"],
+      ["9:40", "lists: OneVerse"]
+     ]
+    },
+    {
+     "id": "grieving",
+     "en": "Grieving",
+     "ur": "غم زدہ",
+     "passages": [
+      ["2:155-157", "pick"],
+      ["12:86", "pick"],
+      ["9:40", "pick"]
+     ]
+    },
+    {
+     "id": "heartbroken",
+     "en": "Heartbroken",
+     "ur": "دل ٹوٹا ہوا",
+     "passages": [
+      ["12:18", "pick"],
+      ["15:97-98", "pick"],
+      ["93:3-5", "pick"],
+      ["94:5-6", "pick"]
+     ]
+    },
+    {
+     "id": "lonely",
+     "en": "Lonely",
+     "ur": "اکیلا",
+     "home": 3,
+     "passages": [
+      ["50:16", "lists: Fathir, Muwattah, Sakinah, SalahSync"],
+      ["2:186", "lists: Sakinah, SalahSync"],
+      ["20:46", "lists: Sakinah"],
+      ["57:4", "lists: Muwattah"],
+      ["9:40", "lists: Muwattah"],
+      ["2:153", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "hopeless",
+     "en": "Hopeless",
+     "ur": "ناامید",
+     "passages": [
+      ["12:86-87", "lists: Fathir, Muwattah, OneVerse, Sakinah"],
+      ["39:53", "lists: OneVerse, Sakinah"],
+      ["65:2-3", "lists: Muwattah"],
+      ["7:56", "lists: Muwattah"],
+      ["2:216", "lists: Muwattah"],
+      ["94:5-8", "lists: Sakinah"],
+      ["2:186", "lists: Sakinah"]
+     ]
+    },
+    {
+     "id": "feeling-low",
+     "en": "Feeling low",
+     "ur": "دل بجھا ہوا",
+     "passages": [
+      ["3:139", "pick"],
+      ["93:1-5", "pick"],
+      ["94:1-8", "pick"]
+     ]
+    },
+    {
+     "id": "hurt-by-words",
+     "en": "Hurt by words",
+     "ur": "کسی کی بات کا دکھ",
+     "passages": [
+      ["10:65", "lists: Tarteel"],
+      ["15:97-98", "pick"],
+      ["73:10", "pick"],
+      ["20:130", "pick"],
+      ["41:34-35", "pick"]
+     ]
+    },
+    {
+     "id": "wronged",
+     "en": "Wronged",
+     "ur": "ظلم ہوا",
+     "passages": [
+      ["14:42", "pick"],
+      ["42:40-43", "pick"],
+      ["26:227", "pick"]
+     ]
+    },
+    {
+     "id": "exhausted",
+     "en": "Exhausted",
+     "ur": "تھکا ہوا",
+     "passages": [
+      ["2:45", "lists: Sakinah"],
+      ["94:5-8", "lists: Sakinah"],
+      ["13:28", "lists: Sakinah"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Worried",
+   "ur": "فکرمند",
+   "items": [
+    {
+     "id": "anxious",
+     "en": "Anxious",
+     "ur": "پریشان",
+     "home": 2,
+     "passages": [
+      ["65:2-3", "lists: Fathir, OneVerse, Sakinah, Tarteel"],
+      ["13:28", "lists: Muwattah, OneVerse, Sakinah, SalahSync"],
+      ["9:51", "lists: Muwattah, Sakinah, SalahSync"],
+      ["2:286", "lists: Sakinah"],
+      ["3:173", "lists: Muwattah"],
+      ["2:257", "lists: Muwattah"],
+      ["2:152", "lists: OneVerse"]
+     ]
+    },
+    {
+     "id": "afraid",
+     "en": "Afraid",
+     "ur": "ڈر",
+     "passages": [
+      ["3:173", "lists: Sakinah, SalahSync"],
+      ["20:46", "lists: Sakinah, SalahSync"],
+      ["41:30", "lists: Fathir"],
+      ["9:51", "lists: Sakinah"]
+     ]
+    },
+    {
+     "id": "overwhelmed",
+     "en": "Overwhelmed",
+     "ur": "بوجھ تلے",
+     "passages": [
+      ["2:286", "lists: Fathir, Muwattah, Sakinah"],
+      ["94:5-8", "lists: Muwattah, Sakinah, Tarteel"],
+      ["65:2-3", "lists: Sakinah"],
+      ["2:45", "lists: Sakinah"],
+      ["2:185", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "facing-hardship",
+     "en": "Facing hardship",
+     "ur": "مشکل میں",
+     "passages": [
+      ["94:5-6", "pick"],
+      ["2:153", "pick"],
+      ["65:7", "pick"],
+      ["2:214", "pick"]
+     ]
+    },
+    {
+     "id": "worried-about-money",
+     "en": "Worried about money",
+     "ur": "رزق کی فکر",
+     "passages": [
+      ["65:2-3", "pick"],
+      ["11:6", "pick"],
+      ["51:22-23", "pick"],
+      ["2:268", "pick"]
+     ]
+    },
+    {
+     "id": "nervous",
+     "en": "Nervous",
+     "ur": "گھبراہٹ",
+     "passages": [
+      ["20:114", "lists: Sakinah"],
+      ["53:39", "lists: Sakinah"],
+      ["2:286", "lists: Sakinah"],
+      ["20:25-28", "pick"],
+      ["3:173", "pick"]
+     ]
+    },
+    {
+     "id": "confused",
+     "en": "Confused",
+     "ur": "الجھن میں",
+     "passages": [
+      ["1:6-7", "pick"],
+      ["29:69", "pick"],
+      ["20:25-28", "pick"],
+      ["2:216", "pick"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Anger",
+   "ur": "غصہ",
+   "items": [
+    {
+     "id": "angry",
+     "en": "Angry",
+     "ur": "غصے میں",
+     "home": 5,
+     "passages": [
+      ["3:134", "lists: Fathir, Muwattah, Sakinah, SalahSync"],
+      ["41:34", "lists: Sakinah, SalahSync"],
+      ["42:37", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "jealous",
+     "en": "Jealous",
+     "ur": "حسد",
+     "passages": [
+      ["4:32", "lists: Fathir"],
+      ["113:1-5", "pick"],
+      ["20:131", "pick"],
+      ["4:54", "pick"]
+     ]
+    },
+    {
+     "id": "impatient",
+     "en": "Impatient",
+     "ur": "بے صبری",
+     "passages": [
+      ["2:153", "pick"],
+      ["70:5", "pick"],
+      ["16:127", "pick"],
+      ["21:37", "pick"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Faith and regret",
+   "ur": "ایمان اور ندامت",
+   "items": [
+    {
+     "id": "guilty",
+     "en": "Guilty",
+     "ur": "شرمندہ",
+     "passages": [
+      ["39:53", "lists: Fathir, Muwattah, Sakinah, SalahSync, Tarteel"],
+      ["4:110", "lists: Sakinah, SalahSync"],
+      ["2:286", "lists: Sakinah"],
+      ["2:222", "lists: Muwattah"],
+      ["42:25", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "want-to-repent",
+     "en": "Want to repent",
+     "ur": "توبہ کرنی ہے",
+     "passages": [
+      ["39:53-54", "pick"],
+      ["66:8", "pick"],
+      ["25:70-71", "pick"],
+      ["11:3", "pick"],
+      ["3:135-136", "pick"]
+     ]
+    },
+    {
+     "id": "weak-in-faith",
+     "en": "Weak in faith",
+     "ur": "ایمان کمزور",
+     "passages": [
+      ["22:5", "lists: Tarteel"],
+      ["3:8", "pick"],
+      ["8:2-4", "pick"],
+      ["57:16", "pick"]
+     ]
+    },
+    {
+     "id": "doubtful",
+     "en": "Doubtful",
+     "ur": "شک میں",
+     "passages": [
+      ["2:2", "pick"],
+      ["4:82", "pick"],
+      ["41:53", "pick"],
+      ["2:260", "pick"]
+     ]
+    },
+    {
+     "id": "far-from-allah",
+     "en": "Far from Allah",
+     "ur": "اللہ سے دور",
+     "passages": [
+      ["29:69", "lists: Fathir"],
+      ["2:186", "pick"],
+      ["50:16", "pick"],
+      ["57:16", "pick"]
+     ]
+    },
+    {
+     "id": "lazy-in-worship",
+     "en": "Lazy in worship",
+     "ur": "عبادت میں سستی",
+     "passages": [
+      ["94:5-8", "lists: Sakinah, SalahSync"],
+      ["53:39", "lists: Sakinah"],
+      ["13:11", "lists: Sakinah"],
+      ["29:69", "lists: SalahSync"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Light heart",
+   "ur": "ہلکا دل",
+   "items": [
+    {
+     "id": "grateful",
+     "en": "Grateful",
+     "ur": "شکر گزار",
+     "home": 4,
+     "passages": [
+      ["14:7", "lists: Fathir, Muwattah, OneVerse, Sakinah, SalahSync"],
+      ["55:13", "lists: OneVerse, Sakinah"],
+      ["2:152", "lists: Muwattah, SalahSync"],
+      ["93:11", "lists: Sakinah"],
+      ["1:2", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "happy",
+     "en": "Happy",
+     "ur": "خوش",
+     "passages": [
+      ["93:11", "lists: Muwattah, Sakinah"],
+      ["55:13", "lists: Muwattah, Sakinah"],
+      ["14:7", "lists: Sakinah"],
+      ["10:58", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "peaceful",
+     "en": "Peaceful",
+     "ur": "پرسکون",
+     "passages": [
+      ["13:28", "lists: Fathir, Muwattah"],
+      ["48:4", "lists: Muwattah"],
+      ["89:27-28", "lists: Muwattah"],
+      ["78:10", "lists: Muwattah"]
+     ]
+    },
+    {
+     "id": "hopeful",
+     "en": "Hopeful",
+     "ur": "پرامید",
+     "passages": [
+      ["39:53", "pick"],
+      ["12:87", "pick"],
+      ["40:60", "pick"],
+      ["94:5-6", "pick"]
+     ]
+    },
+    {
+     "id": "reflective",
+     "en": "Reflective",
+     "ur": "غور و فکر",
+     "passages": [
+      ["3:190-191", "pick"],
+      ["38:29", "pick"],
+      ["47:24", "pick"],
+      ["59:21", "pick"],
+      ["2:164", "pick"]
+     ]
+    }
+   ]
+  }
+ ],
+ "moments": [
+  {
+   "group": "Nature",
+   "ur": "فطرت",
+   "items": [
+    {
+     "id": "on-a-mountain",
+     "en": "On a mountain",
+     "ur": "پہاڑ پر",
+     "topics": [976],
+     "passages": [
+      ["88:17-20", "pick, in the QUL topic"],
+      ["59:21", "pick, in the QUL topic"],
+      ["7:143", "pick, in the QUL topic"],
+      ["78:6-7", "pick, in the QUL topic"],
+      ["16:81", "pick, in the QUL topic"],
+      ["33:72", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "by-the-sea",
+     "en": "By the sea",
+     "ur": "سمندر کنارے",
+     "topics": [1145],
+     "passages": [
+      ["55:19-24", "pick, in the QUL topic"],
+      ["45:12", "pick, in the QUL topic"],
+      ["16:14", "pick, in the QUL topic"],
+      ["17:66-67", "pick, in the QUL topic"],
+      ["24:40", "pick, in the QUL topic"],
+      ["18:109", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "in-the-desert",
+     "en": "In the desert",
+     "ur": "صحرا میں",
+     "topics": [202],
+     "passages": [
+      ["24:39", "pick, in the QUL topic"],
+      ["88:17-20", "pick"],
+      ["12:100", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "in-the-rain",
+     "en": "In the rain",
+     "ur": "بارش میں",
+     "topics": [11, 1223],
+     "passages": [
+      ["50:9-11", "pick, in the QUL topic"],
+      ["30:48-50", "pick, in the QUL topic"],
+      ["7:57", "pick, in the QUL topic"],
+      ["56:68-70", "pick, in the QUL topic"],
+      ["25:48-49", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "thunder-and-lightning",
+     "en": "Thunder and lightning",
+     "ur": "بادل گرجے، بجلی چمکے",
+     "topics": [7, 8, 1939],
+     "passages": [
+      ["13:12-13", "pick, in the QUL topic"],
+      ["2:19-20", "pick, in the QUL topic"],
+      ["24:43", "pick, in the QUL topic"],
+      ["30:24", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "watching-the-clouds",
+     "en": "Watching the clouds",
+     "ur": "بادلوں کو دیکھ کر",
+     "topics": [1345, 22, 1217],
+     "passages": [
+      ["24:43", "pick, in the QUL topic"],
+      ["2:164", "pick, in the QUL topic"],
+      ["30:48", "pick, in the QUL topic"],
+      ["27:88", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "under-the-stars",
+     "en": "Under the stars",
+     "ur": "ستاروں کے نیچے",
+     "topics": [1778, 114, 388],
+     "passages": [
+      ["6:97", "pick, in the QUL topic"],
+      ["16:16", "pick, in the QUL topic"],
+      ["67:5", "pick, in the QUL topic"],
+      ["86:1-4", "pick, in the QUL topic"],
+      ["37:6-7", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "seeing-the-moon",
+     "en": "Seeing the moon",
+     "ur": "چاند دیکھ کر",
+     "topics": [64, 379],
+     "passages": [
+      ["36:39-40", "pick, in the QUL topic"],
+      ["10:5", "pick, in the QUL topic"],
+      ["54:1", "pick, in the QUL topic"],
+      ["71:16", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "sunrise-or-sunset",
+     "en": "Sunrise or sunset",
+     "ur": "سورج نکلتے یا ڈوبتے",
+     "topics": [74, 392, 393, 1791],
+     "passages": [
+      ["50:39-40", "pick, in the QUL topic"],
+      ["20:130", "pick, in the QUL topic"],
+      ["91:1-4", "pick, in the QUL topic"],
+      ["36:38", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "looking-at-the-horizon",
+     "en": "Looking at the horizon",
+     "ur": "افق کو دیکھ کر",
+     "topics": [209],
+     "passages": [
+      ["41:53", "pick, in the QUL topic"],
+      ["81:23", "pick, in the QUL topic"],
+      ["53:5-9", "pick, in the QUL topic"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Times",
+   "ur": "اوقات",
+   "items": [
+    {
+     "id": "at-dawn",
+     "en": "At dawn",
+     "ur": "فجر کے وقت",
+     "topics": [62],
+     "passages": [
+      ["89:1-4", "pick, in the QUL topic"],
+      ["17:78", "pick, in the QUL topic"],
+      ["97:5", "pick, in the QUL topic"],
+      ["113:1", "pick"],
+      ["81:18", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "at-night",
+     "en": "At night",
+     "ur": "رات کو",
+     "topics": [1006],
+     "passages": [
+      ["73:1-6", "pick, in the QUL topic"],
+      ["17:79", "pick, in the QUL topic"],
+      ["25:64", "pick"],
+      ["51:17-18", "pick, in the QUL topic"],
+      ["93:1-3", "pick, in the QUL topic"],
+      ["3:190-191", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "on-friday",
+     "en": "On Friday",
+     "ur": "جمعہ کو",
+     "topics": [225, 1041, 2058],
+     "passages": [
+      ["62:9-11", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "in-ramadan",
+     "en": "In Ramadan",
+     "ur": "رمضان میں",
+     "topics": [60],
+     "passages": [
+      ["2:183-185", "pick, in the QUL topic"],
+      ["2:186", "pick"],
+      ["97:1-5", "pick"]
+     ]
+    },
+    {
+     "id": "on-laylat-al-qadr",
+     "en": "On Laylat al-Qadr",
+     "ur": "شبِ قدر میں",
+     "topics": [241, 1083],
+     "passages": [
+      ["97:1-5", "pick, in the QUL topic"],
+      ["44:3-6", "pick, in the QUL topic"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Journeys and places",
+   "ur": "سفر اور مقامات",
+   "items": [
+    {
+     "id": "travelling",
+     "en": "Travelling",
+     "ur": "سفر میں",
+     "topics": [1810, 1811],
+     "passages": [
+      ["43:12-14", "pick"],
+      ["11:41", "pick"],
+      ["22:46", "pick, in the QUL topic"],
+      ["29:20", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "at-hajj",
+     "en": "At Hajj",
+     "ur": "حج پر",
+     "topics": [55, 1659],
+     "passages": [
+      ["22:27-29", "pick, in the QUL topic"],
+      ["3:96-97", "pick, in the QUL topic"],
+      ["2:197", "pick, in the QUL topic"],
+      ["2:200-201", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "at-umrah",
+     "en": "At Umrah",
+     "ur": "عمرے پر",
+     "topics": [1659, 45],
+     "passages": [
+      ["2:158", "pick, in the QUL topic"],
+      ["2:196", "pick, in the QUL topic"],
+      ["48:27", "pick, in the QUL topic"],
+      ["2:125", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "in-makkah",
+     "en": "In Makkah",
+     "ur": "مکہ میں",
+     "topics": [945, 213, 45],
+     "passages": [
+      ["3:96-97", "pick, in the QUL topic"],
+      ["14:35-37", "pick"],
+      ["95:1-3", "pick"],
+      ["90:1-2", "pick"],
+      ["106:1-4", "pick, in the QUL topic"]
+     ]
+    },
+    {
+     "id": "in-madinah",
+     "en": "In Madinah",
+     "ur": "مدینہ میں",
+     "topics": [1582, 147, 201],
+     "passages": [
+      ["9:100", "pick"],
+      ["59:9", "pick, in the QUL topic"],
+      ["9:108", "pick"],
+      ["33:56", "pick"]
+     ]
+    }
+   ]
+  },
+  {
+   "group": "Life",
+   "ur": "زندگی",
+   "items": [
+    {
+     "id": "after-a-loss",
+     "en": "After a loss",
+     "ur": "کسی کے جانے پر",
+     "topics": [538, 1580, 1330, 1651],
+     "passages": [
+      ["2:155-157", "pick, in the QUL topic"],
+      ["3:185", "pick, in the QUL topic"],
+      ["21:35", "pick, in the QUL topic"],
+      ["29:57", "pick, in the QUL topic"],
+      ["89:27-30", "pick"]
+     ]
+    }
+   ]
+  }
+ ]
+}

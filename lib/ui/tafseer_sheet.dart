@@ -198,7 +198,9 @@ class _TafsirSheetState extends State<TafsirSheet> {
   void initState() {
     super.initState();
     final s = context.read<Settings>();
-    book = widget.book != null ? tafsirById(widget.book!) : s.tafsir;
+    // A bookmark opens its own book, unless the admin panel hid that book.
+    final kept = widget.book == null ? null : tafsirById(widget.book!);
+    book = kept != null && !kept.hidden ? kept : s.tafsir;
     zoom = s.tafsirZoom;
     _range = (ayah, ayah);
     _loadVerses();

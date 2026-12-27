@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/core/theme.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/network.dart';
@@ -38,6 +39,7 @@ class _FakeDownloads extends Downloads {
 
 void main() {
   late _FakeDownloads dl;
+  late Settings settings;
   late Widget app;
 
   setUp(() async {
@@ -45,7 +47,7 @@ void main() {
     NetworkStatus.instance.debugSet(NetKind.unmetered);
     final store = _FilesStore();
     CacheStore.instance = store;
-    final settings = Settings();
+    settings = Settings();
     await settings.load();
     final repo = QuranRepository(store: store)
       ..surahs = [for (var i = 1; i <= 114; i++) SurahInfo(i, '', 'Surah $i', '', 7, true)];
@@ -101,6 +103,24 @@ void main() {
     expect(find.text('Complete Quran saved'), findsOneWidget);
     expect(find.textContaining('114 surahs · 1.7 GB'), findsOneWidget, reason: 'one row for the whole Quran, not 114');
     expect(find.text('Download for another reciter'), findsOneWidget);
+  });
+
+  testWidgets('a reciter the admin panel hid: what is saved stays and can be removed, but is not chosen', (t) async {
+    phone(t);
+    dl.debugAddRecord(DownloadRecord(36, 'ov.islamsobhi', const ['en.sahih'], null, 5 << 20, DateTime(2026)));
+    CatalogChoices.current = const CatalogChoices(hiddenReciters: {'ov.islamsobhi'});
+    addTearDown(() => CatalogChoices.current = const CatalogChoices());
+    await t.pumpWidget(app);
+    expect(find.text('Islam Sobhi'), findsOneWidget);
+    await t.tap(find.text('Islam Sobhi'));
+    await t.pump();
+    expect(find.text('Islam Sobhi is not available for now. You can still remove what is saved.'), findsOneWidget);
+    expect(settings.reciterId, 'ar.alafasy');
+    await t.pump(const Duration(seconds: 5)); // the message goes
+    await t.tap(find.byTooltip('Remove Surah 36'));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); // its files, which are not there
+    await t.pumpAndSettle();
+    expect(dl.records, isEmpty);
   });
 
   testWidgets('waiting for Wi-Fi offers mobile data', (t) async {

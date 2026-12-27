@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/cache_store.dart';
+import '../data/catalog.dart' show ayahCounts;
 
 String dayKey(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -13,26 +14,71 @@ class DayStats {
   final Map<String, int> reciters;
   final Map<String, int> surahs;
   int ayahs;
-  DayStats([this.seconds = 0, List<int>? hours, Map<String, int>? reciters, Map<String, int>? surahs, this.ayahs = 0])
+
+  /// The ayahs heard to their end that day, by surah. Kept since the Progress
+  /// board (December 2026); days from before have none, only [ayahs].
+  final Map<String, Set<int>> heard;
+  DayStats([this.seconds = 0, List<int>? hours, Map<String, int>? reciters, Map<String, int>? surahs, this.ayahs = 0, Map<String, Set<int>>? heard])
       : hours = hours ?? List.filled(24, 0),
         reciters = reciters ?? {},
-        surahs = surahs ?? {};
+        surahs = surahs ?? {},
+        heard = heard ?? {};
 
-  Map<String, dynamic> toJson() => {'s': seconds, 'h': hours, 'r': reciters, 'q': surahs, 'a': ayahs};
+  Map<String, dynamic> toJson() => {
+        's': seconds,
+        'h': hours,
+        'r': reciters,
+        'q': surahs,
+        'a': ayahs,
+        if (heard.isNotEmpty) 'v': {for (final e in heard.entries) e.key: ayahRanges(e.value)},
+      };
   factory DayStats.fromJson(Map j) => DayStats(
         j['s'] as int? ?? 0,
         List<int>.from(j['h'] as List? ?? List.filled(24, 0)),
         Map<String, int>.from(j['r'] as Map? ?? {}),
         Map<String, int>.from(j['q'] as Map? ?? {}),
         j['a'] as int? ?? 0,
+        _heardFromJson(j['v']),
       );
+
+  /// A day that cannot be read keeps the rest of the day.
+  static Map<String, Set<int>> _heardFromJson(Object? v) {
+    if (v is! Map) return {};
+    try {
+      return {for (final e in v.entries) e.key as String: parseAyahRanges(e.value as String)};
+    } catch (_) {
+      return {};
+    }
+  }
 }
 
-class ChartBar {
-  final String label, tip;
-  final double minutes;
-  final bool future;
-  const ChartBar(this.label, this.tip, this.minutes, {this.future = false});
+/// Ayah numbers as short ranges, "1-7,9,12-20", as the log keeps them.
+String ayahRanges(Iterable<int> ayahs) {
+  final l = ayahs.toSet().toList()..sort();
+  final out = <String>[];
+  for (var i = 0; i < l.length;) {
+    var j = i;
+    while (j + 1 < l.length && l[j + 1] == l[j] + 1) {
+      j++;
+    }
+    out.add(i == j ? '${l[i]}' : '${l[i]}-${l[j]}');
+    i = j + 1;
+  }
+  return out.join(',');
+}
+
+/// The ayah numbers in "1-7,9,12-20".
+Set<int> parseAyahRanges(String s) {
+  final out = <int>{};
+  for (final part in s.split(',')) {
+    if (part.isEmpty) continue;
+    final ends = part.split('-');
+    final a = int.parse(ends.first), b = int.parse(ends.last);
+    for (var n = a; n <= b && n - a < 300; n++) {
+      out.add(n);
+    }
+  }
+  return out;
 }
 
 /// Our own listening history and streak algorithm, stored on the device.
@@ -53,6 +99,10 @@ class ListeningLog extends ChangeNotifier {
   static String monthKey(String day) => '$monthPrefix${day.substring(0, 7)}';
 
   final Map<String, DayStats> days = {};
+
+  /// Every ayah heard to its end on any day, by surah: [DayStats.heard] of
+  /// all days together.
+  final Map<int, Set<int>> _heard = {};
   final Set<String> _dirty = {}; // month keys with unsaved changes
   int _unsaved = 0;
   Timer? _saveTimer;
@@ -74,6 +124,12 @@ class ListeningLog extends ChangeNotifier {
       }
       await flush();
       await store.delete(_legacyKey);
+    }
+    for (final d in days.values) {
+      for (final e in d.heard.entries) {
+        final n = int.tryParse(e.key);
+        if (n != null) (_heard[n] ??= {}).addAll(e.value);
+      }
     }
     notifyListeners();
   }
@@ -104,9 +160,17 @@ class ListeningLog extends ChangeNotifier {
     if (!counted && d.seconds >= minSecondsForStreak) onTodayCounts?.call();
   }
 
-  void addAyah({DateTime? at}) {
+  /// One ayah heard to its end. With [surah] and [ayah] the log also keeps
+  /// which one, so it can tell when a whole surah has been heard; without
+  /// them (a recording without ayah timings) only the count goes up.
+  void addAyah({DateTime? at, int? surah, int? ayah}) {
     final key = dayKey(at ?? DateTime.now());
-    days.putIfAbsent(key, DayStats.new).ayahs++;
+    final d = days.putIfAbsent(key, DayStats.new);
+    d.ayahs++;
+    if (surah != null && ayah != null && surah >= 1 && surah <= ayahCounts.length && ayah >= 1 && ayah <= ayahCounts[surah - 1]) {
+      (d.heard['$surah'] ??= {}).add(ayah);
+      if ((_heard[surah] ??= {}).add(ayah) && _heard[surah]!.length == ayahCounts[surah - 1]) notifyListeners();
+    }
     _dirty.add(monthKey(key));
     _scheduleSave();
   }
@@ -156,41 +220,58 @@ class ListeningLog extends ChangeNotifier {
 
   static DateTime _date(DateTime d) => DateTime(d.year, d.month, d.day);
 
-  List<ChartBar> series(String range, [DateTime? now]) {
-    final t = now ?? DateTime.now();
-    final today = _date(t);
-    switch (range) {
-      case 'day':
-        final h = days[dayKey(t)]?.hours ?? List.filled(24, 0);
-        return [
-          for (var i = 0; i < 24; i++)
-            ChartBar('$i', '${i.toString().padLeft(2, '0')}:00', h[i] / 60, future: i > t.hour),
-        ];
-      case 'week':
-      case 'month':
-        final n = range == 'week' ? 7 : 30;
-        return [
-          for (var i = n - 1; i >= 0; i--)
-            () {
-              final d = DateTime(today.year, today.month, today.day - i);
-              return ChartBar(range == 'week' ? _wd[d.weekday - 1] : '${d.day}', '${_wd[d.weekday - 1]} ${d.day} ${_mo[d.month - 1]}',
-                  minutesOn(d));
-            }(),
-        ];
-      default:
-        return [
-          for (var i = 11; i >= 0; i--)
-            () {
-              final m = DateTime(today.year, today.month - i, 1);
-              var s = 0;
-              for (final e in days.entries) {
-                final d = DateTime.parse(e.key);
-                if (d.year == m.year && d.month == m.month) s += e.value.seconds;
-              }
-              return ChartBar(_mo[m.month - 1].substring(0, 1), '${_mo[m.month - 1]} ${m.year}', s / 60);
-            }(),
-        ];
+  /// All listening ever logged, in seconds.
+  int get totalSeconds => days.values.fold(0, (t, d) => t + d.seconds);
+
+  /// Ayahs heard to their end, repeats included.
+  int get totalAyahs => days.values.fold(0, (t, d) => t + d.ayahs);
+
+  /// Surahs of which every ayah has been heard to its end, on any days.
+  int get surahsHeard => _heard.entries.where((e) => e.key >= 1 && e.key <= ayahCounts.length && e.value.length >= ayahCounts[e.key - 1]).length;
+
+  /// The first day with any listening, or null before the first.
+  DateTime? get firstDay {
+    String? first;
+    for (final e in days.entries) {
+      if (e.value.seconds > 0 && (first == null || e.key.compareTo(first) < 0)) first = e.key;
     }
+    return first == null ? null : DateTime.parse(first);
+  }
+
+  /// The last [daysBack] days up to [now], today included.
+  Iterable<DayStats> _recent(int daysBack, DateTime? now) sync* {
+    final t = _date(now ?? DateTime.now());
+    for (var i = 0; i < daysBack; i++) {
+      final d = days[dayKey(DateTime(t.year, t.month, t.day - i))];
+      if (d != null) yield d;
+    }
+  }
+
+  /// Seconds listened in each hour of the day (0 to 23) over the last
+  /// [daysBack] days.
+  List<int> hourTotals({int daysBack = 30, DateTime? now}) {
+    final out = List.filled(24, 0);
+    for (final d in _recent(daysBack, now)) {
+      for (var h = 0; h < 24 && h < d.hours.length; h++) {
+        out[h] += d.hours[h];
+      }
+    }
+    return out;
+  }
+
+  /// Days of the last [daysBack] with listening in their hour record.
+  int daysWithHours({int daysBack = 30, DateTime? now}) => _recent(daysBack, now).where((d) => d.hours.any((s) => s > 0)).length;
+
+  /// Seconds listened in the month of [month].
+  int monthSeconds(DateTime month) {
+    final prefix = dayKey(month).substring(0, 7);
+    return days.entries.where((e) => e.key.startsWith(prefix)).fold(0, (t, e) => t + e.value.seconds);
+  }
+
+  /// Days of the month of [month] with at least [goalMinutes] of listening.
+  int goalDays(DateTime month, int goalMinutes) {
+    final prefix = dayKey(month).substring(0, 7);
+    return days.entries.where((e) => e.key.startsWith(prefix) && e.value.seconds >= goalMinutes * 60).length;
   }
 
   /// Seconds per key over the last [daysBack] days, sorted high to low.
@@ -206,7 +287,4 @@ class ListeningLog extends ChangeNotifier {
     }
     return acc.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }
-
-  static const _wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  static const _mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 }

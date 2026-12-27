@@ -1,4 +1,5 @@
 import 'catalog.dart' show ayahCounts;
+import 'catalog_choices.dart';
 
 /// Tafsir (commentary) books served by Quran.com, one ayah at a time.
 class TafsirBook {
@@ -12,6 +13,9 @@ class TafsirBook {
   bool get rtl => language != 'en';
   bool get urdu => language == 'ur';
   String get languageName => tafsirLanguages[language] ?? language;
+
+  /// Not offered in the app: the admin panel hid it (board/catalog).
+  bool get hidden => CatalogChoices.current.hiddenTafsir.contains(id);
 }
 
 /// The languages of the books, in the order the picker shows them.
@@ -29,10 +33,13 @@ const tafsirBooks = [
   TafsirBook(91, "Tafsir al-Sa'di", "Abdur-Rahman al-Sa'di", 'ar', 'تفسير السعدي'),
 ];
 
-/// The books the app offers, in the picker's order. The picker, the first
-/// book and the reader's own choice all come from here, so this is the one
-/// place to leave books out (the admin panel will hide some).
-List<TafsirBook> shownTafsirBooks() => tafsirBooks;
+/// The books the app offers, in the picker's order: all but those the admin
+/// panel hid (board/catalog). The picker, the first book and the reader's own
+/// choice all come from here.
+List<TafsirBook> shownTafsirBooks() => [
+  for (final b in tafsirBooks)
+    if (!b.hidden) b,
+];
 
 /// The shown books in [language], in order.
 List<TafsirBook> shownTafsirBooksIn(String language) => [
@@ -42,21 +49,26 @@ List<TafsirBook> shownTafsirBooksIn(String language) => [
 
 TafsirBook tafsirById(int id) => tafsirBooks.firstWhere((b) => b.id == id, orElse: () => tafsirBooks.first);
 
-/// The book to open first: Urdu for Urdu readers, Arabic for Arabic, English
-/// otherwise (the first shown book in that language, or the first shown).
+/// The book for a translation's language: Urdu for Urdu readers, Arabic for
+/// Arabic, English otherwise. The admin panel may have hidden it; [tafsirFor]
+/// then opens another.
 int defaultTafsirFor(String translationId) {
   final lang = translationId.split('.').first;
   final want = lang == 'ur' || lang == 'ar' ? lang : 'en';
-  final shown = shownTafsirBooks();
-  if (shown.isEmpty) return tafsirBooks.first.id;
-  return shown.firstWhere((b) => b.language == want, orElse: () => shown.first).id;
+  return tafsirBooks.firstWhere((b) => b.language == want).id;
 }
 
 /// The book to open: the reader's choice ([chosen], 0 for none) while it is
-/// shown, otherwise the first book for their translation.
+/// shown, otherwise the book for their translation's language, another shown
+/// book in that language, or the first shown book.
 TafsirBook tafsirFor(int chosen, String translationId) {
-  if (chosen != 0 && shownTafsirBooks().any((b) => b.id == chosen)) return tafsirById(chosen);
-  return tafsirById(defaultTafsirFor(translationId));
+  final shown = shownTafsirBooks();
+  final lang = tafsirById(defaultTafsirFor(translationId));
+  for (final b in shown) {
+    if (b.id == chosen) return b;
+  }
+  if (!lang.hidden) return lang;
+  return shown.firstWhere((b) => b.language == lang.language, orElse: () => shown.isEmpty ? lang : shown.first);
 }
 
 // ---------------------------------------------------------------- blocks

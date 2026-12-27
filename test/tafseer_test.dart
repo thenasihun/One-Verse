@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/tafsir.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/state/tafsir_marks.dart';
@@ -74,6 +75,17 @@ void main() {
       for (final b in shownTafsirBooks()) {
         expect(b.nativeName.isEmpty, b.language == 'en', reason: b.name);
       }
+    });
+
+    test('a book the admin panel hid leaves the picker, and the reader gets another', () {
+      addTearDown(() => CatalogChoices.current = const CatalogChoices());
+      CatalogChoices.current = const CatalogChoices(hiddenTafsir: {160, 159});
+      expect(shownTafsirBooks().map((b) => b.id), isNot(contains(160)));
+      expect(shownTafsirBooksIn('ur').map((b) => b.id), [818, 157]);
+      expect(tafsirFor(159, 'en.sahih').id, 169, reason: 'a hidden choice gives way');
+      expect(tafsirFor(0, 'ur.jalandhry').id, 818, reason: 'another Urdu book');
+      CatalogChoices.current = const CatalogChoices(hiddenTafsir: {160, 159, 818, 157});
+      expect(tafsirFor(0, 'ur.jalandhry').id, 169, reason: 'no Urdu book is shown');
     });
 
     test('a commentary on a group of ayahs knows its range', () {
