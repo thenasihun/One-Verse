@@ -54,9 +54,11 @@ const voiceList = catalog.slice(catalog.indexOf('const translationVoices'), cata
 const voices = [...voiceList.matchAll(/^ {2}Reciter\((.*)\),$/gm)].map(([, f]) => ({id: field(f, 'id'), name: field(f, 'name'), language: field(f, 'language'), reads: field(f, 'textEdition')}));
 const ours = [...new Set([...(catalog.match(/const defaultQuickTranslations = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g), ...catalog.matchAll(/^ {2}TranslationEdition\('([^']*)'/gm)].map(m => m[1]))];
 const books = readFileSync(new URL('lib/data/tafsir.dart', root), 'utf8');
-const [, ur, ar, other] = books.match(/lang == 'ur' \? (\d+) : lang == 'ar' \? (\d+) : (\d+);/) ?? [];
-const tafsir = [...books.matchAll(/^ {2}TafsirBook\((\d+), (['"])(.*?)\2, (['"])(.*?)\4, '(\w+)'\),$/gm)]
-  .map(([, id, , name, , author, language]) => ({id: Number(id), name, author, language, first: id === ({ur, ar}[language] ?? other)}));
+// The book that opens first for a language is its first in the list (defaultTafsirFor); other languages open English.
+const tafsir = [...books.matchAll(/^ {2}TafsirBook\((\d+), (['"])(.*?)\2, (['"])(.*?)\4, '(\w+)'(?:, '[^']*')?\),$/gm)]
+  .map(([, id, , name, , author, language]) => ({id: Number(id), name, author, language}))
+  .map((b, i, all) => ({...b, first: all.findIndex(o => o.language === b.language) === i}));
+if (!/firstWhere\(\(b\) => b\.language == want\)/.test(books)) tafsir.length = 0; // defaultTafsirFor picks another way now
 if (recitations.length < 50 || !recitations.some(r => r.hosted.length) || recitations.some(r => !r.id || Object.values(r.replaced).some(k => !k) || r.hosted.some(n => !(n in r.replaced)))
   || voices.length < 5 || voices.some(v => !v.id || !v.reads) || !ours.includes('en.sahih') || tafsir.length < 5 || tafsir.filter(b => b.first).length !== 3) {
   throw new Error('The reciters, voices or tafseer books are written differently now: change this part of build.mjs.');
