@@ -16,41 +16,60 @@ class Endpoints {
 class NetworkException implements Exception {
   final String message;
   final bool offline;
-  const NetworkException(this.message, {this.offline = false});
+
+  /// The server's HTTP status, when it answered at all.
+  final int? status;
+  const NetworkException(this.message, {this.offline = false, this.status});
+
+  /// The server answered that the thing does not exist (a 4xx other than
+  /// 408 and 429). A timeout, a 5xx or no answer is not "missing".
+  bool get missing => status != null && status! >= 400 && status! < 500 && status != 408 && status != 429;
+
   @override
   String toString() => message;
 }
 
 /// Thin Dio wrapper with a real User-Agent (some CDNs block default ones),
-/// timeouts and two retries for flaky mobile networks.
+/// timeouts and one retry for flaky mobile networks.
 class Api {
   Api._();
   static final Api instance = Api._();
 
   final Dio dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 12),
+    connectTimeout: const Duration(seconds: 10),
     receiveTimeout: const Duration(seconds: 40),
     headers: kIsWeb ? null : {'User-Agent': 'OneVerse/2.0 (Flutter)'},
     responseType: ResponseType.json,
   ));
 
+  /// JSON requests give up after about 15 s per attempt, two attempts, so a
+  /// dead server is reported in well under a minute (downloads keep the
+  /// longer timeouts of [dio]).
+  static const jsonTimeout = Duration(seconds: 15);
+  static const jsonAttempts = 2;
+
   Future<dynamic> getJson(String url, {Map<String, dynamic>? query}) async {
     DioException? last;
-    for (var attempt = 0; attempt < 3; attempt++) {
+    int? status;
+    for (var attempt = 0; attempt < jsonAttempts; attempt++) {
       try {
-        final r = await dio.get(url, queryParameters: query);
+        final r = await dio.get(url,
+            queryParameters: query, options: Options(receiveTimeout: jsonTimeout));
         if (r.statusCode == 200) return r.data;
-        throw NetworkException('Server answered ${r.statusCode}');
+        status = r.statusCode;
+        break;
       } on DioException catch (e) {
         last = e;
-        final code = e.response?.statusCode;
-        if (code != null && code >= 400 && code < 500 && code != 429) break;
-        await Future.delayed(Duration(milliseconds: 400 * (attempt + 1) * (attempt + 1)));
+        status = e.response?.statusCode;
+        if (NetworkException(' ', status: status).missing) break;
+        if (attempt + 1 < jsonAttempts) await Future.delayed(const Duration(milliseconds: 600));
       }
     }
+    final offline = status == null && _isOffline(last);
     throw NetworkException(
-      _isOffline(last) ? 'No internet connection' : 'Could not reach the server',
-      offline: _isOffline(last),
+      offline ? 'No internet connection' : status != null ? 'Server answered $status' : 'Could not reach the server',
+      offline: offline,
+      status: status,
     );
   }
 

@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../data/api.dart';
 import '../data/catalog.dart';
 import '../data/downloads.dart';
 import '../data/models.dart';
@@ -137,6 +138,15 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
   int _pendingPosMs = 0;
   bool _userNav = false;
+
+  // Each load gets a number; a load that a newer one overtook drops its result
+  // and its errors, so a stale "may not have this surah" never covers a surah
+  // that is playing.
+  int _loadGen = 0;
+
+  // Offline, a surah saved with another reciter plays with that reciter, for
+  // this play only; the chosen reciter in Settings stays as it was.
+  Reciter? _override;
   int? _lastIndex;
   DateTime? sleepAt;
   bool sleepEndOfSurah = false;
@@ -152,7 +162,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   bool get wordExact => timing != null && reciter.hasWordSync && settings.listenMode != ListenMode.translation;
   SurahInfo get info => repo.surah(surah);
   VerseText? get verse => ayah - 1 < verses.length ? verses[ayah - 1] : null;
-  Reciter get reciter => settings.reciter;
+  Reciter get reciter => _override ?? settings.reciter;
   /// Whether a chosen ayah can be played and followed. False for reciters
   /// whose surahs are single files without ayah timings, in Arabic mode.
   bool get ayahWise => settings.listenMode == ListenMode.translation || reciter.hasAyahSync;
@@ -161,7 +171,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       'Pick a reciter marked Ayah sync or Word sync for that.';
   void _noAyah() => notice.value = noAyahReason(reciter);
 
-  Reciter get leadVoice => settings.listenMode == ListenMode.translation ? settings.translationVoice : settings.reciter;
+  Reciter get leadVoice => settings.listenMode == ListenMode.translation ? settings.translationVoice : reciter;
 
   // ---------------------------------------------------------------- session
 
@@ -173,10 +183,15 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     ayah = p.getInt('session_ayah') ?? 1;
     _pendingPosMs = p.getInt('session_pos') ?? 0;
     hasSession = true;
-    try {
-      verses = await repo.words(surah);
-    } catch (_) {}
-    notifyListeners();
+    // The text comes from the cache or the network after the first frame; the
+    // app does not wait for it to open.
+    final s0 = surah;
+    unawaited(repo.words(s0).then((v) {
+      if (surah == s0 && verses.isEmpty) {
+        verses = v;
+        notifyListeners();
+      }
+    }).catchError((Object e) => debugPrint('Session text: $e')));
     return Session(surah, ayah, _pendingPosMs);
   }
 
@@ -189,57 +204,106 @@ class Playback extends ChangeNotifier implements PlayerCommands {
 
   // ---------------------------------------------------------------- loading
 
-  String _key() => '$surah|${settings.reciterId}|${settings.translationVoiceId}|${settings.listenMode.name}';
+  String _key() => '$surah|${settings.reciterId}|${_override?.id}|${settings.translationVoiceId}|${settings.listenMode.name}';
 
   /// Loads [n] and starts at [startAyah]. Keeps the current position when
   /// only a setting changed.
   Future<void> play(int n, {int startAyah = 1, bool autoplay = true, int offsetMs = 0}) async {
+    final gen = ++_loadGen;
     if (n != surah) clearLoop(notify: false);
     // Choosing another surah leaves the playlist.
     if (runItem != null && n != runItem!.surah) run = null;
+    _override = null;
     _useDownloadedReciter(n);
     surah = n;
+    startAyah = startAyah.clamp(1, repo.surahs.isEmpty ? 1 << 20 : info.ayahs);
     ayah = startAyah;
     hasSession = true;
     error = null;
     loading = true;
     _reps = 0;
+    _userNav = false;
     word.value = -1;
     notifyListeners();
     try {
-      verses = await repo.words(n);
       if (settings.listenMode == ListenMode.arabicTranslation && !reciter.hasAyahSync) {
         throw StateError('pairing');
       }
-      await _build(startAyah, offsetMs);
+      // The text and the audio load together; the audio does not wait for
+      // every page of words.
+      final wordsF = repo.words(n);
+      await Future.wait([wordsF.then((v) => gen == _loadGen ? verses = v : v), _build(startAyah, offsetMs, wordsF, gen)]);
+      if (gen != _loadGen) return; // a newer load took over
       _loadedKey = _key();
+      _pendingPosMs = 0;
       loading = false;
       notifyListeners();
-      if (autoplay) await player.play();
+      // play() completes only when playback pauses, so it is not awaited.
+      if (autoplay) unawaited(player.play().catchError((Object e) => debugPrint('Play: $e')));
     } catch (e) {
+      if (gen != _loadGen || e is PlayerInterruptedException || e is _Superseded) return;
       loading = false;
-      error = e.toString().contains('pairing')
-          ? 'Arabic + translation plays each ayah with its meaning, so it needs ayah timings. ${reciter.name} has none: choose Arabic or Translation only, or another reciter.'
-          : e.toString().contains('internet') || e.toString().contains('reach')
-          ? 'You are offline and this surah is not downloaded yet.'
-          : 'Could not load this recitation. ${reciter.name} may not have this surah; try another reciter.';
+      _pendingPosMs = offsetMs; // a retry starts where this one meant to
+      error = loadError(e, reciter);
       notifyListeners();
     }
     saveSession();
   }
 
-  Future<void> _build(int startAyah, int offsetMs) async {
+  /// What to tell the user when a load failed.
+  static String loadError(Object e, Reciter r) {
+    if (e is StateError && e.message == 'pairing') {
+      return 'Arabic + translation plays each ayah with its meaning, so it needs ayah timings. ${r.name} has none: choose Arabic or Translation only, or another reciter.';
+    }
+    if (e is NetworkException && e.offline) return 'You are offline and this surah is not downloaded yet.';
+    if (e is NetworkException && !e.missing) {
+      return 'The recitation server did not answer${e.status != null ? ' (${e.status})' : ''}. Try again in a moment.';
+    }
+    if (e is StateError && e.message == 'no ayah audio') {
+      return '${r.name} has no recording of this surah. Try another reciter.';
+    }
+    if (e is PlayerException) return 'The recording could not be played (${e.message ?? 'error ${e.code}'}). Try again, or try another reciter.';
+    return 'Could not load this recitation. Try again, or try another reciter.';
+  }
+
+  Future<void> _build(int startAyah, int offsetMs, Future<List<VerseText>> wordsF, int loadGen) async {
     final gen = ++_buildGen;
     final mode = settings.listenMode;
-    final r = settings.reciter;
+    final r = reciter;
     final voice = settings.translationVoice;
-    timing = mode == ListenMode.translation ? null : await repo.timing(r, surah);
-    if (timing != null && timing!.ayahs.isEmpty) timing = await _estimateTiming(timing!, r);
+    final n = surah;
+    void check() {
+      if (loadGen != _loadGen) throw const _Superseded();
+    }
+
+    timing = mode == ListenMode.translation ? null : await repo.timing(r, n);
+    check();
     final count = info.ayahs;
 
-    AudioSource chapterSource() {
-      final local = downloads.chapterFile(r.id, surah);
-      return local != null ? AudioSource.file(local) : AudioSource.uri(Uri.parse(timing!.audioUrl));
+    UriAudioSource chapterSource(String url) {
+      final local = downloads.chapterFile(r.id, n) ?? downloads.cachedStream(r.id, n);
+      if (local != null) return AudioSource.file(local);
+      // Streamed: on Wi-Fi a copy is saved in the background for next time.
+      if (NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url));
+      return AudioSource.uri(Uri.parse(url));
+    }
+
+    // A recording without published timings: its length comes from the main
+    // player once the file is loaded (no second player), and the ayah
+    // boundaries are estimated from it.
+    var preloaded = false;
+    if (timing != null && timing!.ayahs.isEmpty) {
+      final key = 'len_${r.id}_$n';
+      var ms = (await repo.store.read(key))?.data as int?;
+      if (ms == null || ms <= 0) {
+        final d = await player.setAudioSource(chapterSource(timing!.audioUrl));
+        check();
+        preloaded = true;
+        ms = d?.inMilliseconds;
+        if (ms != null && ms > 0) await repo.store.write(key, ms);
+      }
+      timing = _estimateTiming(timing!, ms ?? 60000, await wordsF);
+      check();
     }
 
     Future<List<UriAudioSource>> ayahSources(Reciter who) async {
@@ -258,9 +322,14 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     if (mode == ListenMode.arabic && timing != null) {
       singleFile = true;
       items = const [];
-      final start = timing!.ayahs[startAyah - 1].from + offsetMs;
+      final start = _fromMs(startAyah) + offsetMs;
       _expect(start);
-      await player.setAudioSource(chapterSource(), initialPosition: Duration(milliseconds: start));
+      if (preloaded) {
+        if (start > 0) await player.seek(Duration(milliseconds: start));
+      } else {
+        await player.setAudioSource(chapterSource(timing!.audioUrl), initialPosition: Duration(milliseconds: start));
+      }
+      check();
       surahLength.value = player.duration ?? Duration(milliseconds: timing!.ayahs.last.to);
       surahPosition.value = Duration(milliseconds: start);
     } else {
@@ -269,39 +338,51 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       final plan = <PlanItem>[];
       final ar = mode == ListenMode.translation || timing != null ? null : await ayahSources(r);
       final tr = mode == ListenMode.arabic ? null : await ayahSources(voice);
+      check();
+      // One child for every clip: a downloaded or cached file when there is
+      // one, so clips are cut from it rather than from the remote file.
+      final chapter = timing == null ? null : chapterSource(timing!.audioUrl);
       for (var a = 1; a <= count; a++) {
         if (mode != ListenMode.translation) {
           if (timing != null) {
-            final t = timing!.ayahs[a - 1];
-            if (t.to > t.from) {
-              final local = downloads.chapterFile(r.id, surah);
+            // A timing list shorter than the surah leaves the missing ayahs out.
+            final t = a - 1 < timing!.ayahs.length ? timing!.ayahs[a - 1] : null;
+            if (t != null && t.to > t.from) {
               sources.add(ClippingAudioSource(
-                child: local != null ? AudioSource.file(local) : AudioSource.uri(Uri.parse(timing!.audioUrl)),
+                child: chapter!,
                 start: Duration(milliseconds: t.from),
                 end: Duration(milliseconds: t.to),
               ));
               plan.add(PlanItem(a, Phase.arabic));
             }
-          } else {
-            sources.add(ar![a - 1]);
+          } else if (a - 1 < ar!.length) {
+            sources.add(ar[a - 1]);
             plan.add(PlanItem(a, Phase.arabic));
           }
         }
-        if (tr != null) {
+        if (tr != null && a - 1 < tr.length) {
           sources.add(tr[a - 1]);
           plan.add(PlanItem(a, Phase.translation));
         }
       }
+      if (plan.isEmpty) throw StateError('no ayah audio');
       items = plan;
       _itemMs = [
         for (final p in plan)
           p.phase == Phase.arabic && timing != null ? timing!.ayahs[p.ayah - 1].to - timing!.ayahs[p.ayah - 1].from : null,
       ];
+      _letters = const [];
       _recomputeClock();
-      unawaited(_measureItems(gen, surah, mode == ListenMode.translation || timing != null ? null : r, mode == ListenMode.arabic ? null : voice));
+      unawaited(_lettersOf(wordsF).then((l) {
+        if (gen != _buildGen) return;
+        _letters = l;
+        _recomputeClock();
+      }));
+      unawaited(_measureItems(gen, n, mode == ListenMode.translation || timing != null ? null : r, mode == ListenMode.arabic ? null : voice));
       final idx = plan.indexWhere((p) => p.ayah >= startAyah);
       await player.setAudioSources(sources,
           initialIndex: idx < 0 ? 0 : idx, initialPosition: Duration(milliseconds: offsetMs));
+      check();
     }
     await player.setSpeed(settings.speed);
     _lastIndex = player.currentIndex;
@@ -314,8 +395,8 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     if (NetworkStatus.instance.online || downloads.recordFor(n, settings.reciterId) != null) return;
     final saved = downloads.recordFor(n);
     if (saved == null) return;
-    settings.update((x) => x.reciterId = saved.reciterId);
-    notice.value = 'Offline: playing ${reciterById(saved.reciterId).name}, saved on this phone';
+    _override = reciterById(saved.reciterId);
+    notice.value = 'Offline: playing ${_override!.name}, saved on this phone';
   }
 
   /// A stream that stops (a dropped connection, a server hiccup) is reloaded
@@ -331,42 +412,48 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       return;
     }
     _recoveries++;
-    final a = ayah, at = ayahPosition.value.inMilliseconds;
+    final a = ayah, at = ayahPosition.value.inMilliseconds, n = surah, gen = _loadGen;
     await Future.delayed(Duration(seconds: 2 * _recoveries));
+    // Something else was loaded meanwhile (another surah, a new reciter):
+    // that load wins.
+    if (gen != _loadGen || n != surah) return;
     _loadedKey = null;
-    await play(surah, startAyah: a, autoplay: true, offsetMs: at);
+    await play(n, startAyah: a, autoplay: true, offsetMs: at);
   }
 
   void _onNetwork() {
-    if (!NetworkStatus.instance.online || !_resumeWhenOnline || !hasSession) return;
+    if (!NetworkStatus.instance.online || !_resumeWhenOnline || !hasSession || loading) return;
     _resumeWhenOnline = false;
     _recoveries = 0;
     error = null;
     _loadedKey = null;
-    play(surah, startAyah: ayah, offsetMs: ayahPosition.value.inMilliseconds);
+    unawaited(play(surah, startAyah: ayah, offsetMs: ayahPosition.value.inMilliseconds));
   }
 
   /// For recordings without published timings: ayah boundaries estimated from
-  /// the length of each ayah's text, once the file's length is known.
-  Future<SurahTiming> _estimateTiming(SurahTiming t, Reciter r) async {
-    final key = 'len_${r.id}_$surah';
-    var ms = (await repo.store.read(key))?.data as int?;
-    if (ms == null) {
-      final probe = AudioPlayer();
-      try {
-        final local = downloads.chapterFile(r.id, surah);
-        ms = (await probe.setAudioSource(local != null ? AudioSource.file(local) : AudioSource.uri(Uri.parse(t.audioUrl))))?.inMilliseconds;
-      } catch (_) {
-      } finally {
-        await probe.dispose();
-      }
-      if (ms != null && ms > 0) await repo.store.write(key, ms);
-    }
-    final total = ms ?? 60000;
-    final marks = RegExp('[\u064B-\u065F\u0670\u06D6-\u06ED]');
-    final letters = [for (final v in verses) v.of(QuranScript.simple).join().replaceAll(marks, '').replaceAll(' ', '').length];
+  /// the length of each ayah's text and the file's length [total].
+  SurahTiming _estimateTiming(SurahTiming t, int total, List<VerseText> text) {
+    final letters = [for (final v in text) _letterCount(v)];
     final intro = surah == 1 || surah == 9 ? 1500 : (total ~/ 12).clamp(2000, 7000);
     return SurahTiming.estimated(t.audioUrl, total, letters, introMs: intro);
+  }
+
+  static final _marks = RegExp('[\u064B-\u065F\u0670\u06D6-\u06ED]');
+  static int _letterCount(VerseText v) => v.of(QuranScript.simple).join().replaceAll(_marks, '').replaceAll(' ', '').length;
+
+  /// Letters in each ayah, or nothing when the text could not be loaded.
+  static Future<List<int>> _lettersOf(Future<List<VerseText>> wordsF) async {
+    try {
+      return [for (final v in await wordsF) _letterCount(v)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Where ayah [a] starts in the full-surah file (clamped to the timings).
+  int _fromMs(int a) {
+    final t = timing?.ayahs ?? const [];
+    return t.isEmpty ? 0 : t[(a - 1).clamp(0, t.length - 1)].from;
   }
 
   /// Rebuilds the plan after a reciter, voice or mode change, staying on the
@@ -448,7 +535,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       if (ai > current && ai - current <= 3 && !_userNav && player.playing && _loopEnds(ayah, ai + 1)) {
         if (_shouldRepeat()) {
           _repeatSeek = true;
-          player.seek(Duration(milliseconds: timing!.ayahs[current].from));
+          player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
         log.addAyah();
@@ -465,7 +552,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       if (ai == current + 1 && !_userNav && player.playing) {
         if (_shouldRepeat()) {
           _repeatSeek = true;
-          player.seek(Duration(milliseconds: timing!.ayahs[current].from));
+          player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
         log.addAyah();
@@ -476,8 +563,12 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       }
       surahPosition.value = pos;
       final d = player.duration;
-      if (d != null && d != surahLength.value) surahLength.value = d;
-      final t = timing!.ayahs[ai];
+      // Only the loaded file's own length; a value left from the previous
+      // file would make the clock jump.
+      if (d != null && d != surahLength.value && !loading && player.processingState == ProcessingState.ready && d.inMilliseconds >= ms) {
+        surahLength.value = d;
+      }
+      final t = timing!.ayahs[ai.clamp(0, timing!.ayahs.length - 1)];
       final len = (t.to - t.from).clamp(1, 1 << 31);
       ayahPosition.value = Duration(milliseconds: (ms - t.from).clamp(0, len));
       ayahLength.value = Duration(milliseconds: len);
@@ -490,8 +581,12 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     final item = items[idx];
     final dur = player.duration ?? Duration.zero;
     final dms = dur.inMilliseconds.clamp(1, 1 << 31);
-    if (idx < _itemMs.length && dur > Duration.zero && (_itemMs[idx] == null || (_itemMs[idx]! - dms).abs() > 400)) {
-      _itemMs[idx] = dms; // the real length, once the file is loaded
+    // The real length, once this item has loaded. While loading, the player
+    // can still report the previous file's length (an hour-long surah after
+    // a change of reciter), and no single ayah file runs past [maxItemMs].
+    final settled = !loading && player.processingState == ProcessingState.ready;
+    if (settled && idx < _itemMs.length && dur > Duration.zero && dms <= maxItemMs && (_itemMs[idx] == null || (_itemMs[idx]! - dms).abs() > 400)) {
+      _itemMs[idx] = dms;
       _recomputeClock();
     }
     surahPosition.value = Duration(milliseconds: (idx + 1 < _startMs.length ? _startMs[idx] : 0) + ms);
@@ -502,7 +597,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     ayahProgress.value = !paired ? frac : item.phase == Phase.arabic ? frac * 0.6 : 0.6 + frac * 0.4;
     if (item.phase == Phase.translation) {
       word.value = count; // Arabic done, fully lit
-    } else if (timing != null) {
+    } else if (timing != null && item.ayah - 1 < timing!.ayahs.length) {
       final t = timing!.ayahs[item.ayah - 1];
       word.value = wordAt(t, t.from + ms, count);
     } else {
@@ -522,7 +617,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     if (s.processingState == ProcessingState.completed && !loading && !_advancing) {
       if (settings.repeat != 0 && _shouldRepeat()) {
         if (singleFile) {
-          player.seek(Duration(milliseconds: timing!.ayahs[ayah - 1].from));
+          player.seek(Duration(milliseconds: _fromMs(ayah)));
         } else {
           final first = items.indexWhere((p) => p.ayah == ayah);
           player.seek(Duration.zero, index: first < 0 ? 0 : first);
@@ -583,11 +678,19 @@ class Playback extends ChangeNotifier implements PlayerCommands {
 
   Future<void> toggle() async {
     if (player.playing) return player.pause();
+    return _start();
+  }
+
+  /// Starts playback (loading first when needed); never pauses.
+  Future<void> _start() async {
+    if (player.playing) return;
     if (_loadedKey != _key() || player.processingState == ProcessingState.idle) {
-      return play(surah, startAyah: ayah, offsetMs: _pendingPosMs);
+      // [_pendingPosMs] is the saved session's place until the first load,
+      // and after a failed load the place that load meant to start at.
+      return play(surah, startAyah: ayah, offsetMs: _loadedKey == null ? _pendingPosMs : ayahPosition.value.inMilliseconds);
     }
     if (player.processingState == ProcessingState.completed) ayahWise ? await seekToAyah(1) : await seekInSurah(Duration.zero);
-    await player.play();
+    unawaited(player.play().catchError((Object e) => debugPrint('Play: $e')));
   }
 
   Future<void> seekToAyah(int a, {bool autoplay = false}) async {
@@ -601,16 +704,25 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       return;
     }
     if (singleFile) {
-      _expect(timing!.ayahs[a - 1].from);
-      await player.seek(Duration(milliseconds: timing!.ayahs[a - 1].from));
+      _expect(_fromMs(a));
+      await player.seek(Duration(milliseconds: _fromMs(a)));
       _setAyah(a, Phase.arabic);
-      _userNav = false;
     } else {
       final idx = items.indexWhere((p) => p.ayah == a);
-      if (idx >= 0) await player.seek(Duration.zero, index: idx);
+      if (idx >= 0) {
+        // The index change this seek causes (if any) is the user's, not a
+        // natural move: _onIndex sees it as no move at all.
+        _lastIndex = idx;
+        await player.seek(Duration.zero, index: idx);
+        _setAyah(items[idx].ayah, items[idx].phase);
+      }
     }
+    // Cleared after every seek, also one that stays on the same file
+    // ("previous" more than 3 s in), so the next natural move still counts
+    // repeats, the end of a memorise loop and the end of a playlist item.
+    _userNav = false;
     word.value = -1;
-    if (autoplay && !player.playing) await player.play();
+    if (autoplay && !player.playing) unawaited(player.play().catchError((Object e) => debugPrint('Play: $e')));
     saveSession();
   }
 
@@ -642,7 +754,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   /// Seek inside the current ayah, 0..1.
   Future<void> seekWithinAyah(double f) async {
     if (singleFile) {
-      final t = timing!.ayahs[ayah - 1];
+      final t = timing!.ayahs[(ayah - 1).clamp(0, timing!.ayahs.length - 1)];
       await player.seek(Duration(milliseconds: (t.from + (t.to - t.from) * f).round()));
     } else {
       final d = player.duration;
@@ -665,30 +777,59 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       while (i + 2 < _startMs.length && _startMs[i + 1] <= ms) {
         i++;
       }
-      _userNav = i != player.currentIndex;
+      _lastIndex = i; // a jump, not a natural move
       await player.seek(Duration(milliseconds: ms - _startMs[i]), index: i);
+      if (i < items.length) _setAyah(items[i].ayah, items[i].phase);
+      _userNav = false;
     }
     surahPosition.value = Duration(milliseconds: ms);
     saveSession();
   }
 
+  /// The longest a single playlist item can be. A longer length is a stale
+  /// value from another file, not this item's.
+  static const maxItemMs = 15 * 60 * 1000;
+
+  List<int> _letters = const [];
+
+  /// Items whose length is not known yet are estimated from their ayah's
+  /// length in letters, at the pace of the items already measured (each
+  /// phase on its own: a translation is read at another pace).
   void _recomputeClock() {
-    final known = _itemMs.whereType<int>();
-    final avg = known.isEmpty ? 6000 : known.reduce((a, b) => a + b) ~/ known.length;
+    int weight(int i) {
+      final a = i < items.length ? items[i].ayah : 0;
+      return 20 + (a - 1 >= 0 && a - 1 < _letters.length ? _letters[a - 1] : 60);
+    }
+
+    final pace = <Phase, double>{};
+    for (final ph in Phase.values) {
+      var ms = 0, w = 0;
+      for (var i = 0; i < _itemMs.length && i < items.length; i++) {
+        if (items[i].phase != ph || _itemMs[i] == null) continue;
+        ms += _itemMs[i]!;
+        w += weight(i);
+      }
+      if (w > 0) pace[ph] = ms / w;
+    }
+    final fallback = pace.values.isEmpty ? 6000 / 80 : pace.values.reduce((a, b) => a + b) / pace.length;
     var t = 0;
     final starts = <int>[];
-    for (final m in _itemMs) {
+    for (var i = 0; i < _itemMs.length; i++) {
       starts.add(t);
-      t += m ?? avg;
+      final ph = i < items.length ? items[i].phase : Phase.arabic;
+      t += _itemMs[i] ?? (weight(i) * (pace[ph] ?? fallback)).round();
     }
     _startMs = [...starts, t];
     surahLength.value = Duration(milliseconds: t);
   }
 
-  /// Fills in the lengths of ayah files from their sizes, in the background.
+  /// Fills in the lengths of ayah files that are on the phone, from their
+  /// sizes, in the background. Streamed files are measured as they play
+  /// (no HEAD request per ayah).
   Future<void> _measureItems(int gen, int n, Reciter? arabic, Reciter? voice) async {
-    Future<List<int?>> lengths(Reciter? who) async =>
-        who?.ayahEdition == null ? const [] : await downloads.ayahDurations(who!.ayahEdition!, n).catchError((_) => <int?>[]);
+    Future<List<int?>> lengths(Reciter? who) async => who?.ayahEdition == null
+        ? const []
+        : await downloads.ayahDurations(who!.ayahEdition!, n, localOnly: true).catchError((_) => <int?>[]);
     final ar = await lengths(arabic);
     final tr = await lengths(voice);
     if (gen != _buildGen) return; // a different surah or setting by now
@@ -800,9 +941,10 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       _userNav = true;
       _reps = 0;
       if (singleFile) {
-        await player.seek(Duration(milliseconds: timing!.ayahs[loopFrom! - 1].from));
+        await player.seek(Duration(milliseconds: _fromMs(loopFrom!)));
       } else {
         final idx = items.indexWhere((p) => p.ayah == loopFrom);
+        _lastIndex = idx < 0 ? 0 : idx;
         await player.seek(Duration.zero, index: idx < 0 ? 0 : idx);
       }
       _setAyah(loopFrom!, Phase.arabic);
@@ -878,8 +1020,10 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   // PlayerCommands (notification, lock screen, headset)
+  /// A "play" from a headset, car, watch or the notification only ever
+  /// starts playback; it never pauses a recitation that is playing.
   @override
-  Future<void> cmdPlay() => toggle().then((_) {});
+  Future<void> cmdPlay() => _start();
   @override
   Future<void> cmdPause() => player.pause();
   @override
@@ -918,6 +1062,11 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     player.dispose();
     super.dispose();
   }
+}
+
+/// Thrown inside a load that a newer load overtook; it is dropped quietly.
+class _Superseded implements Exception {
+  const _Superseded();
 }
 
 /// Picks the reciter used for "Arabic" when the chosen one has neither timings

@@ -2,6 +2,9 @@
 @Timeout(Duration(minutes: 10))
 library;
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/catalog.dart';
@@ -87,6 +90,23 @@ void main() {
         expect(t.ayahs[i].from, greaterThanOrEqualTo(t.ayahs[i - 1].from), reason: '${r.id} ayah ${i + 1}');
       }
       expect(t.ayahs.first.from, greaterThan(0), reason: r.id);
+    }
+  });
+
+  test('replaced recordings: every ayah is timed and the file is long enough', () async {
+    final counts = [for (final s in jsonDecode(File('assets/data/surahs.json').readAsStringSync()) as List) s['numberOfAyahs'] as int];
+    for (final r in reciters) {
+      for (final n in r.replaced.keys) {
+        if (r.replaced[n]!.kind == TimingKind.ayahFiles) {
+          expect(await repo.ayahAudio(r.ayahEdition!, n), hasLength(counts[n - 1]));
+          continue;
+        }
+        final t = (await repo.timing(r, n))!;
+        expect(t.ayahs, hasLength(counts[n - 1]), reason: '${r.id} $n');
+        expect(t.ayahs.every((a) => a.to > a.from), isTrue, reason: '${r.id} $n has an untimed ayah');
+        final head = await repo.api.dio.head<void>(t.audioUrl);
+        expect(head.statusCode, 200, reason: t.audioUrl);
+      }
     }
   });
 

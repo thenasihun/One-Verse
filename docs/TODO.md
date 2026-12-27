@@ -19,8 +19,8 @@ Legend: **P1** do before the next wide promotion · **P2** next features · **P3
    look at this again.
 3. **QuranHub photos and biographies.** The code licence is non-commercial and the terms for the data and
    photos are not stated. Ask Misraj AI (hello@misraj.ai) for written permission, or replace the photos.
-4. **baklarrrr/quran-timings has no licence file.** It supplies the word timings for Yasser Al-Dosari, Maher
-   Al-Muaiqly, Nasser Al-Qatami and Islam Sobhi. Ask the author, or drop those timings.
+4. **baklarrrr/quran-timings has no licence file.** It supplies the word timings for Maher Al-Muaiqly,
+   Nasser Al-Qatami and Islam Sobhi. Ask the author, or drop those timings.
 5. **Add a LICENSE file to the repository.** The app is described as open source, but the repository has no
    licence. ffmpeg-kit is LGPL, which is fine with an open-source or closed app as long as it is linked as a
    library, as it is now.

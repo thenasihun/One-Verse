@@ -101,7 +101,7 @@ class NowPlayingScreen extends StatelessWidget {
                     child: Row(children: [
                       Flexible(
                         child: Text(
-                          s.listenMode == ListenMode.arabic ? s.reciter.name : '${s.reciter.name} · ${s.translationVoice.name}',
+                          s.listenMode == ListenMode.arabic ? pb.reciter.name : '${pb.reciter.name} · ${s.translationVoice.name}',
                           overflow: TextOverflow.ellipsis,
                           style: T.ui(14, color: c.fg2),
                         ),
@@ -118,13 +118,13 @@ class NowPlayingScreen extends StatelessWidget {
                 if (!pb.ayahWise)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: Text('${s.reciter.name} has no ayah timings, so this plays as one recording. The buttons beside play move 15 seconds.',
+                    child: Text('${pb.reciter.name} has no ayah timings, so this plays as one recording. The buttons beside play move 15 seconds.',
                         style: T.ui(12.5, color: c.fg2, height: 1.4)),
                   ),
                 const SizedBox(height: 12),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   _RepeatButton(repeat: pb.ayahWise ? s.repeat : 0,
-                      onTap: () => pb.ayahWise ? showRepeatSheet(context) : toast(context, Playback.noAyahReason(s.reciter))),
+                      onTap: () => pb.ayahWise ? showRepeatSheet(context) : toast(context, Playback.noAyahReason(pb.reciter))),
                   RoundIcon(pb.ayahWise ? Icons.skip_previous_rounded : Icons.replay_rounded,
                       tooltip: pb.ayahWise ? 'Previous ayah' : 'Back 15 seconds', size: 54, onTap: pb.previous),
                   Material(
@@ -189,6 +189,7 @@ class NowPlayingScreen extends StatelessWidget {
                 GridView.count(
                   crossAxisCount: 4,
                   shrinkWrap: true,
+                  padding: EdgeInsets.zero, // not the status bar's height
                   physics: const NeverScrollableScrollPhysics(),
                   mainAxisSpacing: 8,
                   crossAxisSpacing: 8,
@@ -196,7 +197,7 @@ class NowPlayingScreen extends StatelessWidget {
                   children: [
                   for (final (icon, label, lit, onTap) in [
                     (Icons.all_inclusive_rounded, pb.looping ? 'Memorising' : 'Memorise', pb.looping,
-                        () => pb.ayahWise ? showLoopSheet(context) : toast(context, Playback.noAyahReason(s.reciter))),
+                        () => pb.ayahWise ? showLoopSheet(context) : toast(context, Playback.noAyahReason(pb.reciter))),
                     (Icons.menu_book_rounded, 'Tafseer', false, () => showTafsirSheet(context, pb.surah, pb.ayah)),
                     (s.bookmarkOf(pb.surah, pb.ayah) != null ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, 'Bookmark',
                         s.bookmarkOf(pb.surah, pb.ayah) != null, () => onBookmarkTap(context, pb.surah, pb.ayah)),
@@ -205,9 +206,9 @@ class NowPlayingScreen extends StatelessWidget {
                     (downloaded ? Icons.download_done_rounded : Icons.download_rounded, downloaded ? 'Offline' : 'Download', downloaded,
                         () => showDownloadSheet(context, pb.surah)),
                     (Icons.ios_share_rounded, 'Share', false, () => shareAyah(context, pb.surah, pb.ayah)),
-                    (Icons.open_in_full_rounded, 'Focus', false, () => pb.ayahWise ? Nav.focus(context) : toast(context, Playback.noAyahReason(s.reciter))),
+                    (Icons.open_in_full_rounded, 'Focus', false, () => pb.ayahWise ? Nav.focus(context) : toast(context, Playback.noAyahReason(pb.reciter))),
                     (Icons.tag_rounded, 'Go to ayah', false,
-                        () => pb.ayahWise ? showJumpSheet(context, pb.surah, (a) => pb.seekToAyah(a, autoplay: true)) : toast(context, Playback.noAyahReason(s.reciter))),
+                        () => pb.ayahWise ? showJumpSheet(context, pb.surah, (a) => pb.seekToAyah(a, autoplay: true)) : toast(context, Playback.noAyahReason(pb.reciter))),
                   ])
                       Material(
                         color: c.surface,

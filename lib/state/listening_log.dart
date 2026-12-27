@@ -46,37 +46,62 @@ class ListeningLog extends ChangeNotifier {
   final CacheStore store;
   static const minSecondsForStreak = 60;
 
+  /// History is stored one month per document, so a save writes this
+  /// month's few kilobytes instead of the whole history.
+  static const monthPrefix = 'listen_log_';
+  static const _legacyKey = 'listen_log';
+  static String monthKey(String day) => '$monthPrefix${day.substring(0, 7)}';
+
   final Map<String, DayStats> days = {};
+  final Set<String> _dirty = {}; // month keys with unsaved changes
   int _unsaved = 0;
   Timer? _saveTimer;
 
   Future<void> init() async {
-    final e = await store.read('listen_log');
-    if (e?.data is Map) {
+    for (final key in await store.keys(monthPrefix)) {
+      final e = await store.read(key);
+      if (e?.data is! Map) continue;
       for (final en in (e!.data as Map).entries) {
         days[en.key as String] = DayStats.fromJson(en.value as Map);
       }
     }
-    notifyListeners();
-  }
-
-  void add(int seconds, {required String reciterId, required int surah, DateTime? at}) {
-    final now = at ?? DateTime.now();
-    final d = days.putIfAbsent(dayKey(now), DayStats.new);
-    d.seconds += seconds;
-    d.hours[now.hour] += seconds;
-    d.reciters[reciterId] = (d.reciters[reciterId] ?? 0) + seconds;
-    d.surahs['$surah'] = (d.surahs['$surah'] ?? 0) + seconds;
-    _unsaved += seconds;
-    if (_unsaved >= 10) {
-      _unsaved = 0;
-      _scheduleSave();
+    // One document with every day, from earlier versions: split it by month.
+    final old = await store.read(_legacyKey);
+    if (old?.data is Map) {
+      for (final en in (old!.data as Map).entries) {
+        days.putIfAbsent(en.key as String, () => DayStats.fromJson(en.value as Map));
+        _dirty.add(monthKey(en.key as String));
+      }
+      await flush();
+      await store.delete(_legacyKey);
     }
     notifyListeners();
   }
 
+  /// Adds listening time. Listeners hear about it when a whole minute is
+  /// reached (screens show minutes), not every second.
+  void add(int seconds, {required String reciterId, required int surah, DateTime? at}) {
+    final now = at ?? DateTime.now();
+    final key = dayKey(now);
+    final d = days.putIfAbsent(key, DayStats.new);
+    final before = d.seconds ~/ 60;
+    d.seconds += seconds;
+    d.hours[now.hour] += seconds;
+    d.reciters[reciterId] = (d.reciters[reciterId] ?? 0) + seconds;
+    d.surahs['$surah'] = (d.surahs['$surah'] ?? 0) + seconds;
+    _dirty.add(monthKey(key));
+    _unsaved += seconds;
+    if (_unsaved >= 30) {
+      _unsaved = 0;
+      _scheduleSave();
+    }
+    if (d.seconds ~/ 60 != before) notifyListeners();
+  }
+
   void addAyah({DateTime? at}) {
-    days.putIfAbsent(dayKey(at ?? DateTime.now()), DayStats.new).ayahs++;
+    final key = dayKey(at ?? DateTime.now());
+    days.putIfAbsent(key, DayStats.new).ayahs++;
+    _dirty.add(monthKey(key));
     _scheduleSave();
   }
 
@@ -85,7 +110,15 @@ class ListeningLog extends ChangeNotifier {
     _saveTimer = Timer(const Duration(seconds: 2), flush);
   }
 
-  Future<void> flush() => store.write('listen_log', {for (final e in days.entries) e.key: e.value.toJson()});
+  /// Writes the months that changed.
+  Future<void> flush() async {
+    final months = _dirty.toList();
+    _dirty.clear();
+    for (final m in months) {
+      final prefix = m.substring(monthPrefix.length);
+      await store.write(m, {for (final e in days.entries) if (e.key.startsWith(prefix)) e.key: e.value.toJson()});
+    }
+  }
 
   int secondsOn(DateTime d) => days[dayKey(d)]?.seconds ?? 0;
   double minutesOn(DateTime d) => secondsOn(d) / 60;

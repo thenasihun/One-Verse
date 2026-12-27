@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
+import '../data/models.dart';
 import '../data/offline_sync.dart';
 import '../data/repository.dart';
 import '../state/listening_log.dart';
@@ -53,11 +54,28 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int tab = 0;
   static final tabIndex = ValueNotifier<int>(0);
 
+  // Whether each tab is scrolled down: the status bar then gets the page's
+  // background behind it, so its icons stay readable over the content.
+  final Map<int, bool> _scrolledTabs = {};
+  final ValueNotifier<bool> _scrolled = ValueNotifier(false);
+
+  bool _onScroll(ScrollUpdateNotification n) {
+    if (n.depth == 0 && n.metrics.axis == Axis.vertical) {
+      final down = n.metrics.pixels > 4;
+      _scrolledTabs[tab] = down;
+      _scrolled.value = down;
+    }
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    tabIndex.addListener(() => setState(() => tab = tabIndex.value));
+    tabIndex.addListener(() => setState(() {
+          tab = tabIndex.value;
+          _scrolled.value = _scrolledTabs[tab] ?? false;
+        }));
     WidgetsBinding.instance.addPostFrameCallback((_) => _afterLaunch());
     _notice = context.read<Playback>().notice..addListener(_showNotice);
   }
@@ -130,6 +148,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _notice.removeListener(_showNotice);
+    _scrolled.dispose();
     super.dispose();
   }
 
@@ -137,7 +156,28 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final c = context.ov;
     return Scaffold(
-      body: IndexedStack(index: tab, children: const [HomeScreen(), SurahsScreen(), ProgressScreen(), DownloadsScreen()]),
+      body: Stack(children: [
+        NotificationListener<ScrollUpdateNotification>(
+          onNotification: _onScroll,
+          child: IndexedStack(index: tab, children: const [HomeScreen(), SurahsScreen(), ProgressScreen(), DownloadsScreen()]),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: MediaQuery.paddingOf(context).top,
+          child: IgnorePointer(
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _scrolled,
+              builder: (_, on, _) => AnimatedOpacity(
+                opacity: on ? 0.94 : 0,
+                duration: const Duration(milliseconds: 160),
+                child: ColoredBox(color: c.bg),
+              ),
+            ),
+          ),
+        ),
+      ]),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
         const MiniPlayer(),
         NavigationBarTheme(
@@ -198,7 +238,7 @@ class MiniPlayer extends StatelessWidget {
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(pb.ayahWise ? '${s.nameEn} · Ayah ${pb.ayah}' : '${s.nameEn} · full surah', maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13.5, w: FontWeight.w700, color: c.fg)),
                     Text(
-                      pb.error ?? (r.name + (settings.listenMode.index == 1 ? ' + ${settings.translationVoice.name}' : '')),
+                      pb.error ?? (r.name + (settings.listenMode == ListenMode.arabicTranslation ? ' + ${settings.translationVoice.name}' : '')),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: T.ui(12, color: pb.error != null ? c.gold : c.fg2),

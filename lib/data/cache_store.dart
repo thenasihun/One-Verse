@@ -20,6 +20,10 @@ abstract class CacheStore {
 
   Future<void> init();
   Future<CacheEntry?> read(String key);
+
+  /// When [key] was last fetched, without reading or decoding it; null when
+  /// it is not stored. For checks over many documents (the offline library).
+  Future<DateTime?> fetchedAt(String key);
   Future<void> write(String key, Object? data, {DateTime? fetchedAt});
   Future<void> delete(String key);
   Future<List<String>> keys(String prefix);
