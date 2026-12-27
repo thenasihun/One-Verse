@@ -329,6 +329,10 @@ class _World {
         log.addAyah(at: day);
       }
     }
+    // Al-Ikhlas heard to its end: one surah heard in full on Progress.
+    for (var a = 1; a <= 4; a++) {
+      log.addAyah(at: DateTime(now.year, now.month, now.day - 3, 21), surah: 112, ayah: a);
+    }
     for (final n in [1, 2, 18, 36, 55, 67, 112, 113, 114]) {
       downloads.debugAddRecord(DownloadRecord(n, reciterId, [settings.translationId], null, (6 + n % 30) << 20, now));
     }
@@ -504,6 +508,26 @@ _Open _tab(int i) => (t, w) async {
       await t.pump();
     };
 
+/// Progress with the phone's notifications off ("Turn on"), and the
+/// calendar a month back.
+Future<void> _progressBlocked(WidgetTester t, _World w) async {
+  Reminders.instance.debugSetPermission(false);
+  addTearDown(() => Reminders.instance.debugSetPermission(null));
+  await _tab(2)(t, w);
+  await t.pump();
+  final list = find.byType(Scrollable).first;
+  final back = find.byTooltip('Previous month');
+  await t.scrollUntilVisible(back, 200, scrollable: list);
+  // Clear of the mini player and the tab bar.
+  await Scrollable.ensureVisible(t.element(back), alignment: 0.5);
+  await t.pump();
+  await t.tap(back);
+  await t.pump();
+  final next = find.ancestor(of: find.byTooltip('Next month'), matching: find.byType(IconButton)).first;
+  expect(t.widget<IconButton>(next).onPressed, isNotNull, reason: 'a month back');
+  await t.scrollUntilVisible(find.text('Turn on'), 200, scrollable: list);
+}
+
 _Open _home(Widget screen) => (t, w) async {
       await t.pumpWidget(w.app(screen));
       await t.pump();
@@ -656,6 +680,7 @@ void main() {
     _case('Home · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(0));
     _case('Library · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(3));
     _case('Progress · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _tab(2));
+    _case('Progress · notifications blocked, a month back · $x', reciter: 'ar.alafasy', scale: scale, open: _progressBlocked);
     _case('Playlists · first launch · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const PlaylistsScreen()));
     _case('About · $x', reciter: 'ar.alafasy', scale: scale, livedIn: false, playing: false, open: _home(const AboutScreen()));
     // A long surah far in: three-digit ayah numbers on the card and the strip.
