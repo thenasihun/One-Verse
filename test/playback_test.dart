@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -78,6 +79,9 @@ class _FakePlayer extends AudioPlayerPlatform {
       throw PlatformException(code: 'abort', message: 'Loading interrupted');
     }
     loads++;
+    // just_audio puts one file in a list of one.
+    final one = switch (r.audioSourceMessage) { ConcatenatingAudioSourceMessage(:final children) when children.length == 1 => children.single, final m => m };
+    if (one case UriAudioSourceMessage(:final uri)) audio.uris.add(uri);
     index = r.initialIndex ?? 0;
     pos = r.initialPosition ?? Duration.zero;
     state = ProcessingStateMessage.ready;
@@ -155,6 +159,9 @@ class _FakeAudio extends JustAudioPlatform {
   final players = <_FakePlayer>[];
   _FakePlayer get last => players.last;
 
+  /// What each load of one file played: its address, or its path on the phone.
+  final uris = <String>[];
+
   /// How many of the next loads just_audio reports as interrupted.
   int interrupts = 0;
 
@@ -225,6 +232,14 @@ class _Repo extends QuranRepository {
   @override
   Future<List<String>> ayahAudio(String edition, int n) async =>
       noFiles.contains('$edition|$n') ? const [] : [for (var a = 1; a <= surah(n).ayahs; a++) 'https://example.invalid/$edition/$n/$a.mp3'];
+}
+
+/// A store with a folder for files, so saved copies can be found.
+class _FilesStore extends MemoryCacheStore {
+  _FilesStore(this.root);
+  final String root;
+  @override
+  String? get filesRoot => root;
 }
 
 /// One file per surah with exact ayah timings: ayah a runs (a-1)*2 s to a*2 s.
@@ -466,6 +481,26 @@ void main() {
       await end();
       expect(log.days.values.fold<int>(0, (t, d) => t + d.ayahs), 1);
       expect(pb.player.playing, isFalse);
+    });
+
+    test('the log learns which ayahs were heard, but not from a recording without ayah timings', () async {
+      settings.update((s) => s.autoNext = false);
+      await pb.play(113); // Al-Falaq: 5 ayahs, as every surah here
+      await _settle();
+      for (var a = 1; a < 5; a++) {
+        await next();
+      }
+      await end();
+      expect(log.days.values.single.heard, {'113': {1, 2, 3, 4, 5}});
+      expect(log.surahsHeard, 1);
+
+      settings.update((s) => s.reciterId = _untimed);
+      await pb.play(67);
+      await _settle();
+      expect((pb.singleFile, pb.ayahWise), (true, false));
+      await end();
+      expect(log.totalAyahs, 6, reason: 'the end of the recording still counts');
+      expect(log.days.values.single.heard.keys, ['113'], reason: 'nothing says which ayah of 67 played');
     });
 
     test('after An-Nas nothing more plays', () async {
@@ -1206,5 +1241,29 @@ void main() {
       await loading;
       expect(saved(), (2, 1, 0));
     });
+  });
+
+  test("a saved file plays only with its own recording's timings, and the player says how it is followed", () async {
+    final dir = Directory.systemTemp.createTempSync('ov_recording');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final saved = File('${dir.path}/files/audio/$_sudais/3_q1.mp3')..createSync(recursive: true);
+    final files = Downloads(QuranRepository(store: _FilesStore('${dir.path}/files')));
+    final p = Playback(repo: repo, settings: settings, downloads: files, log: log, sync: OfflineSync(repo), handler: OvAudioHandler(AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false)));
+    addTearDown(p.dispose);
+    settings.update((s) => s.reciterId = _sudais);
+    List<AyahTiming> ayahs(bool words) => [for (var a = 0; a < 5; a++) AyahTiming(a * 2000, (a + 1) * 2000, words ? [[1, a * 2000, a * 2000 + 900]] : const [])];
+
+    // Our site is away: the recording before ours streams, with its own timings.
+    repo.timings[_sudais] = (n) => SurahTiming('https://example.invalid/mp3quran/$n.mp3', ayahs(false), recording: '${n}_r2');
+    await p.play(3);
+    await _settle();
+    expect(audio.uris.last, 'https://example.invalid/mp3quran/3.mp3', reason: 'the copy on the phone is of another recording');
+    expect(p.syncLabel, 'Ayah sync');
+
+    repo.timings[_sudais] = (n) => SurahTiming('https://example.invalid/qdc/$n.mp3', ayahs(true), recording: '${n}_q1');
+    await p.play(3);
+    await _settle();
+    expect(audio.uris.last, contains(saved.path));
+    expect((p.syncLabel, p.wordExact), ('Word sync', true));
   });
 }

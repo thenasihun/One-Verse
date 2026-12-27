@@ -59,10 +59,20 @@ position inside the ayah, and every setting kept: reciter, mode, translation, sc
 
 **Progress tab**
 
-- Today: a ring for minutes against a daily goal (default 20 minutes), ayahs today, streak, best streak.
-- Minutes listened by Day (hours), Week, Month and Year, with totals and averages; tap a bar for its value.
-- Month calendar coloured by minutes listened.
-- Most listened reciters and surahs.
+- Streak card: the streak, the best streak, this week's seven days (counted, missed, today, days to come;
+  days before the first listen are not "missed"), one line saying how much is left to hear today, and
+  "Continue <surah>" (or "Choose a surah" when nothing has played yet).
+- Daily goal: a ring for minutes against the goal (default 20 minutes), "Change goal", and how many days
+  this month met the goal (judged against today's goal: past goals are not kept).
+- All time: hours listened, ayahs heard, and surahs heard in full out of 114. A surah counts once each of
+  its ayahs has been heard to its end, on any days. This is kept from the Progress redesign on, and only for
+  recordings with ayah timings; before the first one, a short line says how a surah comes to count.
+- Most listened, last 30 days: the top three reciters and the top three surahs, in two lists.
+- When you listen: the two hours with the most listening in the last 30 days, and the next most, over a
+  chart of the 24 hours. Until three days have listening, a short line asks to listen for a few days.
+- Calendar: one month at a time, back with < to the first month with listening and forward with > to
+  this one, coloured by minutes, with a dot on goal days; each day says its minutes and ayahs.
+- The minutes chart by Day, Week, Month and Year is gone (the Progress board replaced it).
 
 **Data model** (local first, same shape as the Quran Foundation activity days):
 
@@ -74,6 +84,10 @@ DailyActivity   { date, seconds, ayahs, ranges[] }       // rebuilt from session
 Count only real playback time (playing, not paused, not seeking), and close a session on pause or after
 30 seconds without progress.
 
+What the app keeps today (`ListeningLog`, one document per month): for each day the seconds, the ayah
+count, seconds by hour, by reciter and by surah, and the ayahs heard to their end by surah as short ranges
+(`"1-7,9"`, from the Progress redesign on). Days saved before it have no ranges and still read.
+
 **Reminders** (`flutter_local_notifications` with exact or inexact alarms, timezone-aware):
 
 - Daily reminder at a chosen time, deep-linking to "Continue Al-Mulk, ayah 12".
@@ -83,6 +97,9 @@ Count only real playback time (playing, not paused, not seeking), and close a se
 - Special days: Ramadan, the last ten nights, Day of Arafah, Eid, each with a chosen surah, reciter and time.
   Get the Hijri date from a Hijri package or UmmahAPI's `/api/hijri-date` (Umm al-Qura), and let the user
   adjust by a day for local moon sighting.
+- On Progress: the reminder switches, the daily time, and "Next reminder" with when and which. When the
+  phone blocks notifications and a reminder is on, a strip says so; "Turn on" asks for permission, and if
+  the phone has said no before, opens its notification settings.
 
 **Tone (Quran Foundation gamification guidance):** streaks and reminders must not pressure, shame or imply
 spiritual rank. No hasanat counters, no "don't lose your streak" countdowns, no comparing users. Every

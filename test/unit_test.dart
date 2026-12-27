@@ -157,13 +157,12 @@ void main() {
       expect(log.bestStreak(), 2);
     });
 
-    test('series and top lists', () {
+    test('hours, totals and top lists', () {
       log.add(600, reciterId: 'ar.alafasy', surah: 67, at: today);
       log.add(300, reciterId: 'ov.luhaidan', surah: 18, at: today);
-      expect(log.series('day', today)[9].minutes, 15);
-      expect(log.series('week', today).length, 7);
-      expect(log.series('month', today).last.minutes, 15);
-      expect(log.series('year', today).length, 12);
+      expect(log.hourTotals(now: today)[9], 900);
+      expect(log.totalSeconds, 900);
+      expect(log.monthSeconds(today), 900);
       expect(log.top('reciter', now: today).first.key, 'ar.alafasy');
       expect(log.top('surah', now: today).first.key, '67');
     });
@@ -200,10 +199,10 @@ void main() {
       final nights = {for (var d = 0; d < 14; d++) r.picksFor(DateTime(2026, 11, 1 + d, 22)).map((p) => p.key).join()};
       expect(nights.length, greaterThan(3));
       // A surah heard lately is not offered to discover.
-      final recent = {for (final p in Recommender.verses) p.$1};
+      final recent = {for (final p in HomeLists.builtIn.verses) p.$1};
       expect(r.picksFor(DateTime(2026, 11, 3, 13), recent: recent).where((p) => p.kind == 'discover').every((p) => !recent.contains(p.surah)), isTrue);
       // Verse of the day: every ayah exists.
-      for (final (n, a) in Recommender.verses) {
+      for (final (n, a) in HomeLists.builtIn.verses) {
         expect(a, greaterThan(0));
         expect(n, inInclusiveRange(1, 114));
       }

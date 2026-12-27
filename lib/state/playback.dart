@@ -233,7 +233,16 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   bool get playing => player.playing && player.processingState != ProcessingState.completed;
-  bool get wordExact => timing != null && reciter.hasWordSync && mode != ListenMode.translation;
+  bool get wordExact => (timing?.hasWords ?? false) && mode != ListenMode.translation;
+
+  /// How the surah playing is followed, for the player: as the catalog has
+  /// it for this surah, and by its timings while the recording played in
+  /// place of our own timings does ([Reciter.fallbackIn]).
+  String get syncLabel {
+    final t = timing, r = reciter;
+    if (t == null || loading || t.recording == null || t.recording == r.recordingName(surah)) return r.syncLabelIn(surah);
+    return t.hasWords ? 'Word sync' : 'Ayah sync';
+  }
   SurahInfo get info => repo.surah(surah);
   VerseText? get verse => ayah - 1 < verses.length ? verses[ayah - 1] : null;
   Reciter get reciter => _override ?? settings.reciter;
@@ -465,11 +474,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     _lastIndex = null;
     final count = info.ayahs;
 
+    // The file of the recording these timings belong to, never another one's.
+    final recording = t?.recording;
     UriAudioSource chapterSource(String url) {
-      final local = downloads.chapterFile(r.id, n) ?? downloads.cachedStream(r.id, n);
+      final local = downloads.chapterFile(r.id, n, recording: recording) ?? downloads.cachedStream(r.id, n, recording: recording);
       if (local != null) return AudioSource.file(local);
       // Streamed: on Wi-Fi a copy is saved in the background for next time.
-      if (NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url));
+      if (NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url, recording: recording));
       return AudioSource.uri(Uri.parse(url));
     }
 
@@ -490,7 +501,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
       }
       final text = await wordsF;
       check();
-      timing = t = _estimateTiming(t, ms ?? 60000, text, n);
+      timing = t = _guessed = _estimateTiming(t, ms ?? 60000, text, n);
     }
 
     Future<List<UriAudioSource>> ayahSources(Reciter who) async {
@@ -682,7 +693,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   SurahTiming _estimateTiming(SurahTiming t, int total, List<VerseText> text, int n) {
     final letters = [for (final v in text) _letterCount(v)];
     final intro = n == 1 || n == 9 ? 1500 : (total ~/ 12).clamp(2000, 7000);
-    return SurahTiming.estimated(t.audioUrl, total, letters, introMs: intro);
+    return SurahTiming.estimated(t.audioUrl, total, letters, introMs: intro, recording: t.recording);
   }
 
   static final _marks = RegExp('[\u064B-\u065F\u0670\u06D6-\u06ED]');
@@ -727,7 +738,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         Future.delayed(const Duration(milliseconds: 40), () => player.seek(Duration.zero, index: first));
         return;
       }
-      log.addAyah();
+      _heard(items[prev].ayah);
       if (_loopEnds(items[prev].ayah, item.ayah)) {
         _lastIndex = items.indexWhere((p) => p.ayah == loopFrom);
         unawaited(_restartLoop());
@@ -790,13 +801,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
-        log.addAyah();
+        _heard(ayah);
         unawaited(_restartLoop());
         return;
       }
       if (ai > current && ai - current <= 3 && !_userNav && player.playing && !looping && _runEnds(ayah, ai + 1)) {
         _loopBusy = true; // stop reacting until the next item loads
-        log.addAyah();
+        _heard(ayah);
         unawaited(_nextInRun().whenComplete(() => _loopBusy = false));
         return;
       }
@@ -807,7 +818,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
-        log.addAyah();
+        _heard(ayah);
       }
       if (ai != current) {
         _userNav = false;
@@ -883,7 +894,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         player.play();
         return;
       }
-      log.addAyah();
+      _heard(ayah);
       // What comes next: the loop's next round, the playlist's next passage
       // or the next surah. Sleep at the end of the surah wins over each: the
       // loop and the playlist make their next part ready and pause (so play
@@ -915,6 +926,17 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     }
     handler.refresh();
     notifyListeners();
+  }
+
+  /// The timing last estimated for a recording without ayah timings.
+  SurahTiming? _guessed;
+
+  /// Ayah [a] of this surah was heard to its end. In a recording without
+  /// ayah timings the ayah is a guess, so the log only counts it.
+  void _heard(int a) {
+    final t = timing;
+    final known = !singleFile || (t != null && t.ayahs.isNotEmpty && !identical(t, _guessed));
+    log.addAyah(surah: known ? surah : null, ayah: known ? a : null);
   }
 
   void _tick() {
@@ -1162,7 +1184,8 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     runIndex = p.items.length; // nothing playing yet: any item can come first
     runIndex = (index ?? (p.shuffle ? _nextIndex(p) ?? 0 : 0)).clamp(0, p.items.length - 1);
     final rid = p.reciterId;
-    if (rid != null && rid != settings.reciterId) settings.update((x) => x.reciterId = rid);
+    // A reciter hidden in the admin panel gives way to the one chosen.
+    if (rid != null && rid != settings.reciterId && !reciterById(rid).hidden) settings.update((x) => x.reciterId = rid);
     final it = p.items[runIndex];
     _loadedKey = null;
     await play(it.surah, startAyah: _runStart(it));

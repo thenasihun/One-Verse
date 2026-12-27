@@ -5,6 +5,15 @@ import 'models.dart';
 // played another ayah). Those surahs play the same reciter's mp3quran.net
 // recording with the timings measured on it. All 1,368 files were compared with
 // their timings on 2026-12-24; see docs/reciters-and-sources.md, section 2.6.
+//
+// For 8 of them QUL (Tarteel's Quranic Universal Library) has word timings made
+// for Quran.com's file as it is now, kept on our data site (tool/qul/): they are
+// `hosted:`, and play that file word by word. With QUL's timings 98–100% of the
+// ayah ends fall in a pause of the recording, with Quran.com's 40–86% (checked
+// on 2026-12-27 in 20 ms loudness frames; a pause is 120 ms or longer under
+// the 15th percentile + 3 dB). The replacement plays when our site cannot be
+// reached and the timings are not on the phone yet. The admin panel can choose
+// another recording for any of these surahs (board/catalog, CatalogChoices).
 const _sudaisMp3 = TimingSource.mp3quran('https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/', read: 54);
 const _shaatreeMp3 = TimingSource.mp3quran('https://cdn.mp3quran.net/audio/abubakr-shatri/r1/', read: 4);
 const _rifaiMp3 = TimingSource.mp3quran('https://cdn.mp3quran.net/audio/hani-rifai/r1/', read: 89);
@@ -74,7 +83,7 @@ const _bengaliVoice = <int>{
 const reciters = <Reciter>[
   Reciter(id: 'ar.alafasy', name: 'Mishary Alafasy', initials: 'MA', ayahEdition: 'ar.alafasy', timing: TimingSource.qdc(7), quranHubId: 'ar.alafasy.hafs'),
   Reciter(id: 'ar.mahermuaiqly', name: 'Maher Al-Muaiqly', initials: 'MM', ayahEdition: 'ar.mahermuaiqly', timing: TimingSource.github('maher-muaiqly'), quranHubId: 'ar.mahermuaiqly.hafs'),
-  Reciter(id: 'ar.abdurrahmaansudais', name: 'Abdur-Rahman As-Sudais', initials: 'AS', ayahEdition: 'ar.abdurrahmaansudais', timing: TimingSource.qdc(3), quranHubId: 'ar.abdurrahmaansudais.hafs', replaced: {3: _sudaisMp3, 4: _sudaisMp3, 5: _sudaisMp3, 28: _sudaisMp3, 29: _sudaisMp3}),
+  Reciter(id: 'ar.abdurrahmaansudais', name: 'Abdur-Rahman As-Sudais', initials: 'AS', ayahEdition: 'ar.abdurrahmaansudais', timing: TimingSource.qdc(3), quranHubId: 'ar.abdurrahmaansudais.hafs', replaced: {3: _sudaisMp3, 4: _sudaisMp3, 5: _sudaisMp3, 28: _sudaisMp3, 29: _sudaisMp3}, hosted: {3, 5, 28}),
   Reciter(id: 'ar.saoodshuraym', name: 'Saud Ash-Shuraym', initials: 'SS', ayahEdition: 'ar.saoodshuraym', timing: TimingSource.qdc(10), quranHubId: 'ar.saoodshuraym.hafs'),
   Reciter(id: 'ov.yasserdossari', name: 'Yasser Al-Dosari', initials: 'YD', timing: TimingSource.qdc(97), quranHubId: 'ar.yasseraldossari.hafs', replaced: {50: _dosariMp3, 92: _dosariMp3}),
   Reciter(id: 'ov.luhaidan', name: 'Muhammad Al-Luhaidan', initials: 'ML', timing: TimingSource.github('luhaidan'), quranHubId: 'ar.muhammadalluhaidan.hafs'),
@@ -96,7 +105,7 @@ const reciters = <Reciter>[
   Reciter(id: 'ov.raadkurdi', name: 'Raad Al-Kurdi', initials: 'RK', timing: TimingSource.mp3quran('https://cdn.mp3quran.net/audio/raad-kurdi/r1/', read: 221)),
   Reciter(id: 'ov.muhaisany', name: 'Muhammad Al-Mohaisany', initials: 'MM', timing: TimingSource.mp3quran('https://cdn.mp3quran.net/audio/muhammad-muhaisni/r1/')),
   Reciter(id: 'ov.yasserqurashi', name: 'Yasser Al-Qurashi', initials: 'YQ', timing: TimingSource.mp3quran('https://cdn.mp3quran.net/audio/yasser-qurashi/r1/'), quranHubId: 'ar.yasseralqurashi.hafs'),
-  Reciter(id: 'ar.abdulbasitmurattal', name: 'Abdul Basit', initials: 'AB', ayahEdition: 'ar.abdulbasitmurattal', timing: TimingSource.qdc(2), quranHubId: 'ar.abdulbasitmurattal.hafs', replaced: {2: TimingSource.ayahFiles()}),
+  Reciter(id: 'ar.abdulbasitmurattal', name: 'Abdul Basit', initials: 'AB', ayahEdition: 'ar.abdulbasitmurattal', timing: TimingSource.qdc(2), quranHubId: 'ar.abdulbasitmurattal.hafs', replaced: {2: TimingSource.ayahFiles()}, hosted: {2}),
   Reciter(id: 'ar.abdulsamad', name: 'Abdul Basit', initials: 'AD', style: 'Mujawwad', ayahEdition: 'ar.abdulsamad', timing: TimingSource.qdc(1), quranHubId: 'ar.abdulsamad.hafs'),
   Reciter(
     id: 'ov.sudaisshuraimurdu',
@@ -114,9 +123,9 @@ const reciters = <Reciter>[
   Reciter(id: 'ar.husary', name: 'Mahmoud Al-Husary', initials: 'MH', ayahEdition: 'ar.husary', timing: TimingSource.qdc(6), quranHubId: 'ar.husary.hafs'),
   Reciter(id: 'ov.husarymuallim', name: 'Al-Husary', initials: 'HT', style: 'Teaching', timing: TimingSource.qdc(12), quranHubId: 'ar.husary.hafs'),
   Reciter(id: 'ar.minshawi', name: 'Siddiq Al-Minshawi', initials: 'SM', ayahEdition: 'ar.minshawi', timing: TimingSource.qdc(9), quranHubId: 'ar.minshawi.hafs'),
-  Reciter(id: 'ar.shaatree', name: 'Abu Bakr Ash-Shaatree', initials: 'BS', ayahEdition: 'ar.shaatree', timing: TimingSource.qdc(4), quranHubId: 'ar.shaatree.hafs', replaced: {10: _shaatreeMp3, 17: _shaatreeMp3, 59: _shaatreeMp3}),
+  Reciter(id: 'ar.shaatree', name: 'Abu Bakr Ash-Shaatree', initials: 'BS', ayahEdition: 'ar.shaatree', timing: TimingSource.qdc(4), quranHubId: 'ar.shaatree.hafs', replaced: {10: _shaatreeMp3, 17: _shaatreeMp3, 59: _shaatreeMp3}, hosted: {10, 17, 59}),
   Reciter(id: 'ar.hanirifai', name: 'Hani Ar-Rifai', initials: 'HR', ayahEdition: 'ar.hanirifai', timing: TimingSource.qdc(5), quranHubId: 'ar.hanirifai.hafs', replaced: {16: _rifaiMp3}),
-  Reciter(id: 'ov.tunaiji', name: 'Khalifa Al-Tunaiji', initials: 'KT', timing: TimingSource.qdc(161), quranHubId: 'ar.khalifaaltunaiji.hafs', replaced: {10: _tunaijiMp3, 72: _tunaijiMp3}),
+  Reciter(id: 'ov.tunaiji', name: 'Khalifa Al-Tunaiji', initials: 'KT', timing: TimingSource.qdc(161), quranHubId: 'ar.khalifaaltunaiji.hafs', replaced: {10: _tunaijiMp3, 72: _tunaijiMp3}, hosted: {72}),
   Reciter(id: 'ar.husarymujawwad', name: 'Al-Husary', initials: 'HM', style: 'Mujawwad', ayahEdition: 'ar.husarymujawwad', quranHubId: 'ar.husarymujawwad.hafs'),
   Reciter(id: 'ar.minshawimujawwad', name: 'Al-Minshawi', initials: 'MJ', style: 'Mujawwad', ayahEdition: 'ar.minshawimujawwad', quranHubId: 'ar.minshawimujawwad.hafs'),
   Reciter(id: 'ar.ahmedajamy', name: 'Ahmed Al-Ajamy', initials: 'AA', ayahEdition: 'ar.ahmedajamy', quranHubId: 'ar.ahmedajamy.hafs'),
@@ -157,9 +166,10 @@ const translationVoices = <Reciter>[
 String languageOf(String translationId) => translationId.split('.').first;
 
 /// The translation voice that reads [translationId] word for word, if any.
+/// A voice the admin panel hid is not offered.
 Reciter? exactVoiceFor(String translationId) {
   for (final v in translationVoices) {
-    if (v.textEdition == translationId) return v;
+    if (v.textEdition == translationId && !v.hidden) return v;
   }
   return null;
 }
@@ -173,7 +183,7 @@ Reciter? voiceFor(String translationId) {
 /// A translation voice in language [lang] (`ur`, `en`…), if any.
 Reciter? voiceForLanguage(String lang) {
   for (final v in translationVoices) {
-    if (languageOf(v.textEdition!) == lang) return v;
+    if (languageOf(v.textEdition!) == lang && !v.hidden) return v;
   }
   return null;
 }

@@ -195,7 +195,7 @@ class _ArtCard extends StatelessWidget {
     final foldOpacity = ((t - 0.45) / 0.55).clamp(0.0, 1.0);
     final meaning = translationVoiceLine(s, pb);
     final rec = pb.reciter;
-    final sync = pb.mode == ListenMode.translation ? 'Meaning only' : rec.syncLabel;
+    final sync = pb.mode == ListenMode.translation ? 'Meaning only' : pb.syncLabel;
     final white82 = Colors.white.withValues(alpha: 0.82);
     return Art(
       seed: pb.surah,
