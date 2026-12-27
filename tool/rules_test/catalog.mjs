@@ -1,10 +1,10 @@
-// Tests firestore.rules for board/audio, the reciters hidden and the recordings chosen, in Google's emulator. From the root
-// of the repository:
+// Tests firestore.rules for board/catalog, what the app offers of its catalog, in Google's emulator. From the root of the
+// repository:
 //
 //   npx -y firebase-tools emulators:exec --project demo-oneverse --only firestore \
-//     --config tool/rules_test/firebase.json "node tool/rules_test/audio.mjs"
+//     --config tool/rules_test/firebase.json "node tool/rules_test/catalog.mjs"
 //
-// It clears only what it writes, so it also runs next to other tests. It puts board/audio back as it was.
+// It clears only what it writes, so it also runs next to other tests. It puts board/catalog back as it was.
 
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -56,50 +56,65 @@ const loaded = await call('PUT', `http://${host}/emulator/v1/projects/${project}
 });
 if (loaded.status !== 200) throw new Error(`The rules do not load: ${loaded.body}`);
 
-const me = 'audio-rules@example.com', admin = signIn(me);
+const me = 'catalog-rules@example.com', admin = signIn(me);
 const strangers = {
   'nobody signed in': undefined,
-  'someone who is not in admins': signIn('audio-reader@example.com'),
+  'someone who is not in admins': signIn('catalog-reader@example.com'),
   'an admin email with a password': signIn(me, 'password'),
   'an admin email that is not verified': signIn(me, 'google.com', false),
 };
 await put(`admins/${me}`, { name: 'x' });
 
-const before = await get('board/audio', 'owner');
+const path = 'board/catalog', before = await get(path, 'owner');
 
 // The page checks each entry and the app checks it again; the rules look at the lists, so here they are as long as the
 // page lets them be.
+const MOST = { hiddenReciters: 100, hiddenVoices: 50, hiddenTranslations: 300, hiddenTafsir: 50, recordings: 500 };
 const x = (n) => 'x'.repeat(n);
-const audio = (hidden, recordings) => ({
-  hidden: Array.from({ length: hidden }, (_, i) => `${x(61)}${100 + i}`),
-  recordings: Array.from({ length: recordings }, (_, i) => ({ reciter: `${x(61)}${100 + (i % 100)}`, surah: 1 + (i % 114), use: 'replacement' })),
-});
+const entry = {
+  hiddenReciters: (i) => `${x(61)}${100 + i}`,
+  hiddenVoices: (i) => `${x(61)}${100 + i}`,
+  hiddenTranslations: (i) => `${x(61)}${100 + i}`,
+  hiddenTafsir: (i) => 1000 + i,
+  recordings: (i) => ({ reciter: `${x(61)}${100 + (i % 100)}`, surah: 1 + (i % 114), use: 'replacement' }),
+};
+/** Every list, each with `n[field]` entries, else none. */
+const catalog = (n = {}) => Object.fromEntries(Object.keys(MOST).map((f) => [f, Array.from({ length: n[f] ?? 0 }, (_, i) => entry[f](i))]));
+const full = catalog(MOST);
 
-await remove('board/audio', 'owner');
-const none = await get('board/audio');
+await remove(path, 'owner');
+const none = await get(path);
 check('the app looks before the panel wrote it: not there, not refused', none.status === 404, `(got ${none.status})`);
-for (const [name, who] of Object.entries(strangers)) await refuses(`${name} writes it first`, create('board/audio', audio(1, 1), who));
-await allows('an admin writes it first, with full lists', create('board/audio', audio(100, 500), admin));
-await allows('the app reads it, without a sign-in', get('board/audio'));
-for (const [h, r] of [[0, 0], [1, 0], [0, 1], [100, 500]]) await allows(`${h} hidden and ${r} recordings`, update('board/audio', audio(h, r), admin));
-await refuses('101 hidden', update('board/audio', audio(101, 0), admin));
-await refuses('501 recordings', update('board/audio', audio(0, 501), admin));
-await refuses('no hidden', update('board/audio', { recordings: [] }, admin));
-await refuses('no recordings', update('board/audio', { hidden: [] }, admin));
-await refuses('hidden as a map', update('board/audio', { hidden: { 0: 'ov.tunaiji' }, recordings: [] }, admin));
-await refuses('recordings as text', update('board/audio', { hidden: [], recordings: 'x' }, admin));
-await refuses('another field next to them', update('board/audio', { hidden: [], recordings: [], by: me }, admin));
-await refuses('an admin deletes it', remove('board/audio', admin));
-await refuses('an admin writes another board', create('board/audios', audio(0, 0), admin));
-for (const [name, who] of Object.entries(strangers)) {
-  await refuses(`${name} changes it`, update('board/audio', audio(0, 0), who));
-  await refuses(`${name} deletes it`, remove('board/audio', who));
+for (const [name, who] of Object.entries(strangers)) await refuses(`${name} writes it first`, create(path, catalog({ hiddenReciters: 1 }), who));
+await allows('an admin writes it first, with full lists', create(path, full, admin));
+await allows('the app reads it, without a sign-in', get(path));
+await allows('all lists empty', update(path, catalog(), admin));
+for (const [f, most] of Object.entries(MOST)) {
+  await allows(`${most} in ${f}`, update(path, catalog({ [f]: most }), admin));
+  await refuses(`${most + 1} in ${f}`, update(path, catalog({ [f]: most + 1 }), admin));
+  const { [f]: _, ...without } = catalog();
+  await refuses(`no ${f}`, update(path, without, admin));
+  await refuses(`${f} as a map`, update(path, { ...catalog(), [f]: { 0: entry[f](0) } }, admin));
+  await refuses(`${f} as text`, update(path, { ...catalog(), [f]: 'x' }, admin));
 }
-check('after all refusals it is the full lists', JSON.parse((await get('board/audio')).body).fields.hidden.arrayValue.values.length === 100);
+await refuses('another field next to them', update(path, { ...catalog(), by: me }, admin));
+await refuses('the old name of the reciters', update(path, { ...catalog(), hidden: [] }, admin));
+await refuses('an admin deletes it', remove(path, admin));
+await refuses('an admin writes another board', create('board/catalogs', catalog(), admin));
+await refuses('an admin writes the old board', create('board/audio', { hidden: [], recordings: [] }, admin));
+for (const [name, who] of Object.entries(strangers)) {
+  await refuses(`${name} changes it`, update(path, catalog(), who));
+  await refuses(`${name} deletes it`, remove(path, who));
+}
+await update(path, full, admin);
+check('after all refusals it is the full lists', JSON.parse((await get(path)).body).fields.hiddenTranslations.arrayValue.values.length === 300);
 
 // What the page writes is what the app reads, odd entries left out.
-await allows('an admin writes what the page writes', update('board/audio', {
-  hidden: ['ov.tunaiji', 'Not An Id'],
+await allows('an admin writes what the page writes', update(path, {
+  hiddenReciters: ['ov.tunaiji', 'Not An Id'],
+  hiddenVoices: ['ur.khan'],
+  hiddenTranslations: ['en.asad', 'ur.maududi', 'en asad'],
+  hiddenTafsir: [160, 'x'],
   recordings: [
     { reciter: 'ar.abdurrahmaansudais', surah: 3, use: 'replacement' },
     { reciter: 'ar.shaatree', surah: 10, use: 'quran.com' },
@@ -107,17 +122,19 @@ await allows('an admin writes what the page writes', update('board/audio', {
     { reciter: 'ar.alafasy', surah: 1, use: 'loud' },
   ],
 }, admin));
-const read = spawnSync('dart', [file('read_audio.dart')], { input: (await get('board/audio')).body, encoding: 'utf8' });
+const read = spawnSync('dart', [file('read_catalog.dart')], { input: (await get(path)).body, encoding: 'utf8' });
 const got = read.status === 0 ? read.stdout.trim() : `dart: ${read.error ?? read.stderr}`;
-const want = JSON.stringify({ hidden: ['ov.tunaiji'], recordings: { 'ar.abdurrahmaansudais': { 3: 'replacement' }, 'ar.shaatree': { 10: 'quran.com' } } });
+const want = JSON.stringify({
+  hiddenReciters: ['ov.tunaiji'], hiddenVoices: ['ur.khan'], hiddenTranslations: ['en.asad', 'ur.maududi'], hiddenTafsir: [160],
+  recordings: { 'ar.abdurrahmaansudais': { 3: 'replacement' }, 'ar.shaatree': { 10: 'quran.com' } },
+});
 check('the app understands it', got === want, `\n  got  ${got}\n  want ${want}`);
 
 // ---- Leaving it as it was ----
 
-if (before.status === 200) await call('PATCH', `${api}/board/audio`, 'owner', { fields: JSON.parse(before.body).fields });
-else await remove('board/audio', 'owner');
-await remove('board/audios', 'owner');
-await remove(`admins/${me}`, 'owner');
+if (before.status === 200) await call('PATCH', `${api}/${path}`, 'owner', { fields: JSON.parse(before.body).fields });
+else await remove(path, 'owner');
+for (const p of ['board/catalogs', 'board/audio', `admins/${me}`]) await remove(p, 'owner');
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for (const f of failures) console.log(`FAILED ${f}`);
