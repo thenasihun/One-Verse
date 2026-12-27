@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../data/catalog.dart';
+import '../data/catalog_choices.dart';
 import '../data/downloads.dart';
 import '../data/models.dart';
 import '../data/network.dart';
@@ -112,9 +113,11 @@ class _ReciterPickerState extends State<_ReciterPicker> {
                   Navigator.pop(context);
                   return;
                 }
-                if (widget.voices) {
+                if (widget.voices && translationShown(r.textEdition!)) {
                   // The text follows the voice: it reads this translation.
                   settings.setTranslation(r.textEdition!);
+                } else if (widget.voices) {
+                  settings.update((s) => s.translationVoiceId = r.id); // the admin panel hid its text
                 } else {
                   settings.update((s) => s.reciterId = r.id);
                 }
@@ -236,7 +239,7 @@ class _TranslationPickerState extends State<_TranslationPicker> {
     final c = context.ov;
     final repo = context.watch<QuranRepository>();
     final settings = context.watch<Settings>();
-    final all = repo.translationList;
+    final all = [for (final t in repo.translationList) if (!t.hidden) t]; // the admin panel's choice
     final byLang = <String, List<TranslationEdition>>{};
     for (final t in all) {
       byLang.putIfAbsent(t.language, () => []).add(t);
@@ -719,7 +722,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
             lock: 'Required'),
       ),
       row('Quran text', 'All five scripts, so any script works offline', lock: 'Included'),
-      for (final t in {s.translationId, ...s.quickTranslations})
+      for (final t in {s.translationId, ...s.quickTranslations.where(translationShown)})
         row(repo.translationById(t).englishName, 'Translation text · complete surah',
             on: texts.contains(t),
             lock: t == s.translationId ? 'Your translation' : null,

@@ -10,7 +10,7 @@ import '../data/board.dart';
 import '../data/cache_store.dart';
 import '../data/network.dart';
 import 'analytics.dart';
-import 'audio_board.dart';
+import 'catalog_board.dart';
 
 /// The notice on Home, from the admin panel. See [Board] for what is read.
 ///
@@ -25,9 +25,9 @@ class NoticeBoard extends ChangeNotifier {
         _get = get ?? _document,
         _appVersion = version ?? _installed;
 
-  static NoticeBoard instance = NoticeBoard(alongside: () => AudioBoard.instance.look());
+  static NoticeBoard instance = NoticeBoard(alongside: () => CatalogBoard.instance.look());
 
-  /// The panel's other document that the app reads: board/audio.
+  /// The panel's other document that the app reads: board/catalog.
   final Future<void> Function()? alongside;
 
   static const _boardKey = 'board', _pictureKey = 'board_picture'; // in CacheStore

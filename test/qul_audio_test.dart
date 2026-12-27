@@ -1,6 +1,7 @@
 // The 8 surahs that play Quran.com's file with QUL's word timings from our data
 // site, the recording that plays when the site is away, and the admin panel's
-// choices in board/audio. The servers are played by fakes here.
+// choice of recordings in board/catalog (what it hides: catalog_board_test.dart).
+// The servers are played by fakes here.
 
 import 'dart:convert';
 import 'dart:io';
@@ -8,19 +9,14 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/data/api.dart';
-import 'package:oneverse/data/audio_choices.dart';
-import 'package:oneverse/data/board.dart';
+import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/catalog.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/models.dart';
-import 'package:oneverse/data/network.dart';
 import 'package:oneverse/data/repository.dart';
-import 'package:oneverse/state/audio_board.dart';
-import 'package:oneverse/state/notice_board.dart';
-import 'package:oneverse/state/settings.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:oneverse/state/catalog_board.dart';
 
 /// Answers getJson from a function; records the addresses asked for.
 class _Api implements Api {
@@ -61,8 +57,8 @@ Map<String, Object?> _fs(Object? v) => switch (v) {
       _ => {'nullValue': null},
     };
 
-Map<String, Object?> _audio(Map<String, Object?> m) => {
-      'name': 'projects/nasihun-one-verse/databases/(default)/documents/board/audio',
+Map<String, Object?> _catalog(Map<String, Object?> m) => {
+      'name': 'projects/nasihun-one-verse/databases/(default)/documents/board/catalog',
       ..._fs(m)['mapValue'] as Map<String, Object?>,
     };
 
@@ -82,8 +78,8 @@ void main() {
   final sudais = reciterById('ar.abdurrahmaansudais');
   final basit = reciterById('ar.abdulbasitmurattal');
 
-  setUp(() => AudioChoices.current = const AudioChoices());
-  tearDown(() => AudioChoices.current = const AudioChoices());
+  setUp(() => CatalogChoices.current = const CatalogChoices());
+  tearDown(() => CatalogChoices.current = const CatalogChoices());
 
   group('our timings', () {
     test('the 8 surahs, each with the recording that played before as its fallback', () {
@@ -246,7 +242,7 @@ void main() {
       await dl.init();
       expect(dl.recordFor(3, sudais.id), isNotNull);
 
-      AudioChoices.current = const AudioChoices(uses: {'ar.abdurrahmaansudais': {3: AudioUse.replacement}});
+      CatalogChoices.current = const CatalogChoices(uses: {'ar.abdurrahmaansudais': {3: AudioUse.replacement}});
       await dl.dropUnchosen();
       expect(dl.recordFor(3, sudais.id), isNull);
       expect(dl.cachedStream(sudais.id, 3, recording: '3_q1'), isNotNull);
@@ -255,7 +251,7 @@ void main() {
       // A choice for a surah the catalog does not replace.
       put('${sudais.id}/1.mp3');
       dl.debugAddRecord(DownloadRecord(1, sudais.id, const [], null, 10, DateTime(2026)));
-      AudioChoices.current = const AudioChoices(uses: {'ar.abdurrahmaansudais': {1: AudioUse.qul}});
+      CatalogChoices.current = const CatalogChoices(uses: {'ar.abdurrahmaansudais': {1: AudioUse.qul}});
       await dl.dropUnchosen();
       expect((sudais.recordingName(1), dl.recordFor(1, sudais.id)), ('1_q1', null));
     });
@@ -276,28 +272,25 @@ void main() {
     });
   });
 
-  group('board/audio', () {
+  group('board/catalog: the recordings', () {
     test('what the panel writes is what the app reads', () {
-      final c = AudioChoices.fromFirestore(_audio({
-        'hidden': ['ov.islamsobhi'],
+      final c = CatalogChoices.fromFirestore(_catalog({
         'recordings': [
           {'reciter': 'ar.abdurrahmaansudais', 'surah': 3, 'use': 'replacement'},
           {'reciter': 'ar.abdurrahmaansudais', 'surah': 4, 'use': 'quran.com'},
           {'reciter': 'ar.shaatree', 'surah': 10, 'use': 'qul'},
         ],
       }));
-      expect(c.hidden, {'ov.islamsobhi'});
       expect(c.uses, {
         'ar.abdurrahmaansudais': {3: AudioUse.replacement, 4: AudioUse.quranCom},
         'ar.shaatree': {10: AudioUse.qul},
       });
-      AudioChoices.current = c;
+      CatalogChoices.current = c;
       expect([for (final n in [3, 4, 5]) (sudais.useIn(n), sudais.recordingName(n))],
           [(AudioUse.replacement, '3_r2'), (AudioUse.quranCom, '4'), (AudioUse.qul, '5_q1')]);
       expect(sudais.timingFor(4)!.kind, TimingKind.qdc);
       expect(sudais.syncLabelIn(3), 'Ayah sync');
       expect(sudais.fallbackIn(3), isNull, reason: 'only our timings have a fallback');
-      expect(reciterById('ov.islamsobhi').hidden, isTrue);
     });
 
     test('odd or missing data is the catalog as built', () {
@@ -305,10 +298,12 @@ void main() {
         null,
         'x',
         {'fields': 'x'},
-        _audio({}),
-        _audio({'hidden': 'ov.islamsobhi', 'recordings': {'a': 1}}),
-        _audio({
-          'hidden': [5, '', 'A/B', 'x' * 65],
+        _catalog({}),
+        _catalog({'hiddenReciters': 'ov.islamsobhi', 'hiddenTafsir': 160, 'recordings': {'a': 1}}),
+        _catalog({
+          'hiddenReciters': [5, '', 'A/B', 'x' * 65],
+          'hiddenTranslations': ['en asad', 'EN.ASAD'],
+          'hiddenTafsir': ['160', 'x', 1.5],
           'recordings': [
             'x',
             {'reciter': 'ar.abdurrahmaansudais', 'surah': 0, 'use': 'qul'},
@@ -321,12 +316,12 @@ void main() {
           ],
         }),
       ]) {
-        expect(AudioChoices.fromFirestore(odd).isEmpty, isTrue, reason: '$odd');
+        expect(CatalogChoices.fromFirestore(odd).isEmpty, isTrue, reason: '$odd');
       }
     });
 
     test('a choice a surah cannot have is the catalog\'s', () {
-      AudioChoices.current = const AudioChoices(uses: {
+      CatalogChoices.current = const CatalogChoices(uses: {
         'ov.idreesabkar': {63: AudioUse.qul}, // not a Quran.com recording
         'ar.alafasy': {1: AudioUse.replacement}, // nothing replaces it
         'ov.hausa': {1: AudioUse.quranCom}, // ayah files only
@@ -337,83 +332,30 @@ void main() {
       expect(reciterById('ov.hausa').timingFor(1), isNull);
     });
 
-    test('only reciters can be hidden, and never all of them', () async {
-      CacheStore.instance = MemoryCacheStore();
-      Future<AudioChoices> heard(List<String> hidden) async {
-        await AudioBoard(get: (_) async => _audio({'hidden': hidden})).look();
-        return AudioChoices.current;
-      }
-
-      expect((await heard(['ov.islamsobhi', 'en.walk', 'ar.nobody'])).hidden, {'ov.islamsobhi'});
-      expect((await heard([for (final r in reciters) r.id])).hidden, isEmpty);
-    });
-
-    test('a hidden reciter is not offered; the one chosen gives way to the first, and the person is told once', () async {
-      SharedPreferences.setMockInitialValues({'reciter': 'ar.abdurrahmaansudais'});
-      final settings = Settings();
-      await settings.load();
-      final board = AudioBoard();
-      final told = <String>[];
-      board.told.addListener(() => told.add(board.told.value ?? ''));
-
-      AudioChoices.current = const AudioChoices(hidden: {'ar.abdurrahmaansudais', 'ar.alafasy'});
-      expect(AudioBoard.shown.map((r) => r.id), isNot(contains('ar.abdurrahmaansudais')));
-      board.keepShown(settings);
-      expect(settings.reciterId, 'ar.mahermuaiqly', reason: 'Alafasy, the first, is hidden too');
-      expect(told, ['Abdur-Rahman As-Sudais is not available for now. Maher Al-Muaiqly recites instead.']);
-      board.keepShown(settings);
-      expect(told, hasLength(1));
-      expect(settings.prefs.getString('reciter'), 'ar.mahermuaiqly');
-    });
-
     test('kept on the phone, used from the start, and changes are passed on', () async {
       CacheStore.instance = MemoryCacheStore();
-      final doc = _audio({
+      final doc = _catalog({
         'recordings': [
           {'reciter': 'ar.abdurrahmaansudais', 'surah': 3, 'use': 'replacement'},
         ],
       });
       var changes = 0;
-      final first = AudioBoard(get: (_) async => doc)..onChange = () => changes++;
+      final first = CatalogBoard(get: (_) async => doc)..onChange = () => changes++;
       await first.look();
       await first.look();
       expect(changes, 1, reason: 'the same answer again changes nothing');
 
-      AudioChoices.current = const AudioChoices();
-      final next = AudioBoard(get: (_) async => throw _offline);
+      CatalogChoices.current = const CatalogChoices();
+      final next = CatalogBoard(get: (_) async => throw _offline);
       await next.load(); // the app opens offline
       expect(sudais.recordingName(3), '3_r2');
       await next.look();
       expect(sudais.recordingName(3), '3_r2', reason: 'no answer changes nothing');
 
-      await AudioBoard(get: (_) async => '<html>Sign in</html>').look();
+      await CatalogBoard(get: (_) async => '<html>Sign in</html>').look();
       expect(sudais.recordingName(3), '3_r2', reason: 'a page that is not the document is no answer');
-      await AudioBoard(get: (_) async => null).look(); // the panel never wrote it (404)
+      await CatalogBoard(get: (_) async => null).look(); // the panel never wrote it (404)
       expect(sudais.recordingName(3), '3_q1');
-    });
-
-    testWidgets("it is read when board/live is, on that one's schedule", (t) async {
-      CacheStore.instance = MemoryCacheStore();
-      NetworkStatus.instance.debugSet(NetKind.unmetered);
-      SharedPreferences.setMockInitialValues({});
-      var lives = 0, audios = 0;
-      final notice = NoticeBoard(
-        now: () => t.binding.clock.now(),
-        get: (url) async {
-          if (url == Board.url) lives++;
-          return null;
-        },
-        version: () async => '2.3.0',
-        alongside: () async => audios++,
-      );
-      addTearDown(notice.dispose);
-      await notice.check();
-      await t.pump(const Duration(minutes: 10));
-      await notice.check();
-      expect((lives, audios), (1, 1));
-      await t.pump(const Duration(minutes: 5));
-      await notice.check();
-      expect((lives, audios), (2, 2));
     });
   });
 }

@@ -19,7 +19,7 @@ import 'data/offline_sync.dart';
 import 'data/repository.dart';
 import 'state/analytics.dart';
 import 'state/app_update.dart';
-import 'state/audio_board.dart';
+import 'state/catalog_board.dart';
 import 'state/audio_handler.dart';
 import 'state/listening_log.dart';
 import 'state/news.dart';
@@ -68,12 +68,12 @@ class AppServices {
     await NetworkStatus.instance.init();
     final settings = Settings();
     await settings.load();
-    // The admin panel's choice of recordings, as last heard: the saved copies
-    // and the chosen reciter follow it from the start.
-    await AudioBoard.instance.load();
-    AudioBoard.instance.keepShown(settings);
+    // The admin panel's changes to the catalog, as last heard: the saved
+    // copies and the person's choices follow them from the start.
+    await CatalogBoard.instance.load();
     final repo = QuranRepository();
     await repo.init();
+    CatalogBoard.instance.keepShown(settings, repo);
     final downloads = Downloads(repo)..onQuranProgress = Reminders.instance.showDownloadProgress;
     await downloads.init();
     final sync = OfflineSync(repo, translationId: settings.translationId, reciterId: settings.reciterId, enabled: () => settings.wifiPrefetch);
@@ -124,9 +124,9 @@ class AppServices {
 
     final playback = Playback(repo: repo, settings: settings, downloads: downloads, log: log, sync: sync, handler: h);
     await playback.restore(); // reads the saved place only; the text loads later
-    AudioBoard.instance.onChange = () {
+    CatalogBoard.instance.onChange = () {
       unawaited(downloads.dropUnchosen());
-      AudioBoard.instance.keepShown(settings);
+      CatalogBoard.instance.keepShown(settings, repo);
       // A recitation that plays goes on; one that is paused gets the reciter now chosen.
       if (!playback.playing) unawaited(playback.reload());
     };

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
 
-import 'audio_choices.dart';
+import 'catalog_choices.dart';
 
 /// A Quran script is a text field paired with the font it was encoded for.
 enum QuranScript {
@@ -206,13 +206,14 @@ class Reciter {
   /// How many surahs were recorded: 114 unless [surahs] says fewer.
   int get surahCount => surahs?.length ?? 114;
 
-  /// Not offered in the app: the admin panel hid it (board/audio).
-  bool get hidden => AudioChoices.current.hidden.contains(id);
+  /// Not offered in the app: the admin panel hid it (board/catalog). A
+  /// reciter and a translation voice have ids of their own kinds.
+  bool get hidden => CatalogChoices.current.hiddenReciters.contains(id) || CatalogChoices.current.hiddenVoices.contains(id);
 
   /// Which recording plays surah [n]: the admin panel's choice where this
   /// surah can have it, else the catalog's.
   AudioUse useIn(int n) {
-    final use = AudioChoices.current.useOf(id, n);
+    final use = CatalogChoices.current.useOf(id, n);
     return use != AudioUse.catalog && offers(n, use) ? use : builtIn(n);
   }
 
@@ -306,6 +307,9 @@ class TranslationEdition {
 
   bool get rtl => const {'ur', 'fa', 'ar', 'ps', 'sd', 'ug', 'dv', 'ku', 'he'}.contains(language);
   bool get urdu => language == 'ur';
+
+  /// Not offered in the app: the admin panel hid it (board/catalog).
+  bool get hidden => !translationShown(id);
 
   factory TranslationEdition.fromJson(Map<String, dynamic> j) => TranslationEdition(
         j['identifier'] as String,

@@ -13,7 +13,7 @@ import 'models.dart';
 // on 2026-12-27 in 20 ms loudness frames; a pause is 120 ms or longer under
 // the 15th percentile + 3 dB). The replacement plays when our site cannot be
 // reached and the timings are not on the phone yet. The admin panel can choose
-// another recording for any of these surahs (board/audio, AudioChoices).
+// another recording for any of these surahs (board/catalog, CatalogChoices).
 const _sudaisMp3 = TimingSource.mp3quran('https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/', read: 54);
 const _shaatreeMp3 = TimingSource.mp3quran('https://cdn.mp3quran.net/audio/abubakr-shatri/r1/', read: 4);
 const _rifaiMp3 = TimingSource.mp3quran('https://cdn.mp3quran.net/audio/hani-rifai/r1/', read: 89);
@@ -166,9 +166,10 @@ const translationVoices = <Reciter>[
 String languageOf(String translationId) => translationId.split('.').first;
 
 /// The translation voice that reads [translationId] word for word, if any.
+/// A voice the admin panel hid is not offered.
 Reciter? exactVoiceFor(String translationId) {
   for (final v in translationVoices) {
-    if (v.textEdition == translationId) return v;
+    if (v.textEdition == translationId && !v.hidden) return v;
   }
   return null;
 }
@@ -182,7 +183,7 @@ Reciter? voiceFor(String translationId) {
 /// A translation voice in language [lang] (`ur`, `en`…), if any.
 Reciter? voiceForLanguage(String lang) {
   for (final v in translationVoices) {
-    if (languageOf(v.textEdition!) == lang) return v;
+    if (languageOf(v.textEdition!) == lang && !v.hidden) return v;
   }
   return null;
 }

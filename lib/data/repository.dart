@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
-import 'audio_choices.dart';
+import 'catalog_choices.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
 import 'models.dart';

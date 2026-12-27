@@ -6,7 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
-import 'audio_choices.dart';
+import 'catalog_choices.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
 import 'models.dart';
@@ -217,7 +217,7 @@ class Downloads extends ChangeNotifier {
 
   /// Forgets saved copies that are not of the recording now chosen for their
   /// surah ([Reciter.recordingName]): the catalog's replacements and our own
-  /// timings, and what the admin panel chose ([AudioChoices]). Their sound
+  /// timings, and what the admin panel chose ([CatalogChoices]). Their sound
   /// does not match the timings that play now. The surah shows as not saved
   /// and can be saved again. Runs at start and after the panel's choices
   /// change.
@@ -225,7 +225,7 @@ class Downloads extends ChangeNotifier {
     if (!supported) return;
     var changed = false;
     for (final r in reciters) {
-      for (final n in {...r.replaced.keys, ...r.hosted, ...?AudioChoices.current.uses[r.id]?.keys}) {
+      for (final n in {...r.replaced.keys, ...r.hosted, ...?CatalogChoices.current.uses[r.id]?.keys}) {
         if (jobs.containsKey(jobKey(n, r.id))) continue; // being saved now, under the name it had
         final chosen = r.recordingName(n);
         for (final name in {for (final use in AudioUse.values) r.nameOf(n, use)}.difference({chosen})) {
