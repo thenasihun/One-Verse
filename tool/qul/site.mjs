@@ -6,7 +6,7 @@
 //   npx -y firebase-tools deploy --only hosting --config build/qul-site/firebase.json --project nasihun-one-verse
 //
 // `qul install` needs a QUL sign-in once on the computer (`npx -y @tarteel-ai/qul auth login`); the files stay out of git.
-// What each file is, its licence and who reads it: docs/datasets.md, "QUL data on our website".
+// What each file is, its licence and who reads it: docs/qul-data.md.
 // Each deployment is the whole site, so a file left out here is gone for every phone and for the panel.
 import {DatabaseSync} from 'node:sqlite';
 import {existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -118,7 +118,7 @@ put('mood/start.json', mood);
 const credits = [
   {what: 'Ayah topics, similar ayahs, mutashabihat, ruku, juz, hizb, manzil, sajda and rub', by: 'Quranic Universal Library (QUL), Tarteel', licence: 'CC BY 4.0', url: 'https://qul.tarteel.ai/resources/ayah-topics/topics'},
   {what: 'Urdu word by word', by: 'Tarteel, Inc. and QUL contributors', licence: 'QUL Licence: free while reading the Quran stays free, never sold on its own', url: 'https://qul.tarteel.ai/resources/translation/urdu-wbw-translation'},
-  {what: `Word timings for ${Object.entries(timings.reciters).map(([r, v]) => `${r} (${Object.keys(v.surahs).join(', ')})`).join('; ')}`, by: 'QUL, Tarteel', licence: 'Copyright, personal use: permission asked by the owner of One Verse', url: 'https://qul.tarteel.ai/resources/recitation/saud-al-shuraim'},
+  {what: `Word timings for ${Object.entries(timings.reciters).map(([r, v]) => `${r} (${Object.keys(v.surahs).join(', ')})`).join('; ')}`, by: 'QUL, Tarteel', licence: 'Copyright, personal use. One Verse is asking Tarteel for permission', url: 'https://qul.tarteel.ai/resources/recitation/saud-al-shuraim'},
 ];
 put('credits.json', credits);
 put('qul.lock', readFileSync(join(folder, 'qul.lock'), 'utf8'));
