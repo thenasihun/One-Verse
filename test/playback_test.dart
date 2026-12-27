@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -794,6 +795,74 @@ void main() {
       expect(audio.last.pos, Duration.zero, reason: 'from the very start');
       await end();
       expect((pb.reciter.id, pb.surah, pb.ayah), (_sudais, 3, 2));
+    });
+
+    test('shuffle stays on: every round plays each item once, in a new order, until it is turned off', () async {
+      pb.random = math.Random(7);
+      final p = Playlist(id: 'p', name: 'Mix', shuffle: true, repeat: true, items: [
+        for (final n in [67, 68, 69, 70]) PlaylistItem(n, 1, 5),
+      ]);
+      await pb.playPlaylist(p);
+      await _settle();
+      final rounds = <List<int>>[];
+      for (var r = 0; r < 3; r++) {
+        final round = <int>[];
+        for (var i = 0; i < 4; i++) {
+          expect(pb.runStep, i + 1);
+          round.add(pb.surah);
+          await end();
+        }
+        rounds.add(round);
+      }
+      for (final r in rounds) {
+        expect(r.toSet(), {67, 68, 69, 70}, reason: 'each item once a round: $rounds');
+      }
+      expect(rounds.map((r) => r.join()).toSet().length, greaterThan(1), reason: 'a new order every round: $rounds');
+      expect(pb.run, same(p), reason: 'with Repeat, it keeps going');
+      expect(notices, isEmpty);
+
+      p.shuffle = false; // turned off while it plays: the list order from here
+      final at = pb.runIndex;
+      await end();
+      expect(pb.runIndex, (at + 1) % 4);
+    });
+
+    test('shuffle without repeat plays each item once and stops', () async {
+      pb.random = math.Random(3);
+      final p = Playlist(id: 'p', name: 'Mix', shuffle: true, items: [for (final n in [67, 68, 69]) PlaylistItem(n, 1, 5)]);
+      await pb.playPlaylist(p);
+      await _settle();
+      final played = <int>[];
+      for (var i = 0; i < 3; i++) {
+        played.add(pb.surah);
+        if (i < 2) expect(pb.runNext, isNotNull);
+        await end();
+      }
+      expect(played.toSet(), {67, 68, 69});
+      expect(pb.run, isNull);
+      expect(notices.last, 'Mix finished');
+    });
+
+    test('an item set to ×3 plays three times, then the next one', () async {
+      await pb.playPlaylist(Playlist(id: 'p', name: 'Learn', items: const [PlaylistItem(67, 2, 3, reps: 3), PlaylistItem(68, 4, 5)]));
+      await _settle();
+      for (var round = 1; round <= 3; round++) {
+        expect((pb.surah, pb.ayah, pb.runIndex, pb.runRound), (67, 2, 0, round));
+        expect(pb.runNext!.surah, 68);
+        await next(); // 67:3
+        await next(); // 67:4 is past the passage
+      }
+      expect((pb.surah, pb.ayah, pb.runIndex, pb.runRound), (68, 4, 1, 1));
+      expect(pb.runNext, isNull, reason: 'the last item, and no Repeat');
+    });
+
+    test('what comes next: the next item, the first again with Repeat', () async {
+      final p = Playlist(id: 'p', name: 'Daily', items: const [PlaylistItem(67, 1, 5), PlaylistItem(68, 3, 5)]);
+      await pb.playPlaylist(p, index: 1);
+      await _settle();
+      expect((pb.runStep, pb.runNext), (2, null));
+      p.repeat = true;
+      expect(pb.runNext, same(p.items.first));
     });
   });
 

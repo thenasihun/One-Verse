@@ -408,8 +408,8 @@ class _PlayerBody extends StatelessWidget {
                   Icon(Icons.queue_music_rounded, color: c.gold, size: 20),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text('${pb.run!.name} · ${pb.runIndex + 1} of ${pb.run!.items.length}'
-                        '${pb.runIndex + 1 < pb.run!.items.length ? ' · next: ${repo.surah(pb.run!.items[pb.runIndex + 1].surah).nameEn}' : ''}',
+                    child: Text('${pb.run!.name} · ${pb.runStep} of ${pb.run!.items.length}'
+                        '${pb.runNext != null ? ' · next: ${repo.surah(pb.runNext!.surah).nameEn}' : ''}',
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: T.ui(13, w: FontWeight.w700, color: c.fg)),
                   ),
                 ]),

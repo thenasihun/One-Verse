@@ -19,7 +19,9 @@ import 'package:oneverse/state/audio_handler.dart';
 import 'package:oneverse/state/listening_log.dart';
 import 'package:oneverse/state/playback.dart';
 import 'package:oneverse/state/playlists.dart';
+import 'package:oneverse/state/reminders.dart';
 import 'package:oneverse/state/settings.dart';
+import 'package:oneverse/ui/playlist_screen.dart';
 import 'package:oneverse/ui/playlists_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -169,6 +171,34 @@ class _FakeDownloads extends Downloads {
     debugAddRecord(r);
     return r;
   }
+
+  /// Every surah takes 3 MB to save.
+  @override
+  Future<int?> estimateSurahBytes(Reciter r, int n, {Reciter? voice}) async => 3 << 20;
+}
+
+/// Surahs without the network: every ayah of a recording with timings runs
+/// 10 s; a recording without them has none.
+class _Repo extends QuranRepository {
+  _Repo(CacheStore store) : super(store: store);
+
+  @override
+  Future<List<VerseText>> words(int n, {bool force = false}) async => [
+        for (var a = 1; a <= surah(n).ayahs; a++) VerseText(a, 1, 1, {QuranScript.hafs: ['s$n', '$a'], QuranScript.simple: const ['abc']}),
+      ];
+
+  @override
+  Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
+    final t = r.timingFor(n);
+    if (t == null || !r.has(n)) return null;
+    if (t.kind == TimingKind.mp3quran && t.read == null) return SurahTiming(QuranRepository.mp3quranUrl(t, n), const []);
+    return SurahTiming('https://example.invalid/${r.id}/$n.mp3', [
+      for (var a = 0; a < surah(n).ayahs; a++) AyahTiming(a * 10000, (a + 1) * 10000, const []),
+    ]);
+  }
+
+  @override
+  Future<List<String>> ayahAudio(String edition, int n) async => [for (var a = 1; a <= surah(n).ayahs; a++) 'https://example.invalid/$edition/$n/$a.mp3'];
 }
 
 /// The real surah list, as the app ships it.
@@ -195,7 +225,7 @@ void main() {
     CacheStore.instance = store;
     settings = Settings();
     await settings.load();
-    repo = QuranRepository(store: store)..surahs = _surahs;
+    repo = _Repo(store)..surahs = _surahs;
     dl = _FakeDownloads(repo);
     await dl.init();
     pb = Playback(
@@ -426,60 +456,165 @@ void main() {
       expect(pb.run, isNull, reason: 'the run leaves the list; the recitation plays on');
     });
 
-    testWidgets('removing items in the editor keeps the run on what plays', (t) async {
+    testWidgets('removing items on the playlist page keeps the run on what plays', (t) async {
       phone(t);
       final p = Playlist(id: 'p', name: 'Night', items: [const PlaylistItem(1, 1, 7), PlaylistItem(67, 1, 30), PlaylistItem(112, 1, 4)]);
       settings.savePlaylist(p);
       pb
         ..run = p
         ..runIndex = 1;
-      await t.pumpWidget(launcher((context) => PlaylistEditor.open(context, 'p')));
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
       await t.tap(find.text('Go'));
       await t.pumpAndSettle();
 
-      await t.tap(find.byTooltip('Remove Al-Faatiha'));
-      await t.pump();
+      await t.tap(find.bySemanticsLabel('More for Al-Faatiha: change ayahs, remove'));
+      await t.pumpAndSettle();
+      await t.tap(inSheet(find.text('Remove')));
+      await t.pumpAndSettle();
       expect(pb.runIndex, 0);
       expect(pb.runItem!.surah, 67, reason: 'Al-Mulk still plays, and Al-Ikhlaas comes next');
       expect(pb.run!.items[pb.runIndex + 1].surah, 112);
 
-      await t.tap(find.byTooltip('Remove Al-Mulk'));
-      await t.pump();
+      await t.tap(find.bySemanticsLabel('More for Al-Mulk: change ayahs, remove'));
+      await t.pumpAndSettle();
+      await t.tap(inSheet(find.text('Remove')));
+      await t.pumpAndSettle();
       expect(pb.run, isNull);
+      await t.pump(const Duration(seconds: 5)); // the Undo bar goes
+      await t.pumpAndSettle();
     });
   });
 
-  group('the playlist editor', () {
+  /// Lets the player load: files are looked for on the disk, which takes
+  /// real time.
+  Future<void> loaded(WidgetTester t) async {
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// Back from the page on top.
+  Future<void> back(WidgetTester t) async {
+    await t.state<NavigatorState>(find.byType(Navigator).first).maybePop();
+    await t.pumpAndSettle();
+  }
+
+  group('ready lists', () {
+    testWidgets('play at once, without making a copy', (t) async {
+      phone(t);
+      await t.pumpWidget(app(const PlaylistsScreen()));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('Play Friday'));
+      await t.pump();
+      expect(pb.run?.id, 'ready:friday');
+      expect(pb.runItem!.surah, 18);
+      expect(settings.playlists, isEmpty, reason: 'playing a ready list does not copy it');
+      await loaded(t);
+      expect(find.bySemanticsLabel('Pause Friday'), findsOneWidget);
+    });
+
+    testWidgets('Memorise Juz Amma repeats each surah 3 times', (t) async {
+      final r = readyListById('juzamma')!;
+      expect([for (final it in r.items) it.surah], [for (var n = 78; n <= 114; n++) n]);
+      expect(r.items.every((it) => it.reps == 3), isTrue);
+      for (final it in r.items) {
+        expect((it.from, it.to), (1, _surahs[it.surah - 1].ayahs), reason: 'surah ${it.surah} whole');
+      }
+    });
+
+    testWidgets('Save a copy makes it yours; Edit opens that copy, not a second one', (t) async {
+      phone(t);
+      await t.pumpWidget(app(const PlaylistsScreen()));
+      await t.tap(find.bySemanticsLabel(RegExp('^Open Before sleep')));
+      await t.pumpAndSettle();
+      expect(find.text('Before sleep'), findsOneWidget);
+      expect(find.text('Reminder'), findsNothing, reason: 'a ready list has no reminder of its own until it is yours');
+
+      await t.tap(find.text('Save a copy'));
+      await t.pump();
+      expect(settings.playlists, hasLength(1));
+      final copy = settings.playlists.single;
+      expect(copy.name, 'Before sleep');
+      expect(copy.ready, 'sleep');
+      expect(copy.remind, isFalse, reason: 'its reminder waits until it is turned on');
+      expect(_items(copy), '67:1-30 32:1-30 2:285-286');
+      expect(find.text('Saved as yours'), findsOneWidget);
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpAndSettle();
+
+      await t.tap(find.bySemanticsLabel('Edit: saves a copy of Before sleep'));
+      await t.pumpAndSettle();
+      expect(settings.playlists, hasLength(1));
+      expect(find.bySemanticsLabel('Add surahs or ayahs'), findsOneWidget, reason: 'the copy opened, to edit');
+      expect(find.text('Reminder'), findsOneWidget);
+
+      await back(t);
+      expect(find.text('Saved'), findsOneWidget, reason: 'the ready card says a copy is kept');
+    });
+
+    testWidgets('Shuffle and Repeat stay on until turned off, and are kept', (t) async {
+      phone(t);
+      await t.pumpWidget(launcher((context) => PlaylistScreen.openReady(context, readyListById('morning')!)));
+      await t.tap(find.text('Go'));
+      await t.pumpAndSettle();
+      expect(find.text('Stops after Ar-Rahmaan.'), findsOneWidget);
+
+      await t.tap(find.bySemanticsLabel('Shuffle'));
+      await t.pump();
+      expect(find.text('A new order, then it stops.'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Repeat the playlist'));
+      await t.pump();
+      expect(find.text('A new order every round, and it keeps going.'), findsOneWidget);
+      final ready = ReadyPlaylists.of(settings.prefs).byPlaylistId('ready:morning')!;
+      expect((ready.shuffle, ready.repeat), (true, true));
+      expect(jsonDecode(settings.prefs.getString('ready_modes')!), {
+        'morning': {'rp': true, 'sh': true},
+      });
+
+      await t.tap(find.bySemanticsLabel('Shuffle'));
+      await t.pump();
+      expect(find.text('Starts again after Ar-Rahmaan.'), findsOneWidget);
+      expect(ready.shuffle, isFalse);
+    });
+  });
+
+  group('the playlist page', () {
     testWidgets('a new list left empty is not kept; a filled one is, with a name of its own', (t) async {
       phone(t);
       await t.pumpWidget(app(const PlaylistsScreen()));
+      expect(find.text('Make your first playlist'), findsOneWidget);
       await t.tap(find.text('New playlist'));
       await t.pumpAndSettle();
-      expect(find.text('Edit playlist'), findsOneWidget);
+      expect(find.text('Nothing here yet'), findsOneWidget);
+      expect(find.text('My playlist'), findsOneWidget);
       expect(settings.playlists, hasLength(1));
-      await t.pageBack();
-      await t.pumpAndSettle();
+      await back(t);
       expect(settings.playlists, isEmpty, reason: 'nothing was added: no empty "My playlist" left behind');
 
       await t.tap(find.text('New playlist'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Add a surah'));
+      await t.tap(find.text('Add surahs or ayahs'));
       await t.pumpAndSettle();
+      expect(find.text('Add to My playlist'), findsOneWidget);
+      expect(find.bySemanticsLabel('Pick surahs to add'), findsOneWidget);
       await t.enterText(inSheet(find.byType(TextField)), '67');
       await t.pumpAndSettle();
-      expect(inSheet(find.byType(ListTile)), findsOneWidget, reason: 'a number finds that surah alone');
       await t.tap(inSheet(find.text('Al-Mulk')));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('Add 1 to My playlist'));
       await t.pumpAndSettle();
-      expect(find.text('Whole surah'), findsOneWidget);
-      await t.pageBack();
-      await t.pumpAndSettle();
+      expect(find.text('Al-Mulk'), findsOneWidget);
+      await back(t);
       expect(settings.playlists, hasLength(1));
       expect(settings.playlists.single.name, 'My playlist');
       expect(_items(settings.playlists.single), '67:1-30');
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpAndSettle();
 
       await t.tap(find.text('New playlist'));
       await t.pumpAndSettle();
-      expect(find.widgetWithText(TextField, 'My playlist 2'), findsOneWidget);
+      expect(find.text('My playlist 2'), findsOneWidget);
     });
 
     testWidgets('deleting asks first, leaves a run of that list, and the page closes on the list', (t) async {
@@ -490,38 +625,47 @@ void main() {
         ..run = p
         ..runIndex = 0;
       await t.pumpWidget(app(const PlaylistsScreen()));
-      await t.tap(find.text('Night'));
+      await t.tap(find.bySemanticsLabel(RegExp('^Open Night')));
       await t.pumpAndSettle();
 
-      await t.tap(find.byTooltip('Delete playlist'));
-      await t.pumpAndSettle();
+      Future<void> delete() async {
+        await t.tap(find.bySemanticsLabel('More: rename, duplicate, delete'));
+        await t.pumpAndSettle();
+        await t.tap(inSheet(find.text('Delete')));
+        await t.pumpAndSettle();
+      }
+
+      await delete();
       expect(find.text('Delete Night?'), findsOneWidget);
       await t.tap(find.text('Keep'));
       await t.pumpAndSettle();
       expect(settings.playlistById('p'), isNotNull);
       expect(pb.run, same(p));
 
-      await t.tap(find.byTooltip('Delete playlist'));
-      await t.pumpAndSettle();
+      await delete();
       await t.tap(find.text('Delete'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 60));
-      expect(find.widgetWithText(TextField, 'Night'), findsOneWidget, reason: 'the closing page shows the list, not a blank page');
+      expect(find.text('Night'), findsOneWidget, reason: 'the closing page shows the list, not a blank page');
       await t.pumpAndSettle();
       expect(settings.playlistById('p'), isNull);
       expect(pb.run, isNull, reason: 'the deleted list is not played on');
-      expect(find.text('Edit playlist'), findsNothing);
       expect(find.text('Night'), findsNothing);
     });
 
     testWidgets('a long name is cut to ${Settings.playlistNameMax} letters', (t) async {
       phone(t);
       settings.savePlaylist(Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30)]));
-      await t.pumpWidget(launcher((context) => PlaylistEditor.open(context, 'p')));
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
       await t.tap(find.text('Go'));
       await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('More: rename, duplicate, delete'));
+      await t.pumpAndSettle();
+      await t.tap(inSheet(find.text('Rename')));
+      await t.pumpAndSettle();
       await t.enterText(find.widgetWithText(TextField, 'Night'), 'n' * 150);
-      await t.pump();
+      await t.tap(find.text('Save'));
+      await t.pumpAndSettle();
       expect(settings.playlistById('p')!.name, hasLength(Settings.playlistNameMax));
     });
 
@@ -530,24 +674,252 @@ void main() {
       expect(reciterById('ov.sudaisshuraimurdu').has(2), isFalse);
       settings.savePlaylist(Playlist(
           id: 'p', name: 'Night', reciterId: 'ov.sudaisshuraimurdu', items: [PlaylistItem(2, 285, 286), PlaylistItem(67, 1, 30)]));
-      await t.pumpWidget(launcher((context) => PlaylistEditor.open(context, 'p')));
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
       await t.tap(find.text('Go'));
       await t.pumpAndSettle();
       // Sudais recites Al-Baqarah for the pair, with ayah timings: the passage
       // plays as chosen.
-      expect(find.text('Ayahs 285–286'), findsOneWidget);
+      expect(find.textContaining('Ayahs 285–286'), findsOneWidget);
       expect(find.textContaining('the surahs it recorded play as a whole surah'), findsOneWidget);
+      expect(find.text('6.0 MB'), findsOneWidget, reason: 'two surahs still to save');
 
-      final button = find.text('Download playlist');
-      await t.ensureVisible(button);
-      await t.pumpAndSettle();
-      await t.tap(button);
+      await t.tap(find.text('Save offline'));
       await t.pumpAndSettle();
       expect(dl.saved, ['2:ar.abdurrahmaansudais', '67:ov.sudaisshuraimurdu']);
-      expect(find.text('Saved: plays at once, even offline'), findsOneWidget);
+      expect(find.text('Night is saved on this phone'), findsOneWidget);
+      expect(find.text('Saved offline'), findsOneWidget);
+      expect(find.text('2.0 MB'), findsOneWidget, reason: 'what the two downloads took');
       await t.pump(const Duration(seconds: 3)); // the toast goes
     });
 
+    testWidgets('the length and the size are real, or not shown', (t) async {
+      phone(t);
+      settings.savePlaylist(Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30), PlaylistItem(112, 1, 4)]));
+      settings.savePlaylist(Playlist(id: 'q', name: 'Untimed', reciterId: 'ov.badrturki', items: [PlaylistItem(67, 1, 30)]));
+      await t.pumpWidget(app(const PlaylistsScreen()));
+      await t.pumpAndSettle();
+      // 30 ayahs of 10 s, then 4.
+      expect(find.text('2 items · 6 min'), findsOneWidget);
+      expect(find.text('1 item'), findsOneWidget, reason: 'a recording not played yet has no length to show');
+
+      await t.tap(find.bySemanticsLabel(RegExp('^Open Night')));
+      await t.pumpAndSettle();
+      expect(find.text('Whole surah · 5 min'), findsOneWidget);
+      expect(find.text('Whole surah · 40 sec'), findsOneWidget);
+      expect(find.text('6.0 MB'), findsOneWidget);
+
+      await back(t);
+      await t.tap(find.bySemanticsLabel(RegExp('^Open Untimed')));
+      await t.pumpAndSettle();
+      expect(find.text('Whole surah'), findsOneWidget, reason: 'no length for a recording not played yet');
+      expect(find.text('3.0 MB'), findsOneWidget);
+      await back(t);
+
+      NetworkStatus.instance.debugSet(NetKind.offline);
+      settings.savePlaylist(Playlist(id: 'r', name: 'Offline', items: [PlaylistItem(36, 1, 83)]));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel(RegExp('^Open Offline')));
+      await t.pumpAndSettle();
+      expect(find.text('1 surah'), findsOneWidget, reason: 'offline, the size is not known: the count is shown instead');
+    });
+
+    testWidgets('each item repeats as often as it is set to, and that is kept', (t) async {
+      phone(t);
+      settings.savePlaylist(Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30)]));
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
+      await t.tap(find.text('Go'));
+      await t.pumpAndSettle();
+      final seen = <int>[];
+      for (var i = 0; i < 5; i++) {
+        await t.tap(find.bySemanticsLabel(RegExp('^Repeat Al-Mulk')));
+        await t.pump();
+        seen.add(settings.playlistById('p')!.items.single.reps);
+      }
+      expect(seen, [2, 3, 5, 7, 1]);
+      await t.tap(find.bySemanticsLabel(RegExp('^Repeat Al-Mulk')));
+      await t.pump();
+      expect(find.text('×2'), findsOneWidget);
+      expect(find.text('1 item, each ×2 · 10 min'), findsOneWidget);
+
+      final again = Settings();
+      await again.load();
+      expect(again.playlistById('p')!.items.single.reps, 2);
+    });
+
+    testWidgets('swipe left removes an item, Undo puts it back in its place', (t) async {
+      phone(t);
+      settings.savePlaylist(Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30), PlaylistItem(32, 1, 30), PlaylistItem(112, 1, 4)]));
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
+      await t.tap(find.text('Go'));
+      await t.pumpAndSettle();
+      await t.drag(find.text('As-Sajda'), const Offset(-600, 0));
+      await t.pumpAndSettle();
+      expect(_items(settings.playlistById('p')!), '67:1-30 112:1-4');
+      expect(find.text('Removed As-Sajda'), findsOneWidget);
+      await t.tap(find.text('Undo'));
+      await t.pumpAndSettle();
+      expect(_items(settings.playlistById('p')!), '67:1-30 32:1-30 112:1-4');
+      await t.pump(const Duration(seconds: 5));
+      await t.pumpAndSettle();
+    });
+
+    testWidgets('tap an item to play from it; tap it again for the player', (t) async {
+      phone(t);
+      final p = Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30), PlaylistItem(32, 1, 30)]);
+      settings.savePlaylist(p);
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
+      await t.tap(find.text('Go'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel(RegExp('^Play from As-Sajda')));
+      await t.pump();
+      expect(pb.run, same(p));
+      expect(pb.runIndex, 1);
+      await loaded(t);
+      expect(find.text('Playing now'), findsOneWidget);
+      expect(find.bySemanticsLabel('Pause Night'), findsOneWidget);
+    });
+
+    testWidgets('a reminder is turned on only with notifications allowed', (t) async {
+      phone(t);
+      final ask = PlaylistScreen.askForNotifications;
+      final reschedule = Reminders.instance.requestReschedule;
+      addTearDown(() {
+        PlaylistScreen.askForNotifications = ask;
+        Reminders.instance.requestReschedule = reschedule;
+      });
+      var allowed = false, asked = 0, rescheduled = 0;
+      PlaylistScreen.askForNotifications = () async {
+        asked++;
+        return allowed;
+      };
+      Reminders.instance.requestReschedule = () => rescheduled++;
+      settings.savePlaylist(Playlist(id: 'p', name: 'Night', remindAt: 22 * 60 + 30, items: [PlaylistItem(67, 1, 30)]));
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, 'p')));
+      await t.tap(find.text('Go'));
+      await t.pumpAndSettle();
+      expect(find.text('Off'), findsOneWidget);
+
+      await t.tap(find.text('Reminder'));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Switch));
+      await t.pumpAndSettle();
+      expect(asked, 1);
+      expect(settings.playlistById('p')!.remind, isFalse);
+      expect(find.textContaining('Notifications are blocked'), findsOneWidget);
+
+      allowed = true;
+      await t.tap(find.byType(Switch));
+      await t.pumpAndSettle();
+      expect(settings.playlistById('p')!.remind, isTrue);
+      expect(inSheet(find.text('10:30 PM every night')), findsOneWidget);
+      expect(rescheduled, greaterThan(0));
+
+      await t.tap(find.bySemanticsLabel('Saturday'));
+      await t.tap(find.bySemanticsLabel('Sunday'));
+      await t.pumpAndSettle();
+      expect(settings.playlistById('p')!.days, {1, 2, 3, 4, 5});
+      expect(inSheet(find.text('Weekdays at 10:30 PM')), findsOneWidget);
+      Navigator.of(t.element(find.byType(Switch))).pop();
+      await t.pumpAndSettle();
+      expect(find.text('10:30 PM nightly'), findsNothing, reason: 'not every night now');
+      expect(find.bySemanticsLabel('Reminder: Weekdays at 10:30 PM. Change'), findsOneWidget);
+    });
+  });
+
+  group('the Add sheet', () {
+    Future<void> open(WidgetTester t, Playlist p) async {
+      settings.savePlaylist(p);
+      await t.pumpWidget(launcher((context) => PlaylistScreen.open(context, p.id)));
+      await t.tap(find.text('Go'));
+      await t.pumpAndSettle();
+      await t.tap(find.bySemanticsLabel('Add surahs or ayahs'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('several surahs at once, in the order picked, one of them only some ayahs', (t) async {
+      phone(t);
+      await open(t, Playlist(id: 'p', name: 'Night', items: [PlaylistItem(1, 1, 7)]));
+      final field = inSheet(find.byType(TextField));
+      await t.enterText(field, 'mulk');
+      await t.pumpAndSettle();
+      await t.tap(inSheet(find.text('Al-Mulk')));
+      await t.pump();
+      await t.enterText(field, '2');
+      await t.pumpAndSettle();
+      await t.tap(inSheet(find.text('Al-Baqara')));
+      await t.pump();
+      expect(find.text('2 picked'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Choose ayahs of Al-Baqara'));
+      await t.pumpAndSettle();
+      expect(find.text('Whole surah, 286 ayahs'), findsOneWidget);
+
+      // Turned far up, From takes To along with it.
+      await t.drag(find.bySemanticsLabel('From ayah'), const Offset(0, -12000));
+      await t.pumpAndSettle();
+      expect(find.text('1 ayah'), findsOneWidget);
+      expect(inSheet(find.text('Ayah 286')), findsOneWidget);
+
+      // One step at a time: the ayah above To, then the one above From.
+      final to = t.getRect(find.bySemanticsLabel('To ayah'));
+      await t.tapAt(Offset(to.center.dx, to.top + 10));
+      await t.pumpAndSettle();
+      expect(inSheet(find.text('Ayahs 286')), findsNothing);
+      expect(inSheet(find.text('Ayah 285')), findsOneWidget, reason: 'To one less takes From with it');
+      await t.tap(inSheet(find.text('Whole surah')).last);
+      await t.pumpAndSettle();
+      final from = t.getRect(find.bySemanticsLabel('From ayah'));
+      await t.tapAt(Offset(from.center.dx, from.bottom - 10));
+      await t.pumpAndSettle();
+      expect(find.text('285 ayahs'), findsOneWidget);
+      expect(inSheet(find.text('Ayahs 2–286')), findsOneWidget);
+
+      await t.tap(find.bySemanticsLabel('Add 2 to Night'));
+      await t.pumpAndSettle();
+      expect(_items(settings.playlistById('p')!), '1:1-7 67:1-30 2:2-286');
+      expect(find.text('Added 2 to Night'), findsOneWidget);
+      await t.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('what is playing now goes in with one tap, and out with another', (t) async {
+      phone(t);
+      pb
+        ..hasSession = true
+        ..surah = 18
+        ..ayah = 10;
+      await open(t, Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30)]));
+      expect(find.text('Al-Kahf · ayah 10'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Add Al-Kahf, paused'));
+      await t.pump();
+      expect(_items(settings.playlistById('p')!), '67:1-30 18:1-110');
+      expect(find.text('Added'), findsOneWidget);
+      await t.tap(find.bySemanticsLabel('Al-Kahf added. Tap to undo'));
+      await t.pump();
+      expect(_items(settings.playlistById('p')!), '67:1-30');
+
+      // A passage in the list already is not added twice.
+      pb.surah = 67;
+      settings.update((_) {});
+      await t.pump();
+      expect(find.text('In the list'), findsOneWidget);
+      await t.tap(find.text('In the list'));
+      await t.pump();
+      expect(_items(settings.playlistById('p')!), '67:1-30');
+    });
+
+    testWidgets('a search that finds nothing says so and clears', (t) async {
+      phone(t);
+      await open(t, Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30)]));
+      await t.enterText(inSheet(find.byType(TextField)), 'tahajjud');
+      await t.pumpAndSettle();
+      expect(find.text('No surah matches “tahajjud”'), findsOneWidget);
+      await t.tap(find.text('Clear search'));
+      await t.pumpAndSettle();
+      expect(find.text('All 114 surahs'), findsOneWidget);
+      expect(inSheet(find.text('Al-Faatiha')), findsOneWidget);
+    });
+  });
+
+  group('adding from the player', () {
     testWidgets('the same passage added twice from the player is refused', (t) async {
       phone(t);
       settings.savePlaylist(Playlist(id: 'p', name: 'Night', items: [PlaylistItem(67, 1, 30)]));

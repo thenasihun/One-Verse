@@ -391,8 +391,8 @@ void showUpNextSheet(BuildContext context) {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                      '${p.run!.name} · ${p.runIndex + 1} of ${p.run!.items.length}'
-                      '${p.runIndex + 1 < p.run!.items.length ? ' · next: ${repo.surah(p.run!.items[p.runIndex + 1].surah).nameEn}' : ''}',
+                      '${p.run!.name} · ${p.runStep} of ${p.run!.items.length}'
+                      '${p.runNext != null ? ' · next: ${repo.surah(p.runNext!.surah).nameEn}' : ''}',
                       maxLines: 2,
                       style: T.ui(13, w: FontWeight.w700, color: c.fg)),
                 ),

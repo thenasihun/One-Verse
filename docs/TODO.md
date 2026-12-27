@@ -74,7 +74,7 @@ Legend: **P1** do before the next wide promotion · **P2** next features · **P3
 30. **Short passages from ayah files:** for a passage deep in a long surah (Ayat al-Kursi), play and download
     only those ayah files instead of the whole surah (Al-Baqarah is about 116 MB). Word highlighting would then
     be estimated for that passage.
-31. **Show the size before a playlist download**, and download only the ayahs a passage needs (with 30).
+31. ~~**Show the size before a playlist download**~~ (done: the playlist page shows it), and download only the ayahs a passage needs (with 30).
 32. **Tafseer offline:** download a whole tafseer book at once.
 33. **Video sharing:** word-by-word highlight inside the video, more card designs, and more than 20 ayahs.
 34. **Ayah timings for the four untimed reciters** (Bader Al-Turki, Yasser Al-Qurashi, Al-Muhaisany, Hatem
