@@ -183,8 +183,8 @@ one's timings. A saved copy of a recording that is not the one chosen now is no 
 (the surah can be saved again); its file is kept as a played one, so it still plays offline when it is needed. Saved ayah
 files of Abdul Basit's surah 2 are deleted.
 
-The admin panel's Audio page can choose another of these recordings for any of the 16, and hide a reciter, without an app
-update (`board/audio`, [admin-panel.md](admin-panel.md#choose-a-recording)).
+The admin panel's page "Reciters, translations and tafseer" can choose another of these recordings for any of the 16, and
+hide a reciter, without an app update (`board/catalog`, [admin-panel.md](admin-panel.md#reciters-translations-and-tafseer)).
 
 Ayah times for Idrees Abkar's two surahs, in milliseconds. No API has them; they were measured on these files and are
 kept in `catalog.dart`. Each ayah starts where the one before it ends.

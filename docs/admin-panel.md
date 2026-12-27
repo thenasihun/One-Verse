@@ -14,7 +14,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | App update | "Important update": people on a version older than the one entered see Google Play's full-screen update instead of only the card. For a serious bug. They can still refuse it | The next release |
 | Deletion requests | "Delete my data" from the app arrives here. "Delete at Google" passes a request on; the page shows which ones are due | The next release. Until then people send an email |
 | Video backgrounds | The videos in Share › Video › Background: groups, order, on or off, names, and where the text goes on each | The next release |
-| Audio | Hide a reciter, and choose the recording of a surah that has more than one: as built in, Quran.com with its own timings, Quran.com with QUL's timings, or the other recording. See "Choose a recording" | The next release |
+| Reciters, translations and tafseer | Hide a reciter, a translation voice, a translation or a tafseer book, and choose the recording of a surah that has more than one: as built in, Quran.com with its own timings, Quran.com with QUL's timings, or the other recording. See "Reciters, translations and tafseer" below | The next release |
 
 **Notice board and App update:** people see a change the next time they open the app, but the app looks at most once every
 15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
@@ -31,7 +31,7 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | Deletion requests in the app | `lib/data/deletion.dart`, `lib/ui/stats_sheet.dart` |
 | Video backgrounds in the app | `lib/data/backgrounds.dart`, `lib/ui/widgets/background_*.dart`, the end of `lib/data/exporter.dart` |
 | The website with the videos | `tool/videos/` |
-| Audio in the app | `lib/data/audio_choices.dart`, `lib/state/audio_board.dart`; the recordings themselves in `lib/data/catalog.dart` |
+| What is hidden, in the app | `lib/data/catalog_choices.dart`, `lib/state/catalog_board.dart`; the reciters, voices and recordings themselves in `lib/data/catalog.dart`, the tafseer books in `lib/data/tafsir.dart` |
 | The website with QUL's timings | `tool/qul/` |
 | Who may read and write | `firestore.rules`, tested by `tool/rules_test/` |
 | Hosting, database location, emulators | `firebase.json` |
@@ -42,7 +42,7 @@ In the database:
 |---|---|---|---|
 | `board/live` | The notice and the important update | Anyone: the app has no sign-in | Admins |
 | `board/videos` | The list of video backgrounds | Anyone | Admins |
-| `board/audio` | The reciters hidden, and the recording chosen for a surah | Anyone | Admins |
+| `board/catalog` | The reciters, translation voices, translations and tafseer books hidden, and the recording chosen for a surah | Anyone | Admins |
 | `pictures/` | The notice's picture, and a small one of each video | Anyone | Admins |
 | `deletions/` | The codes of installs that asked for deletion | Admins | Anyone can add one, nobody can change it but an admin |
 | `sent/`, `phones/` | The notifications that were sent, and our own test phones | Admins | Admins |
@@ -233,18 +233,35 @@ shows its colours, and videos already on a phone go on working. See how much is 
 Before many people have the release, move the files to a place without that limit. Only the links change, so the app needs no
 update: a different `HOST` in `admin/public/pages/videos.js` and `tool/videos/site.mjs`, then **Take the newer** in the panel.
 
-## Choose a recording
+## Reciters, translations and tafseer
 
-The page Audio lists the reciters in the order of the app.
+The page has three tabs: **Reciters**, **Translations** and **Tafseer**. Each has a search, a **Shown** switch on every row,
+and **Hidden** to see only what is hidden. **Publish changes** writes all three at once, in one document; phones take it the
+next time the app looks for news, as for the notice board. One of each kind always stays shown: the page does not hide the
+last one, and the app treats a list that hides all of a kind as hiding none.
 
-- **Shown:** off hides the reciter everywhere in the app. Someone who chose them hears the first reciter that is still shown
-  (Mishary Alafasy, unless he is hidden too) and is told so once. One reciter at least stays shown.
-- **The recording of a surah:** only the 16 surahs in section 2.6 of [reciters-and-sources.md](reciters-and-sources.md) have more
-  than one. Each shows what is built in, and for the 8 on our data site the share of ayah ends that fall in a pause of the
-  recording with QUL's timings and with Quran.com's. **As built in** follows `catalog.dart`, also after an app update changes it.
-  QUL's timings are offered only where our data site has the file (`tool/qul/timings.json`).
-- Phones take a change the next time the app looks for news, as for the notice board. A copy saved of another recording is no
-  longer counted as saved; its file is kept as a played one, so it still plays offline when it is needed.
+- **Reciters,** in the order of the app. Only the 16 surahs in section 2.6 of [reciters-and-sources.md](reciters-and-sources.md)
+  have more than one recording. Each shows what is built in, and for the 8 on our data site the share of ayah ends that fall
+  in a pause of the recording with QUL's timings and with Quran.com's. **As built in** follows `catalog.dart`, also after an
+  app update changes it. QUL's timings are offered only where our data site has the file (`tool/qul/timings.json`). A copy
+  saved of another recording is no longer counted as saved; its file is kept as a played one, so it still plays offline.
+- **Translations:** the voices that read a translation aloud, then alquran.cloud's translations by language, the list the app
+  gets. **All languages** narrows it to one. When alquran.cloud does not answer, the page shows only what is hidden, so it
+  can still be shown again; **Try again** loads the list. A hidden translation alquran.cloud no longer lists stays under
+  "Hidden, not in the list".
+- **Tafseer:** the 9 books by language. "Opens first" marks the book a reader of that language gets when they never chose one.
+
+What is hidden leaves every list, picker and chip in the app. Someone who had it chosen gets another one, and is told so
+once, in one message for all of them:
+
+| Hidden | Instead |
+|---|---|
+| Reciter | The first reciter still shown: Mishary Alafasy, unless he is hidden too. What is saved of a hidden reciter stays in Library, to be removed; it does not play until they are shown again |
+| Translation voice | The voice of their translation, else the first voice still shown |
+| Translation | The app's own one in the same language (Saheeh International, Muhammad Asad, Fateh Muhammad Jalandhry), else Saheeh International, else any one shown. Its voice comes with it |
+| Tafseer book | The one that opens first for the language of their translation, else another one shown in that language, else the first one shown |
+
+The database takes at most 100 reciters, 50 voices, 300 translations and 50 books hidden, and 500 recordings chosen.
 
 QUL's timings are on `https://nasihun-one-verse-data.web.app`, made by `tool/qul/site.mjs` (the commands are at its top). When a
 phone cannot reach it and has not kept the timings yet, the surah plays the recording built in before them (mp3quran.net, or
