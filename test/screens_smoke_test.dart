@@ -37,6 +37,8 @@ import 'package:oneverse/state/playlists.dart';
 import 'package:oneverse/state/reminders.dart';
 import 'package:oneverse/state/settings.dart';
 import 'package:oneverse/ui/listen/listen_screen.dart';
+import 'package:oneverse/ui/playlist_add_sheet.dart';
+import 'package:oneverse/ui/playlist_screen.dart';
 import 'package:oneverse/ui/playlists_screen.dart';
 import 'package:oneverse/ui/screens/about_screen.dart';
 import 'package:oneverse/ui/share_studio.dart';
@@ -674,6 +676,29 @@ void main() {
       each('Progress', _tab(2));
       each('Library', _tab(3));
       each('Playlists', _home(const PlaylistsScreen()));
+      // One playlist: a long list, a ready list and a new empty one, and the
+      // Add sheet with ayahs being picked and with a search that finds nothing.
+      _Open page(String id, {bool add = false, String? search, String? pick}) => (t, w) async {
+            if (id == 'new') w.settings.savePlaylist(Playlist(id: id, name: 'My playlist'));
+            await t.pumpWidget(w.app(PlaylistScreen(id: id)));
+            await t.pump();
+            if (!add) return;
+            unawaited(showAddSheet(t.element(find.byType(PlaylistScreen)), id));
+            await t.pump();
+            await t.pump(const Duration(milliseconds: 400));
+            if (search != null) await t.enterText(find.byType(TextField), search);
+            await t.pump();
+            if (pick == null) return;
+            await t.tap(find.text(pick).last);
+            await t.pump();
+            await t.tap(find.bySemanticsLabel('Choose ayahs of $pick'));
+            await t.pump(const Duration(milliseconds: 300));
+          };
+      each('Playlist page', page('long'));
+      each('Playlist page: ready list', page('ready:juzamma'));
+      each('Playlist page: new list', page('new'));
+      each('Playlist Add sheet: picking ayahs', page('p0', add: true, search: '2', pick: 'Al-Baqara'));
+      each('Playlist Add sheet: nothing found', page('p0', add: true, search: 'tahajjud'));
       each('Bookmarks', _home(const BookmarksScreen()));
       each('Listen: player', _listen(ListenView.player));
       each('Listen: ayah list', _listen(ListenView.list));
