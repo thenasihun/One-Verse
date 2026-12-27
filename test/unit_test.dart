@@ -157,13 +157,12 @@ void main() {
       expect(log.bestStreak(), 2);
     });
 
-    test('series and top lists', () {
+    test('hours, totals and top lists', () {
       log.add(600, reciterId: 'ar.alafasy', surah: 67, at: today);
       log.add(300, reciterId: 'ov.luhaidan', surah: 18, at: today);
-      expect(log.series('day', today)[9].minutes, 15);
-      expect(log.series('week', today).length, 7);
-      expect(log.series('month', today).last.minutes, 15);
-      expect(log.series('year', today).length, 12);
+      expect(log.hourTotals(now: today)[9], 900);
+      expect(log.totalSeconds, 900);
+      expect(log.monthSeconds(today), 900);
       expect(log.top('reciter', now: today).first.key, 'ar.alafasy');
       expect(log.top('surah', now: today).first.key, '67');
     });

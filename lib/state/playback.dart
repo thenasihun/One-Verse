@@ -677,7 +677,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         Future.delayed(const Duration(milliseconds: 40), () => player.seek(Duration.zero, index: first));
         return;
       }
-      log.addAyah();
+      _heard(items[prev].ayah);
       if (_loopEnds(items[prev].ayah, item.ayah)) {
         _lastIndex = items.indexWhere((p) => p.ayah == loopFrom);
         unawaited(_restartLoop());
@@ -740,13 +740,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
-        log.addAyah();
+        _heard(ayah);
         unawaited(_restartLoop());
         return;
       }
       if (ai > current && ai - current <= 3 && !_userNav && player.playing && !looping && _runEnds(ayah, ai + 1)) {
         _loopBusy = true; // stop reacting until the next item loads
-        log.addAyah();
+        _heard(ayah);
         unawaited(_nextInRun().whenComplete(() => _loopBusy = false));
         return;
       }
@@ -757,7 +757,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
           player.seek(Duration(milliseconds: _fromMs(current + 1)));
           return;
         }
-        log.addAyah();
+        _heard(ayah);
       }
       if (ai != current) {
         _userNav = false;
@@ -833,7 +833,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
         player.play();
         return;
       }
-      log.addAyah();
+      _heard(ayah);
       // What comes next: the loop's next round, the playlist's next passage
       // or the next surah. Sleep at the end of the surah wins over each: the
       // loop and the playlist make their next part ready and pause (so play
@@ -865,6 +865,13 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     }
     handler.refresh();
     notifyListeners();
+  }
+
+  /// Ayah [a] of this surah was heard to its end. A recording without ayah
+  /// timings cannot tell which ayah played, so the log only counts it.
+  void _heard(int a) {
+    final known = !singleFile || (timing?.ayahs.isNotEmpty ?? false);
+    log.addAyah(surah: known ? surah : null, ayah: known ? a : null);
   }
 
   void _tick() {
