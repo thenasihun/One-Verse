@@ -14,6 +14,8 @@ choice one tap away. This list matches the interactive prototype.
 | Five Quran scripts | Madani (KFGQPC Hafs), IndoPak Nastaleeq, Tajweed colours, Uthmani (Amiri), Simple Naskh, each shown with a Bismillah preview | Each script is a text edition plus its own font; see `quran-scripts-and-fonts.md` |
 | Correct ayah markers | The ayah number uses the Hafs font's own ornament in every script, so it never spills out of the circle | Append Arabic-Indic digits in the Hafs font |
 | One-tap translation | A sticky chip bar on every surah: Saheeh, Asad, Urdu, Arabic only, + more | Store the choice; switching keeps the current ayah anchored on screen |
+| Tafseer | A sheet over the player (Tafseer in the ayah menu): the ayah on top, half open or at full height (the ayah becomes a thin strip). A book picker by language (9 Quran.com books; the pick stays), A−/A+ text size (kept), Urdu in Nastaliq. Quoted ayahs in their own box with a reference button that opens the ayah, poetry centred, headings. "Covers ayahs 1–5 together" when the book explains a group; Next goes past the group. Loading, offline and error states. Press and hold text: Copy and Share carry the book and ayah; Save and Note keep the lines in Bookmarks | `lib/ui/tafseer_sheet.dart`; the text is Quran.com's own HTML, read in `lib/data/tafsir.dart`. The books shown and the default come from `shownTafsirBooks()` (one place for an admin filter later). A quote's ayah is the book's reference, or found by matching the quote against the surah's text |
+| Bookmarks | One list, newest first: ayah bookmarks, a whole tafseer, chosen tafseer lines, each with an optional note. A tafseer card has a Tafseer tag and opens the same book at the same ayah; press and hold to remove (Undo), change the note, or play from an ayah | `BookmarksScreen` in `lib/ui/study.dart`. Stored with the ayah bookmarks in the same format (`s`, `a`, `n`, `t`); a tafseer adds `b` (book) and `l` (lines). Notes stay on the phone |
 
 ## 2. Player
 
@@ -121,6 +123,19 @@ reminder is opt-in and easy to turn off. Word the streak saver gently ("A few mi
   word timings when the reciter has them. Other translations and the translation voice are optional extras.
 - Files stay organised as `Music/OneVerse/<language>/<reciter>/<surah>/` so content creators can find clips.
 - Show total size before downloading and progress per item while downloading.
+- The Library tab (Library board): Bookmarks and Playlists at the top; "One Verse uses" with a bar and
+  legend of the real sizes per reciter, "Text and timings" and "Auto-saved plays", and the phone's free
+  space (Android only, read with `StatFs` on the app's files folder; the pill is hidden when it cannot be
+  read); the Complete Quran card with a ring, one big Pause / Resume and Cancel; the saved reciters, the
+  one in use first. Offline it says what still plays, and the Complete Quran waits for a connection.
+- A reciter's page lists their saved surahs (length when known on the phone, and size); tap to play,
+  Select to remove some, "Save the other N surahs" saves the rest as one complete download. The ⋯ menu:
+  listen with them, remove all of them, check their files. A reciter the admin panel hid stays listed
+  so their files can be removed, but is not chosen or saved.
+- Download settings (the gear): Wi-Fi only (also changes a download under way), translation audio too,
+  Auto-save what you play (the stream cache, up to 400 MB: off keeps nothing new, and what was kept can
+  be cleared), keep the Quran text in sync on Wi-Fi, check saved files, remove all downloads. No quality
+  choice: almost every recitation comes in one quality.
 - If the text, translations or audio come from Quran Foundation, the offline copy must be kept through
   Content Sync and refreshed at least weekly (see `quran-foundation-api.md`). Fonts may be bundled with
   credit. Audio from alquran.cloud or mp3quran follows those sources' terms.

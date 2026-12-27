@@ -26,8 +26,15 @@ const inTheApp = doc => {
   return r.status === 0 ? JSON.parse(r.stdout) : `dart: ${r.error ?? r.stderr}`;
 };
 
+// board/live's stamp of board/catalog: the app reads board/catalog again only when it changed.
+const stampNow = async () => (await stored('board/live'))?.stamps?.catalog;
+// board/live with a notice, the update on and the stamp of Home suggestions, which publishing here leaves as they are.
+const LIVE = {every: 60, importantBelow: '2.4.0', notice: {id: 'n1', on: true, en: {title: 'Eid', subtitle: '', button: ''}, ur: {}, picture: '', opens: {kind: 'none'},
+  from: Date.UTC(2026, 11, 25), until: Date.UTC(2026, 11, 31), below: '', closable: true}, stamps: {home: 5}};
+
 test(async () => {
   await drop('board/catalog');
+  await put('board/live', LIVE);
   await put('admins/' + ME, {name: 'Test'});
   // alquran.cloud's list, played by the test. `down`: it does not answer.
   let down = false;
@@ -181,8 +188,12 @@ test(async () => {
   a.quiet('All of this');
 
   step('Publish');
+  const before = Date.now();
   await a.click('#ca-publish');
   await a.says(/^Published\. Phones take it the next time the app looks for news/);
+  const c1 = await stampNow();
+  check('board/live gets the stamp, and the rest stays', await stored('board/live'), {...LIVE, stamps: {home: 5, catalog: c1}});
+  check('the stamp is the time of publishing', Number.isInteger(c1) && c1 >= before && c1 <= Date.now());
   const want = {hiddenReciters: ['ar.alafasy', 'ov.islamsobhi'], hiddenVoices: ['ur.khan'], hiddenTranslations: ['en.asad', 'ur.jalandhry'], hiddenTafsir: [159], recordings: [
     {reciter: SUDAIS, surah: 3, use: 'replacement'}, {reciter: SUDAIS, surah: 4, use: 'quran.com'}, {reciter: SHAATREE, surah: 10, use: 'quran.com'}]};
   check('one document, in the app’s order', await stored('board/catalog'), want);
@@ -273,10 +284,12 @@ test(async () => {
   await flip(817, 'tafsir', b);
   await b.click('#ca-publish');
   await b.says(/^Published/);
+  const cb = await stampNow();
+  check('the second window’s publish set it too', cb > c1);
   await choose(SUDAIS, 5, 'quran.com');
   await a.click('#ca-publish');
   await a.says(/changed somewhere else/);
-  check('nothing is overwritten', [(await stored('board/catalog')).recordings.map(r => r.surah), (await stored('board/catalog')).hiddenTafsir], [[17, 59], [168, 817]]);
+  check('nothing is overwritten', [(await stored('board/catalog')).recordings.map(r => r.surah), (await stored('board/catalog')).hiddenTafsir, await stampNow()], [[17, 59], [168, 817], cb]);
   await a.click('#catalog [data-reload]');
   await a.until(`${ready} && $('#ca-state').textContent.startsWith('1 voice, 2 translations, 2 tafseer books hidden · 2 recordings')`, 'the latest is here');
   await send('Target.closeTarget', {targetId: b.target});
@@ -291,10 +304,11 @@ test(async () => {
   await a.click('#ca-publish');
   await a.says(/^Not allowed/);
   await put('admins/' + ME, {name: 'Test'});
-  check('what was changed is still here, nothing was written', [await state(), (await stored('board/catalog')).recordings.length],
-    ['1 voice, 2 translations, 2 tafseer books hidden · 3 recordings chosenChanged here, not published yet', 2]);
+  check('what was changed is still here, nothing was written', [await state(), (await stored('board/catalog')).recordings.length, await stampNow()],
+    ['1 voice, 2 translations, 2 tafseer books hidden · 3 recordings chosenChanged here, not published yet', 2, cb]);
   await a.click('#ca-publish');
   await a.says(/^Published/);
+  check('then the stamp changes, and only that', [await stampNow() > cb, (await stored('board/live')).stamps.home, (await stored('board/live')).notice], [true, 5, LIVE.notice]);
   a.noise = a.noise.filter(n => !/ERR_BLOCKED_BY_CLIENT|8185|RPC_ERROR/.test(n)); // Chrome's and Firestore's own lines about the blocked requests
   await chip('more');
   await a.run(`$('#catalog h1').focus()`);
@@ -308,5 +322,6 @@ test(async () => {
   }
   a.quiet('All of this');
   await drop('board/catalog');
+  await drop('board/live');
   await drop('admins/' + ME);
 });

@@ -194,6 +194,14 @@ test(async () => {
   check('a new id', id2 !== id1);
   check('the tick is gone', await a.run(`return $('#f-again').checked`), false);
 
+  step('The stamps of Home suggestions and the catalog stay as they are');
+  const stamps = {home: 1766620800000, catalog: 1766707200000}; // the other pages set them (common.js); this one never does
+  await put('board/live', {...await live(), stamps});
+  await a.set('title', 'With the stamps');
+  await a.click('#publish');
+  await a.says(/^Published/);
+  check('publishing a notice keeps them', [(await live()).stamps, (await live()).notice.en.title], [stamps, 'With the stamps']);
+
   step('Two windows');
   const b = await Tab.open('/notice');
   await b.until(`shown('#n-form')`);
@@ -244,7 +252,7 @@ test(async () => {
   await a.click('#ask-yes');
   await a.says(/^Turned on/);
   now = await live();
-  check('only that field changed', [now.importantBelow, now.notice, now.every], ['2.4.1', notice, 360]);
+  check('only that field changed', [now.importantBelow, now.notice, now.every, now.stamps], ['2.4.1', notice, 360, stamps]);
   check('state', await a.text('#u-state'), /^Important update onVersions older than 2\.4\.1/);
   await a.shot('1440-app-update-on');
   await a.size(390, 844);
@@ -271,6 +279,7 @@ test(async () => {
   await b.says(/^Published/);
   now = await live();
   check('a notice from a window that has the old update setting leaves the new one alone', [now.importantBelow, now.notice.en.title], ['', 'With the update on']);
+  check('turning the update off, and that notice, keep the stamps', now.stamps, stamps);
   await send('Target.closeTarget', {targetId: b.target});
   await a.go('/notice');
   await a.until(`shown('#n-form')`);
@@ -281,6 +290,7 @@ test(async () => {
   await a.says(/^Taken down/);
   now = await live();
   check('off, with its text', [now.notice.on, now.notice.id, now.notice.en.title], [false, id3, 'With the update on']);
+  check('taking it down keeps the stamps', now.stamps, stamps);
   check('the text is still in the form', await a.run(`return $('#f-title').value`), 'With the update on');
   check('state', await a.text('#n-state'), /^Off/);
   check('no Take down, the cursor is on Publish', [await a.shown('#take-down'), await a.run('return document.activeElement.id')], [false, 'publish']);
@@ -386,6 +396,17 @@ test(async () => {
   check('an important update before there is any notice', await live(), {every: 15, importantBelow: '2.4.1'});
   await a.click('nav a[href="/notice"]');
   check('state', await a.text('#n-state'), /^Nothing yet/);
+
+  step('A board/live that the page of Home suggestions made');
+  await drop('board/live');
+  await a.go('/notice');
+  await a.until(`shown('#n-form')`);
+  await put('board/live', {every: 15, importantBelow: '', stamps: {home: 5}}); // as common.js writes it when there is none, in another window
+  await a.set('title', 'The first notice');
+  await a.click('#publish');
+  await a.says(/^Published/);
+  now = await live();
+  check('it is no change “somewhere else” to the notice, and the stamp stays', [now.notice.en.title, now.every, now.importantBelow, now.stamps], ['The first notice', 15, '', {home: 5}]);
   await a.click('#sign-out');
   await a.until(`shown('#sign-in [data-sign-in]')`);
   check('signed out: no page', await a.shown('#app'), false);

@@ -124,6 +124,27 @@ void main() {
       expect((b.notice, b.importantBelow, b.every), (null, '', Board.minEvery));
     });
 
+    test('the stamps of the panel\'s other documents; an odd one is left out, odd stamps are none', () {
+      final d = jsonDecode(_answer) as Map;
+      (d['fields'] as Map)['stamps'] = {
+        'mapValue': {
+          'fields': {
+            'home': {'integerValue': '1766620800000'},
+            'catalog': {'integerValue': '0'},
+          },
+        },
+      };
+      final b = Board.fromFirestore(d);
+      expect(b.stamps, {'home': 1766620800000, 'catalog': 0});
+      expect(b.notice?.id, 'n-1766620800', reason: 'the rest is read as before');
+      expect(Board.fromFirestore(jsonDecode(_answer)).stamps, isEmpty, reason: 'a board from before the stamps');
+      expect(Board.fromMap({'stamps': {'home': '17', 'catalog': 1.5, 'mood': 3}}).stamps, {'mood': 3});
+      for (final odd in [null, 5, 'home', <Object?>[], <String, Object?>{}]) {
+        expect(Board.fromMap({'stamps': odd}).stamps, isEmpty, reason: '$odd');
+      }
+      expect(Board.fromFirestore(null).stamps, isEmpty, reason: 'no board/live (404)');
+    });
+
     test('how often to look stays between 15 minutes and a day', () {
       Duration every(Object? v) => Board.fromMap({'every': v}).every;
       expect(every(0), const Duration(minutes: 15));

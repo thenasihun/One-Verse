@@ -4,7 +4,7 @@
 // that is not there is the app's own. lib/data/recommend.dart reads it; firestore.rules sees only how long each list is, so
 // each pick is checked here, as the app checks it again.
 
-import {$, $$, CHANGED, fire, is, run, say, setState, text, tidy} from '../common.js';
+import {$, $$, CHANGED, fire, is, readLive, run, say, setState, stamp, text, tidy} from '../common.js';
 
 const icon = (name, s = '') => `<svg class="i ${s}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 // Material Icons, by Google (Apache 2.0): the icons of Home's cards, by kind, as _MomentCard in home_screen.dart has them.
@@ -136,10 +136,13 @@ function publish() {
   }
   const write = next();
   run('Publishing…', 'Published. People see it the next time they open the app.', async () => {
-    // Only if board/home is still what this page loaded: two windows never overwrite each other unseen.
+    // Only if board/home is still what this page loaded: two windows never overwrite each other unseen. Its stamp in board/live
+    // tells the app to read it again.
     await fire.fs.runTransaction(fire.db, async t => {
-      if (text(norm((await t.get(doc())).data())) !== text(saved)) throw CHANGED;
+      const there = (await t.get(doc())).data(), live = await readLive(t);
+      if (text(norm(there)) !== text(saved)) throw CHANGED;
       t.set(doc(), write);
+      stamp(t, live, 'home');
     }, {maxAttempts: 1}).catch(e => {
       throw ['aborted', 'failed-precondition', 'already-exists', 'not-found'].includes(e.code) ? CHANGED : e;
     });

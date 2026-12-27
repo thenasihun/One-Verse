@@ -479,8 +479,9 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     UriAudioSource chapterSource(String url) {
       final local = downloads.chapterFile(r.id, n, recording: recording) ?? downloads.cachedStream(r.id, n, recording: recording);
       if (local != null) return AudioSource.file(local);
-      // Streamed: on Wi-Fi a copy is saved in the background for next time.
-      if (NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url, recording: recording));
+      // Streamed: on Wi-Fi a copy is saved in the background for next time,
+      // unless "Auto-save what you play" is off.
+      if (settings.keepPlays && NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url, recording: recording));
       return AudioSource.uri(Uri.parse(url));
     }
 

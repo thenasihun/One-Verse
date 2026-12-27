@@ -18,8 +18,8 @@ would add, is in [admin-panel-plan.md](admin-panel-plan.md).
 | Mood | The feelings and moments of the Mood screen: groups, order, names in English and Urdu, on or off, which are on Home, and the passages of each, checked one by one with a note. Everything in it is public once published, the notes too | When the Mood screen is built |
 | Reciters, translations and tafseer | Hide a reciter, a translation voice, a translation or a tafseer book, and choose the recording of a surah that has more than one: as built in, Quran.com with its own timings, Quran.com with QUL's timings, or the other recording. See "Reciters, translations and tafseer" below | The next release |
 
-**Notice board, App update and Home suggestions:** people see a change the next time they open the app, but the app looks at most once every
-15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
+**Notice board, App update, Home suggestions and Reciters, translations and tafseer:** people see a change the next time they open the app, but
+the app looks at most once every 15 minutes. The Notice board page can make that longer. An important update waits while a recitation plays, and opens once in each start of the app.
 
 ## Where the code is
 
@@ -44,7 +44,7 @@ In the database:
 
 | Where | What | Who reads it | Who writes it |
 |---|---|---|---|
-| `board/live` | The notice and the important update | Anyone: the app has no sign-in | Admins |
+| `board/live` | The notice and the important update, and `stamps`: when Home suggestions and the catalog were last published. See "What the free plan carries" | Anyone: the app has no sign-in | Admins |
 | `board/videos` | The list of video backgrounds | Anyone | Admins |
 | `board/home` | Our lists of Home's suggestions, one field for each list that is not the app's own | Anyone | Admins |
 | `board/mood` | The feelings and moments, with their passages | Anyone | Admins |
@@ -309,7 +309,7 @@ Firebase project itself can change everything, with or without this list. Remove
 
 | | Free | Google's page |
 |---|---|---|
-| Reads | 50,000 a day. One look by the app is two reads, `board/live` and `board/home`, and one more the first time for a picture | [Firestore](https://firebase.google.com/docs/firestore/quotas) |
+| Reads | 50,000 a day. One look by the app is one read, `board/live`. See below | [Firestore](https://firebase.google.com/docs/firestore/quotas) |
 | Writes, deletes | 20,000 a day each. Publishing takes one or two writes | The same page |
 | Stored | 1 GiB | The same page |
 | Sent by the database | 10 GiB a month | The same page |
@@ -319,6 +319,23 @@ Firebase project itself can change everything, with or without this list. Remove
 | Reports of Google Analytics | Free, with a [limit for each hour and day](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas) that one or two people do not reach. If they do, the page says so | Data API |
 
 The day starts again around midnight in California. How many people this carries is worked out in
-[admin-panel-plan.md](admin-panel-plan.md#1-notice-board). To see what is used: **Databases & Storage** › **Firestore** ›
+[admin-panel-plan.md](admin-panel-plan.md#1-notice-board): one read for each look, so at three looks a day about 16,000 people.
+
+**The reads of one look.** The app reads `board/live`, and `board/home` and `board/catalog` only when they changed. When the
+Home suggestions page or the Reciters, translations and tafseer page publishes, it also sets its stamp in `board/live`
+(`stamps.home`, `stamps.catalog`, the time in milliseconds), in the same step. A phone reads one of the two again only when its
+stamp is not the one it read it with (`lib/state/stamped_document.dart`):
+
+| When | Reads |
+|---|---|
+| A look, usually | 1: `board/live` |
+| The first look after Home suggestions or the catalog was published | 2, or 3 if both were. Once for each phone |
+| The first look on a phone, or after its data was cleared | 3, and one for the notice's picture |
+| A new notice with a picture | 1 more, once for each phone |
+| `board/live` has no stamps (written by an older panel) or odd ones | `board/home` and `board/catalog` at most once in 6 hours each, until the next publish there sets them again |
+| Versions of the app before the stamps | 3 at every look, until people update |
+
+Opening Background for a shared video reads `board/videos` too, at most once in 15 minutes. A publish that fails changes no stamp,
+and a read that fails is tried again at the next look. To see what is used: **Databases & Storage** › **Firestore** ›
 [**Usage**](https://firebase.google.com/docs/firestore/pricing). Only one database in a project is free, so do not create
 a second one.

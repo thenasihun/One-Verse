@@ -54,14 +54,28 @@ class LineIcons {
       'M10.82 20.42A8.5 8.5 0 0 1 7.03 18.89M5.21 17.12A8.5 8.5 0 0 1 3.61 13.36'
       'M3.58 10.82A8.5 8.5 0 0 1 5.11 7.03M6.88 5.21A8.5 8.5 0 0 1 10.64 3.61M10 9l5 3-5 3z';
 
+  /// The Library board's icons.
+  static const gear = 'M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0z'
+      'M19.4 13.5a7.6 7.6 0 000-3l2-1.6-2-3.4-2.4.9a7.6 7.6 0 00-2.6-1.5L14 2.5h-4l-.4 2.4A7.6 7.6 0 007 6.4l-2.4-.9-2 3.4 2 1.6'
+      'a7.6 7.6 0 000 3l-2 1.6 2 3.4 2.4-.9a7.6 7.6 0 002.6 1.5l.4 2.4h4l.4-2.4a7.6 7.6 0 002.6-1.5l2.4.9 2-3.4z';
+  static const playlistLines = 'M4 6.5h11M4 11.5h11M4 16.5h6';
+  static const playlistMark = 'M15.5 14.5l5 3-5 3z';
+  static const download = 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14';
+  static const trash = 'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13';
+  static const shieldCheck = 'M9 11.5l2.2 2.2 4.3-4.4M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z';
+  static const checkCircle = 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM8.5 12.2l2.4 2.4 4.6-4.8';
+  static const cloudOff = 'M7 18a4.5 4.5 0 01-.6-8.96 6 6 0 014.4-4.4M15.6 6.1A6 6 0 0118 9.5a4.25 4.25 0 01.9 8.3M3.5 3.5l17 17';
+  static const chevronRight = 'M9 6l6 6-6 6';
+  static const back = 'M19 12H5M11 6l-6 6 6 6';
+  static const close = 'M6 6l12 12M18 6L6 18';
+  static const check = 'M5.5 12.5l4 4L18.5 7.5';
+
   /// The Progress board's: the week's marks, the month arrows and the
   /// reminders. [flame] and [playMark] are drawn filled.
   static const flame = 'M12 2.5c.6 3-1.6 4.6-3 6.4C7.6 10.7 6.5 12.4 6.5 15a5.5 5.5 0 0011 0c0-2.2-1-4-2.3-5.4-.2 1.4-.9 2.5-2 3 .5-3.3-.4-6.9-1.2-10.1z';
   static const playMark = 'M8 5l11 7-11 7z';
-  static const check = 'M5.5 12.5l4 4L18.5 7.5';
   static const minus = 'M7 12h10';
   static const chevronLeft = 'M15 6l-6 6 6 6';
-  static const chevronRight = 'M9 6l6 6-6 6';
   static const bell = 'M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0';
   static const bellOff = 'M6 16v-5a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0M3.5 3.5l17 17';
   static const star = 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z';
@@ -71,6 +85,9 @@ class LineIcons {
   static const news = 'M4 10v4a1 1 0 001 1h2l7 4V5L7 9H5a1 1 0 00-1 1zM17.5 9.5a3.5 3.5 0 010 5';
 
   // Filled.
+  static const play = 'M8 5l11 7-11 7z';
+  static const more = 'M7.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0zM13.8 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z'
+      'M20.3 12a1.8 1.8 0 1 1-3.6 0a1.8 1.8 0 1 1 3.6 0z';
   static const previous = 'M18.5 19.5L9 12l9.5-7.5zM6 5h.6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z';
   static const next = 'M5.5 4.5L15 12l-9.5 7.5zM17.4 5h.6a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-.6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z';
   static const pause = 'M7.7 5h1.6a1.2 1.2 0 0 1 1.2 1.2v11.6a1.2 1.2 0 0 1-1.2 1.2H7.7a1.2 1.2 0 0 1-1.2-1.2V6.2A1.2 1.2 0 0 1 7.7 5z'

@@ -7,7 +7,7 @@
 // app's files and the share of ayah ends in a pause from tool/qul/timings.json, by way of build.mjs; the translations from
 // alquran.cloud, as the app gets them.
 
-import {$, $$, CHANGED, fire, is, run, say, setState, text} from '../common.js';
+import {$, $$, CHANGED, fire, is, readLive, run, say, setState, stamp, text} from '../common.js';
 
 const EDITIONS = 'https://api.alquran.cloud/v1/edition?format=text&type=translation'; // as lib/data/repository.dart asks
 const ID = /^[a-z0-9._-]{1,64}$/; // what the app takes as an id
@@ -133,10 +133,13 @@ function publish() {
   if (!changed()) return say('Nothing has changed.');
   const next = toStore(now), before = toStore(saved), {fs, db} = fire;
   run('Publishing…', 'Published. Phones take it the next time the app looks for news, as it does for the notice board.', async () => {
-    // Only if it is still what this page loaded: two windows never overwrite each other unseen.
+    // Only if it is still what this page loaded: two windows never overwrite each other unseen. Its stamp in board/live tells
+    // the app to read it again.
     await fs.runTransaction(db, async t => {
-      if (text(toStore(fromStore((await t.get(catalog())).data()))) !== text(before)) throw CHANGED;
+      const there = (await t.get(catalog())).data(), live = await readLive(t);
+      if (text(toStore(fromStore(there))) !== text(before)) throw CHANGED;
       t.set(catalog(), next);
+      stamp(t, live, 'catalog');
     }, {maxAttempts: 1}).catch(e => {
       throw ['aborted', 'failed-precondition', 'already-exists', 'not-found'].includes(e.code) ? CHANGED : e;
     });

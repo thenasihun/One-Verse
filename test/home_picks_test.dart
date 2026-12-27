@@ -1,12 +1,16 @@
 // Home's suggestions from the admin panel: what is read from board/home, what
-// is left for the app's own lists, and when the app asks. The server is played
-// by a fake here, and time by the test.
+// is left for the app's own lists, and when the app reads it: only when its
+// stamp in board/live changed. The server is played by a fake here, and time
+// by the test.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hijri/hijri_calendar.dart';
+import 'package:oneverse/data/board.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/recommend.dart';
@@ -189,89 +193,206 @@ void main() {
     });
   });
 
-  group('when the app asks', () {
+  group('when the app reads board/home', () {
     late DateTime now;
     late List<String> asked;
     late Object? Function() answer;
-    late Duration every;
     HomePicks picks() => HomePicks(
           now: () => now,
-          every: () async => every,
           get: (url) async {
             asked.add(url);
             return answer();
           },
         );
 
+    /// board/live as the app read it at a look: the stamp of board/home, if
+    /// there is one, and one of board/catalog that is no business of Home's.
+    Board live([int? home]) => Board(stamps: {'home': ?home, 'catalog': 99});
+    const ours = ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73'];
+    List<String> night(HomePicks h) => _titles(h.lists, 'night');
+
     setUp(() {
       CacheStore.instance = MemoryCacheStore();
       now = DateTime(2026, 12, 27, 9);
       asked = [];
-      every = const Duration(minutes: 15);
       answer = () => _document({'night': _four(70)});
     });
 
-    test('at most once in the time board/live says, and again a minute after no answer', () async {
+    test('never read on this phone: read at the first look, whatever board/live says', () async {
+      for (final board in [live(5), live(), const Board()]) {
+        CacheStore.instance = MemoryCacheStore();
+        asked.clear();
+        final h = picks();
+        await h.load();
+        expect(h.lists, same(_own), reason: 'before an answer');
+        await h.follow(board);
+        expect(asked, [HomePicks.url], reason: '${board.stamps}');
+        expect(night(h), ours);
+      }
+    });
+
+    test('the same stamp: no read, also days later and across starts', () async {
+      final h = picks();
+      await h.follow(live(1));
+      for (var i = 0; i < 8; i++) {
+        now = now.add(const Duration(hours: 7));
+        await h.follow(live(1));
+      }
+      expect(asked, hasLength(1));
+      final next = picks();
+      await next.load();
+      expect(night(next), ours, reason: 'kept on the phone');
+      await next.follow(live(1));
+      expect(asked, hasLength(1), reason: 'kept with its stamp');
+    });
+
+    test('a new stamp: read at the next look, and Home follows', () async {
       final h = picks();
       var told = 0;
       h.addListener(() => told++);
-      expect(h.lists, same(_own), reason: 'before an answer');
-      await h.check();
-      expect(asked, [HomePicks.url]);
-      expect(_titles(h.lists, 'night'), ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73']);
+      await h.follow(live(1));
       expect(told, 1);
-      now = now.add(const Duration(minutes: 14));
-      await h.check();
-      expect(asked.length, 1, reason: 'not before 15 minutes');
-      every = const Duration(hours: 6);
-      now = now.add(const Duration(minutes: 2));
-      await h.check();
-      expect(asked.length, 1, reason: 'board/live says 6 hours now');
-      now = now.add(const Duration(hours: 6));
-      answer = () => throw const SocketException('no internet');
-      await h.check();
-      await h.check();
-      expect(asked.length, 2, reason: 'once, then a minute');
-      expect(_titles(h.lists, 'night'), ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73'], reason: 'what was there stays');
-      now = now.add(_min);
-      answer = () => null; // the document was deleted: the app's own again
-      await h.check();
-      expect(asked.length, 3);
-      expect(h.lists.picks['night'], same(_own.picks['night']));
-      expect(told, 2);
+      answer = () => _document({'night': _four(80)});
+      now = now.add(const Duration(minutes: 15));
+      await h.follow(live(2));
+      expect((asked.length, told), (2, 2));
+      expect(night(h), ['Surah 80', 'Surah 81', 'Surah 82', 'Surah 83']);
+      await h.follow(live(2));
+      expect(asked, hasLength(2));
+      await h.follow(live(1));
+      expect(asked, hasLength(3), reason: 'another stamp, even a smaller one');
+      final next = picks();
+      await next.follow(live(5));
+      expect(asked, hasLength(4), reason: 'also right after a start');
     });
 
-    test('an answer that is not from Firestore changes nothing', () async {
+    test('no stamp for it: at most once in 6 hours, also across starts', () async {
       final h = picks();
-      await h.check();
-      now = now.add(const Duration(minutes: 20));
-      answer = () => '<html>Log in to the hotel Wi-Fi</html>';
-      await h.check();
-      expect(asked.length, 2);
-      expect(_titles(h.lists, 'night'), ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73']);
-      final again = picks();
-      await again.load();
-      expect(_titles(again.lists, 'night'), ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73'], reason: 'the good one was kept');
+      await h.follow(live());
+      now = now.add(const Duration(hours: 5, minutes: 59));
+      await h.follow(live());
+      await h.follow(const Board());
+      expect(asked, hasLength(1));
+      now = now.add(_min);
+      await h.follow(live());
+      expect(asked, hasLength(2));
+      now = now.add(const Duration(hours: 3));
+      final next = picks();
+      await next.follow(const Board());
+      expect(asked, hasLength(2), reason: 'kept with the time it was read');
+      now = now.add(const Duration(hours: 3));
+      await next.follow(const Board());
+      expect(asked, hasLength(3));
     });
 
-    test('the last answer is kept on the phone: the next start has it without asking', () async {
-      await picks().check();
-      now = now.add(const Duration(minutes: 5));
+    test('odd stamps are no stamps', () async {
+      final h = picks();
+      await h.follow(live(1));
+      now = now.add(_min * 20);
+      for (final odd in [{'home': '2'}, {'home': 2.5}, 'home', <Object?>[]]) {
+        await h.follow(Board.fromMap({'stamps': odd}));
+      }
+      expect(asked, hasLength(1), reason: 'not yet 6 hours');
+      now = now.add(const Duration(hours: 6));
+      await h.follow(Board.fromMap({'stamps': 'home'}));
+      expect(asked, hasLength(2));
+    });
+
+    test('the stamp comes back: read at once, then only for a new one', () async {
+      final h = picks();
+      await h.follow(live(1));
+      now = now.add(const Duration(hours: 1));
+      await h.follow(live()); // the notice page of an older panel left the stamps out
+      expect(asked, hasLength(1));
+      await h.follow(live(1)); // back as it was: nothing was published meanwhile
+      expect(asked, hasLength(1));
+      now = now.add(const Duration(hours: 6));
+      await h.follow(live());
+      expect(asked, hasLength(2));
+      await h.follow(live(1));
+      expect(asked, hasLength(3), reason: 'read without a stamp last time');
+      await h.follow(live(1));
+      expect(asked, hasLength(3));
+    });
+
+    test('a failed read keeps the last good copy, and the next look tries again', () async {
+      final h = picks();
+      await h.follow(live(1));
+      now = now.add(const Duration(minutes: 15));
+      for (final fail in <Object? Function()>[
+        () => throw const SocketException('no internet'),
+        () => throw DioException(requestOptions: RequestOptions(), response: Response(requestOptions: RequestOptions(), statusCode: 503)),
+        () => '<html>Log in to the hotel Wi-Fi</html>',
+        () => {'ok': true},
+      ]) {
+        answer = fail;
+        await h.follow(live(2));
+        expect(night(h), ours, reason: 'what was there stays');
+      }
+      expect(asked, hasLength(5), reason: 'each look tried again');
       final next = picks();
       await next.load();
-      expect(_titles(next.lists, 'night'), ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73']);
-      await next.check();
-      expect(asked.length, 1, reason: '15 minutes since the last answer, also across starts');
-      now = now.add(const Duration(minutes: 10));
-      await next.check();
-      expect(asked.length, 2);
+      expect(night(next), ours, reason: 'the good one is kept on the phone');
+      answer = () => null; // the panel went back to the app's own lists for all of them
+      await next.follow(live(2));
+      expect(asked, hasLength(6));
+      expect(next.lists.picks['night'], same(_own.picks['night']));
+      await next.follow(live(2));
+      expect(asked, hasLength(6), reason: '404 is an answer');
+    });
+
+    test('without a stamp, a failed read is tried again at the next look, not in 6 hours', () async {
+      final h = picks();
+      await h.follow(live());
+      now = now.add(const Duration(hours: 6));
+      answer = () => throw const SocketException('no internet');
+      await h.follow(live());
+      answer = () => _document({'night': _four(90)});
+      now = now.add(const Duration(minutes: 15));
+      await h.follow(live());
+      expect((asked.length, night(h).first), (3, 'Surah 90'));
+    });
+
+    test('kept by a version before the stamps: read once when board/live has a stamp', () async {
+      await CacheStore.instance.write('board_home', _document({'night': _four(60)}), fetchedAt: now);
+      final h = picks();
+      await h.load();
+      expect(night(h).first, 'Surah 60', reason: 'Home has it from the start');
+      await h.follow(live());
+      expect(asked, isEmpty, reason: 'without a stamp: 6 hours from when it was kept');
+      await h.follow(live(3));
+      expect((asked.length, night(h).first), (1, 'Surah 70'));
+      await h.follow(live(3));
+      expect(asked, hasLength(1));
+    });
+
+    test('two looks at once make one read', () async {
+      final gate = Completer<void>();
+      final h = HomePicks(now: () => now, get: (url) async {
+        asked.add(url);
+        await gate.future;
+        return answer();
+      });
+      var done = 0;
+      unawaited(h.follow(live(1)).then((_) => done++));
+      unawaited(h.follow(live(2)).then((_) => done++));
+      await pumpEventQueue();
+      expect((asked.length, done), (1, 0));
+      gate.complete();
+      await pumpEventQueue();
+      expect((asked.length, done), (1, 2));
+      expect(night(h), ours);
+      await h.follow(live(2));
+      expect(asked, hasLength(2), reason: 'the one read in between was for the first stamp');
     });
 
     test('without room on the phone it still works', () async {
       CacheStore.instance = _FullStorage();
       final h = picks();
-      await h.check();
-      expect(_titles(h.lists, 'night'), ['Surah 70', 'Surah 71', 'Surah 72', 'Surah 73']);
+      await h.follow(live(1));
+      expect(night(h), ours);
+      await h.follow(live(1));
+      expect(asked, hasLength(1), reason: 'remembered while the app runs');
     });
   });
 }

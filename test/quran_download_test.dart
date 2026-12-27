@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
+import 'package:oneverse/data/catalog.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/network.dart';
@@ -10,6 +12,14 @@ import 'package:oneverse/data/repository.dart';
 class _FilesStore extends MemoryCacheStore {
   @override
   String? get filesRoot => '/nonexistent/oneverse-test';
+}
+
+/// Files in a folder of the test's own.
+class _RootStore extends MemoryCacheStore {
+  _RootStore(this.root);
+  final String root;
+  @override
+  String? get filesRoot => root;
 }
 
 /// Downloads with the network replaced: every surah "downloads" at once,
@@ -148,6 +158,105 @@ void main() {
     await again.init();
     expect(again.quranPlan!.reciterId, 'ar.alafasy');
     expect(again.quranState, QuranState.paused);
+  });
+  group('Library', () {
+    test('Wi-Fi only can change while the download runs', () async {
+      net.debugSet(NetKind.metered);
+      await dl.startQuran(plan);
+      await dl.quranIdle;
+      expect(dl.quranState, QuranState.waitingForNetwork);
+      await dl.setWifiOnly(false);
+      await Future<void>.delayed(Duration.zero);
+      await dl.quranIdle;
+      expect(dl.quranState, QuranState.done, reason: 'carried on on mobile data');
+      expect(dl.quranPlan!.wifiOnly, isFalse);
+    });
+
+    test('turning Wi-Fi only on mid-way on mobile data waits', () async {
+      net.debugSet(NetKind.metered);
+      dl.holdAt = 5;
+      unawaited(dl.startQuran(const QuranPlan('ar.alafasy', ['en.sahih'], null, wifiOnly: false)));
+      await dl.reached.future;
+      await dl.setWifiOnly(true);
+      dl.hold.complete();
+      await dl.quranIdle;
+      expect(dl.quranState, QuranState.waitingForNetwork);
+      expect(dl.quranDone, lessThan(114));
+      net.debugSet(NetKind.unmetered);
+      await Future<void>.delayed(Duration.zero);
+      await dl.quranIdle;
+      expect(dl.quranState, QuranState.done);
+    });
+
+    test('the saved reciters: everyone with a saved surah, and the one being saved', () async {
+      dl.debugAddRecord(DownloadRecord(1, 'ar.husary', const [], null, 3000, DateTime(2026)));
+      dl.debugAddRecord(DownloadRecord(2, 'ar.husary', const [], null, 3000, DateTime(2026)));
+      dl.holdAt = 1;
+      unawaited(dl.startQuran(const QuranPlan('ar.mahermuaiqly', ['en.sahih'], null)));
+      await dl.reached.future;
+      expect({for (final r in dl.savedReciters) r.id: (r.surahs, r.bytes)}, {'ar.husary': (2, 6000), 'ar.mahermuaiqly': (0, 0)});
+      expect(dl.savedReciters.first.complete, isFalse);
+      dl.hold.complete();
+      await dl.cancelQuran();
+      expect(dl.savedReciters.map((r) => r.id), ['ar.husary', 'ar.mahermuaiqly'], reason: 'one surah of Maher was saved before Cancel');
+    });
+
+    test('Remove all downloads forgets every surah and the complete-Quran download', () async {
+      dl.holdAt = 3;
+      unawaited(dl.startQuran(plan));
+      await dl.reached.future;
+      dl.debugAddRecord(DownloadRecord(9, 'ar.husary', const [], null, 3000, DateTime(2026)));
+      dl.hold.complete();
+      await dl.removeAll();
+      expect(dl.records, isEmpty);
+      expect(dl.quranPlan, isNull);
+      expect(dl.quranState, QuranState.idle);
+    });
+
+    test('Check saved files for one reciter checks only theirs', () async {
+      // No files on "the phone": every surah checked is incomplete.
+      dl.debugAddRecord(DownloadRecord(1, 'ar.husary', const [], null, 3000, DateTime(2026)));
+      dl.debugAddRecord(DownloadRecord(1, 'ar.alafasy', const [], null, 3000, DateTime(2026)));
+      expect(await dl.verify(reciterId: 'ar.husary'), 1);
+      expect(dl.records.map((r) => r.reciterId), ['ar.alafasy']);
+    });
+
+    group('on the disk', () {
+      late Directory root;
+      late Downloads d;
+      setUp(() async {
+        root = Directory.systemTemp.createTempSync('ov-lib');
+        final repo = QuranRepository(store: _RootStore(root.path))..surahs = [for (var i = 1; i <= 114; i++) SurahInfo(i, '', 'Surah $i', '', 7, true)];
+        d = Downloads(repo, net: net);
+      });
+      tearDown(() => root.deleteSync(recursive: true));
+
+      test('plays kept for next time: their size, and clearing them', () async {
+        await d.init();
+        expect(await d.streamCacheBytes(), 0);
+        File('${root.path}/stream/ar.alafasy_67.mp3')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(List.filled(1000, 0));
+        File('${root.path}/stream/ar.alafasy_1.mp3').writeAsBytesSync(List.filled(500, 0));
+        File('${root.path}/stream/ar.alafasy_2.mp3.part').writeAsBytesSync(List.filled(70, 0));
+        expect(await d.streamCacheBytes(), 1500, reason: 'a part still coming is not counted');
+        await d.clearStreamCache();
+        expect(await d.streamCacheBytes(), 0);
+        expect(Directory('${root.path}/stream').listSync(), isEmpty);
+      });
+
+      test('the length of a saved surah is read from the phone, never fetched', () async {
+        final r = reciterById('ar.mahermuaiqly');
+        final rec = DownloadRecord(67, r.id, const [], null, 1000, DateTime(2026));
+        File('${root.path}/audio/${r.id}/${r.recordingName(67)}.mp3')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([0]);
+        await d.init();
+        expect(await d.savedLength(rec), isNull, reason: 'nothing known yet');
+        await d.repo.store.write('len_${r.id}_67', 312000); // as the player measured it
+        expect(await d.savedLength(rec), const Duration(minutes: 5, seconds: 12));
+      });
+    });
   });
 }
 
