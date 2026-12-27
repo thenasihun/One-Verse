@@ -30,20 +30,33 @@ for (const [, id, , name] of catalog.matchAll(/^ {2}TranslationEdition\('([^']*)
 if (Object.keys(reciters).length < 50 || !translations['en.sahih'] || 'undefined' in reciters) throw new Error('catalog.dart is written differently now: change this part of build.mjs.');
 writeFileSync(new URL('names.json', gen), JSON.stringify({reciters, translations}));
 
-// For the Audio page: the reciters as the app lists them, and the recordings each surah can play. [{id, name, normal,
-// replaced: {surah: kind}, hosted: [surah]}], where a kind is TimingSource's constructor (qdc, github, mp3quran, measured,
-// ayahFiles) and '' is ayah files only. The share of ayah ends in a pause, for the surahs our data site has: timings.json.
+// For the page Reciters, translations and tafseer, as gen/catalog.json:
+// - reciters: as the app lists them, with the recordings each surah can play: [{id, name, normal, replaced: {surah: kind},
+//   hosted: [surah]}], where a kind is TimingSource's constructor (qdc, github, mp3quran, measured, ayahFiles) and '' is ayah
+//   files only. The share of ayah ends in a pause, for the surahs our data site has, is in timings.json.
+// - voices: the translation voices, [{id, name, language, reads}], `reads` being the translation it reads.
+// - ours: the translations the app offers first and falls back to (defaultQuickTranslations, knownTranslations).
+// - tafsir: the books of lib/data/tafsir.dart, [{id, name, author, language, first}], `first` when it opens first for its language.
 const list = catalog.slice(catalog.indexOf('const reciters = <Reciter>['), catalog.indexOf('const translationVoices'));
 const named = Object.fromEntries([...catalog.matchAll(/^const (_\w+) = TimingSource\.(\w+)\(/gm)].map(([, name, kind]) => [name, kind]));
 const kind = s => s.match(/^TimingSource\.(\w+)/)?.[1] ?? named[s];
-const audio = [...list.matchAll(/^ {2}Reciter\(([\s\S]*?)\),$/gm)].map(([, fields]) => {
-  const get = k => fields.match(new RegExp(`\\b${k}: '([^']*)'`))?.[1], about = get('language') ?? get('style');
+const field = (fields, k) => fields.match(new RegExp(`\\b${k}: '([^']*)'`))?.[1];
+const recitations = [...list.matchAll(/^ {2}Reciter\(([\s\S]*?)\),$/gm)].map(([, fields]) => {
+  const get = k => field(fields, k), about = get('language') ?? get('style');
   const replaced = Object.fromEntries([...(fields.match(/\breplaced: \{([^}]*)\}/)?.[1] ?? '').matchAll(/(\d+): ([\w.]+)/g)].map(([, n, s]) => [n, kind(s)]));
   const hosted = (fields.match(/\bhosted: \{([\d, ]*)\}/)?.[1] ?? '').split(',').filter(n => n.trim()).map(Number);
   return {id: get('id'), name: get('name') + (about && about !== get('name') ? ` (${about})` : ''), normal: kind(fields.match(/\btiming: ([\w.]+)/)?.[1] ?? '') ?? '', replaced, hosted};
 });
-if (audio.length < 50 || !audio.some(r => r.hosted.length) || audio.some(r => !r.id || Object.values(r.replaced).some(k => !k) || r.hosted.some(n => !(n in r.replaced)))) {
-  throw new Error('The reciters in catalog.dart are written differently now: change this part of build.mjs.');
+const voiceList = catalog.slice(catalog.indexOf('const translationVoices'), catalog.indexOf('String languageOf('));
+const voices = [...voiceList.matchAll(/^ {2}Reciter\((.*)\),$/gm)].map(([, f]) => ({id: field(f, 'id'), name: field(f, 'name'), language: field(f, 'language'), reads: field(f, 'textEdition')}));
+const ours = [...new Set([...(catalog.match(/const defaultQuickTranslations = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g), ...catalog.matchAll(/^ {2}TranslationEdition\('([^']*)'/gm)].map(m => m[1]))];
+const books = readFileSync(new URL('lib/data/tafsir.dart', root), 'utf8');
+const [, ur, ar, other] = books.match(/lang == 'ur' \? (\d+) : lang == 'ar' \? (\d+) : (\d+);/) ?? [];
+const tafsir = [...books.matchAll(/^ {2}TafsirBook\((\d+), (['"])(.*?)\2, (['"])(.*?)\4, '(\w+)'\),$/gm)]
+  .map(([, id, , name, , author, language]) => ({id: Number(id), name, author, language, first: id === ({ur, ar}[language] ?? other)}));
+if (recitations.length < 50 || !recitations.some(r => r.hosted.length) || recitations.some(r => !r.id || Object.values(r.replaced).some(k => !k) || r.hosted.some(n => !(n in r.replaced)))
+  || voices.length < 5 || voices.some(v => !v.id || !v.reads) || !ours.includes('en.sahih') || tafsir.length < 5 || tafsir.filter(b => b.first).length !== 3) {
+  throw new Error('The reciters, voices or tafseer books are written differently now: change this part of build.mjs.');
 }
-writeFileSync(new URL('audio.json', gen), JSON.stringify(audio));
+writeFileSync(new URL('catalog.json', gen), JSON.stringify({reciters: recitations, voices, ours, tafsir}));
 copyFileSync(new URL('tool/qul/timings.json', root), new URL('timings.json', gen));
