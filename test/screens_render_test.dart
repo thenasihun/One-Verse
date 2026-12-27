@@ -449,6 +449,34 @@ void main() {
     });
   });
 
+  // The five parts of Style, as on the board (StudioStyleBox).
+  for (final (name, steps) in <(String, List<Object>)>[
+    ('place', ['Apart']),
+    ('size', <Object>[]),
+    ('colour', ['Colour', 'Navy ayah', 'Strong']),
+    ('box', ['Box', 'Cream box']),
+    ('backdrop', ['Backdrop', 'Black', -0.35]),
+  ]) {
+    testWidgets('studio: style, $name', skip: skip != null, (t) async {
+      await shoot(t, 'studio-style-$name', () => const ShareStudio(surah: 13, ayah: 28), surah: 13, ayah: 28, word: null, prepare: (t, w) async {
+        await t.tap(find.text('Style'));
+        await t.pump(const Duration(milliseconds: 300));
+        if (name == 'size') await t.tap(find.text('Size').first);
+        for (final step in steps) {
+          if (step is double) {
+            await t.drag(find.byType(Slider), Offset(step * t.getSize(find.byType(Slider)).width, 0));
+          } else {
+            final label = find.bySemanticsLabel(step as String);
+            final f = label.evaluate().isNotEmpty && find.text(step).evaluate().isEmpty ? label : find.text(step).last;
+            await t.ensureVisible(f);
+            await t.tap(f);
+          }
+          await t.pump(const Duration(milliseconds: 300));
+        }
+      });
+    });
+  }
+
   testWidgets('share cards', skip: skip != null, (t) async {
     t.view.physicalSize = const Size(1080, 1920);
     t.view.devicePixelRatio = 3;
