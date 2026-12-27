@@ -87,7 +87,7 @@ class _TafsirSheetState extends State<_TafsirSheet> {
         SizedBox(
           height: 40,
           child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final b in tafsirBooks) ...[
+            for (final b in tafsirBooks.where((b) => !b.hidden || b.id == _book)) ...[
               OvChip('${b.name} · ${b.languageName}', selected: b.id == _book, onTap: () => _pickBook(b.id)),
               const SizedBox(width: 8),
             ],

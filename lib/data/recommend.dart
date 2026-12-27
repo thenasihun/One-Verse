@@ -1,4 +1,10 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:hijri/hijri_calendar.dart';
+
+import 'board.dart';
+import 'catalog.dart' show ayahCounts;
 
 /// A suggestion for the Home screen: a whole surah, or a passage of it.
 class Pick {
@@ -9,6 +15,132 @@ class Pick {
 
   bool get passage => to != 0;
   String get key => '$surah:$from-$to';
+
+  /// The longest texts: what fits on Home's card at the usual text size.
+  static const longest = (kicker: 30, title: 40, why: 70);
+
+  /// One of home.json or of board/home: `{surah, kicker, title, why}`, with
+  /// `from` and `to` for a passage. Null when anything is missing or odd.
+  static Pick? read(Object? m, String kind) {
+    if (m is! Map) return null;
+    final surah = m['surah'], from = m['from'] ?? 1, to = m['to'] ?? 0;
+    final kicker = _words(m['kicker'], longest.kicker), title = _words(m['title'], longest.title), why = _words(m['why'], longest.why);
+    if (surah is! int || surah < 1 || surah > 114 || from is! int || to is! int || kicker == null || title == null || why == null) return null;
+    // A passage lies inside its surah; a whole surah has no ayahs of its own.
+    if (to == 0 ? from != 1 : from < 1 || from > to || to > ayahCounts[surah - 1]) return null;
+    return Pick(surah, kicker, title, why, kind, from: from, to: to);
+  }
+
+  static String? _words(Object? s, int longest) {
+    final t = s is String ? s.trim() : '';
+    return t.isEmpty || t.length > longest ? null : t;
+  }
+}
+
+/// Some days of a Hijri month, with their own list. When more than one is
+/// today, their picks come in the order of home.json.
+class HijriDays {
+  final String id;
+  final int month, first, last;
+
+  /// Only the odd ones: the nights Laylat al-Qadr is looked for.
+  final bool odd;
+
+  /// The verse of the day on these days, if they have their own.
+  final (int, int)? verse;
+
+  const HijriDays(this.id, this.month, {this.first = 1, this.last = 30, this.odd = false, this.verse});
+
+  bool has(HijriCalendar h) => h.hMonth == month && h.hDay >= first && h.hDay <= last && (!odd || h.hDay.isOdd);
+}
+
+/// What Home picks from. The app's own lists are in assets/data/home.json;
+/// the admin panel can put one of its own in place of each, in board/home.
+class HomeLists {
+  /// By the ids of home.json: morning, afternoon, evening, night,
+  /// fridayMorning, friday, thursdayEvening, discover, and one for each of [days].
+  final Map<String, List<Pick>> picks;
+  final List<HijriDays> days;
+
+  /// One a day, in turn.
+  final List<(int, int)> verses;
+
+  /// On Fridays with an even date.
+  final (int, int) fridayVerse;
+
+  /// Each list by id, verses included: what its picks are, and how many it may
+  /// have. The panel and firestore.rules keep to the same numbers.
+  final Map<String, ({String kind, int least, int most})> info;
+
+  const HomeLists({this.picks = const {}, this.days = const [], this.verses = const [], this.fridayVerse = (62, 9), this.info = const {}});
+
+  /// The app's own, once [load] is done. Empty before.
+  static HomeLists builtIn = const HomeLists();
+
+  static const asset = 'assets/data/home.json';
+
+  static Future<void> load() async => builtIn = HomeLists.fromJson(jsonDecode(await rootBundle.loadString(asset)));
+
+  /// From home.json. A list or a pick that is not right is left out, which
+  /// recommend_test.dart would say.
+  factory HomeLists.fromJson(Object? json) {
+    final m = json is Map ? json : const {};
+    final picks = <String, List<Pick>>{}, info = <String, ({String kind, int least, int most})>{}, days = <HijriDays>[];
+    var verses = const <(int, int)>[];
+    var friday = (62, 9);
+    for (final l in m['lists'] is List ? m['lists'] as List : const []) {
+      if (l is! Map || l['id'] is! String || l['kind'] is! String || l['least'] is! int || l['most'] is! int) continue;
+      final String id = l['id'], kind = l['kind'];
+      info[id] = (kind: kind, least: l['least'], most: l['most']);
+      if (kind == 'verse') {
+        verses = [for (final v in l['verses'] is List ? l['verses'] as List : const []) ?_verse(v)];
+        friday = _verse(l['fridays']) ?? friday;
+        continue;
+      }
+      picks[id] = [for (final p in l['picks'] is List ? l['picks'] as List : const []) ?Pick.read(p, kind)];
+      final month = l['month'], span = l['days'];
+      if (month is int) {
+        final (first, last) = span is List && span.length == 2 && span.every((d) => d is int) ? (span[0] as int, span[1] as int) : (1, 30);
+        days.add(HijriDays(id, month, first: first, last: last, odd: l['odd'] == true, verse: _verse(l['verse'])));
+      }
+    }
+    return HomeLists(picks: picks, days: days, verses: verses, fridayVerse: friday, info: info);
+  }
+
+  /// These lists, with those in board/home in place of their own. A list that
+  /// is not there, or is not right in any part, stays as it is here.
+  ///
+  /// [document] is as Firestore's REST API sends it. firestore.rules sees only
+  /// how long each list is, so each pick is looked at here.
+  HomeLists withBoard(Object? document) {
+    final f = Board.fields(document);
+    List<T>? all<T>(String id, T? Function(Object? item) read) {
+      final items = _list(f[id]), size = info[id];
+      if (items == null || size == null || items.length < size.least || items.length > size.most) return null;
+      final out = [for (final v in items) read(v is Map ? Board.fields(v['mapValue']) : null)];
+      return out.contains(null) ? null : out.cast<T>();
+    }
+
+    return HomeLists(
+      picks: {
+        for (final MapEntry(key: id, value: own) in picks.entries) id: all(id, (p) => Pick.read(p, info[id]!.kind)) ?? own,
+      },
+      days: days,
+      verses: all('verses', _verse) ?? verses,
+      fridayVerse: fridayVerse,
+      info: info,
+    );
+  }
+
+  /// The items of an array, as `Board.fields` leaves it: `{values: [...]}`,
+  /// or `{}` when it is empty.
+  static List<Object?>? _list(Object? v) => v is Map && v['values'] is List ? v['values'] as List : (v is Map && v.isEmpty ? const [] : null);
+
+  static (int, int)? _verse(Object? v) {
+    if (v is! Map) return null;
+    final s = v['surah'], a = v['ayah'];
+    return s is int && s >= 1 && s <= 114 && a is int && a >= 1 && a <= ayahCounts[s - 1] ? (s, a) : null;
+  }
 }
 
 /// Suggestions change with the time of day, the weekday, the Hijri month and
@@ -16,112 +148,19 @@ class Pick {
 /// day they rotate through wide lists. No surah is shown twice, and surahs
 /// heard in the last days give way to others in the "discover" slot.
 class Recommender {
-  const Recommender();
+  /// Null: the app's own, [HomeLists.builtIn].
+  final HomeLists? lists;
+  const Recommender([this.lists]);
 
-  // Parts of the day.
-  static const _morning = [
-    Pick(36, 'This morning', 'Ya-Sin', 'Begin the day with the heart of the Quran', 'morning'),
-    Pick(55, 'This morning', 'Ar-Rahman', '"Which of the favours of your Lord would you deny?"', 'morning'),
-    Pick(93, 'This morning', 'Ad-Duha', 'By the morning light: your Lord has not left you', 'morning'),
-    Pick(48, 'This morning', 'Al-Fath', 'A surah of victory and calm', 'morning'),
-    Pick(94, 'This morning', 'Ash-Sharh', 'With hardship comes ease', 'morning'),
-    Pick(1, 'Morning adhkar', 'Al-Fatihah', 'The opening, for a good start', 'morning'),
-    Pick(2, 'Morning adhkar', 'Ayat al-Kursi', 'Protection for the day', 'morning', from: 255, to: 255),
-    Pick(112, 'Morning adhkar', 'Al-Ikhlas', 'With Al-Falaq and An-Nas, three times each morning', 'morning'),
-    Pick(59, 'This morning', 'Al-Hashr, the last ayahs', 'The beautiful names of Allah', 'morning', from: 18, to: 24),
-  ];
-  static const _day = [
-    Pick(31, 'This afternoon', 'Luqman', 'A father\'s wise advice to his son', 'day'),
-    Pick(49, 'This afternoon', 'Al-Hujurat', 'Manners, brotherhood and good character', 'day'),
-    Pick(12, 'This afternoon', 'Yusuf', 'The best of stories, of patience and trust', 'day'),
-    Pick(19, 'This afternoon', 'Maryam', 'Mercy, family and the birth of Isa', 'day'),
-    Pick(24, 'This afternoon', 'An-Nur', 'Allah is the light of the heavens and the earth', 'day'),
-    Pick(57, 'This afternoon', 'Al-Hadid', 'The heart softened by the remembrance of Allah', 'day'),
-    Pick(55, 'This afternoon', 'Ar-Rahman', 'Count the favours of your Lord', 'day'),
-    Pick(25, 'This afternoon', 'Al-Furqan, the servants of the Merciful', 'How the servants of ar-Rahman live', 'day', from: 63, to: 77),
-  ];
-  static const _evening = [
-    Pick(56, 'This evening', 'Al-Waqi\'ah', 'A surah many recite every evening', 'evening'),
-    Pick(103, 'This evening', 'Al-Asr', 'By time: the whole of life in three ayahs', 'evening'),
-    Pick(44, 'This evening', 'Ad-Dukhan', 'A surah of warning and mercy', 'evening'),
-    Pick(78, 'This evening', 'An-Naba', 'The great news of the Last Day', 'evening'),
-    Pick(87, 'This evening', 'Al-A\'la', 'Glorify the name of your Lord, the Most High', 'evening'),
-    Pick(88, 'This evening', 'Al-Ghashiyah', 'Faces humbled, faces joyful', 'evening'),
-    Pick(23, 'This evening', 'Al-Mu\'minun, the opening', 'The qualities of the successful believers', 'evening', from: 1, to: 11),
-  ];
-  static const _night = [
-    Pick(67, 'Before sleep', 'Al-Mulk', 'Recited every night before sleeping', 'night'),
-    Pick(32, 'Before sleep', 'As-Sajdah', 'With Al-Mulk, recited before sleep', 'night'),
-    Pick(2, 'Before sleep', 'Ayat al-Kursi', 'Protection through the night', 'night', from: 255, to: 255),
-    Pick(2, 'Before sleep', 'The last two ayahs of Al-Baqarah', 'Enough for the night', 'night', from: 285, to: 286),
-    Pick(56, 'Tonight', 'Al-Waqi\'ah', 'A surah many recite at night', 'night'),
-    Pick(17, 'Tonight', 'Al-Isra', 'The night journey', 'night'),
-    Pick(39, 'Tonight', 'Az-Zumar', 'Do not despair of the mercy of Allah', 'night'),
-    Pick(73, 'Tonight', 'Al-Muzzammil', 'Stand in the night and recite slowly', 'night'),
-    Pick(3, 'Tonight', 'Ali \'Imran, the last ayahs', 'In the creation of the heavens and the earth', 'night', from: 190, to: 200),
-    Pick(109, 'Before sleep', 'Al-Kafirun', 'Recited before sleeping', 'night'),
-  ];
-
-  // Strong surahs to discover, any time.
-  static const _discover = [
-    Pick(18, 'Discover', 'Al-Kahf', 'Four stories of trial and faith', 'discover'),
-    Pick(20, 'Discover', 'Taha', 'Musa, and a Quran sent not to burden you', 'discover'),
-    Pick(21, 'Discover', 'Al-Anbiya', 'The prophets and their duas', 'discover'),
-    Pick(12, 'Discover', 'Yusuf', 'The best of stories', 'discover'),
-    Pick(19, 'Discover', 'Maryam', 'Mercy upon mercy', 'discover'),
-    Pick(49, 'Discover', 'Al-Hujurat', 'The surah of manners', 'discover'),
-    Pick(31, 'Discover', 'Luqman', 'Wisdom for every age', 'discover'),
-    Pick(50, 'Discover', 'Qaf', 'Closer to you than your jugular vein', 'discover'),
-    Pick(81, 'Discover', 'At-Takwir', 'When the sun is folded up', 'discover'),
-    Pick(82, 'Discover', 'Al-Infitar', 'What has deceived you about your Lord?', 'discover'),
-    Pick(91, 'Discover', 'Ash-Shams', 'Successful is the one who purifies the soul', 'discover'),
-    Pick(92, 'Discover', 'Al-Layl', 'By the night as it covers', 'discover'),
-    Pick(99, 'Discover', 'Az-Zalzalah', 'An atom\'s weight of good', 'discover'),
-    Pick(71, 'Discover', 'Nuh', 'Ask forgiveness of your Lord', 'discover'),
-    Pick(76, 'Discover', 'Al-Insan', 'The reward of the righteous', 'discover'),
-    Pick(89, 'Discover', 'Al-Fajr', 'O reassured soul, return to your Lord', 'discover'),
-    Pick(60, 'Discover', 'Al-Mumtahanah', 'Loyalty, kindness and justice', 'discover'),
-    Pick(61, 'Discover', 'As-Saff', 'Why do you say what you do not do?', 'discover'),
-    Pick(47, 'Discover', 'Muhammad', 'Rivers of milk and honey', 'discover'),
-    Pick(35, 'Discover', 'Fatir', 'You are the ones in need of Allah', 'discover'),
-    Pick(29, 'Discover', 'Al-Ankabut', 'Do people think they will be left without trial?', 'discover'),
-    Pick(14, 'Discover', 'Ibrahim', 'If you are grateful, I will give you more', 'discover'),
-    Pick(13, 'Discover', 'Ar-Ra\'d', 'In the remembrance of Allah hearts find rest', 'discover'),
-  ];
-
-  // Friday.
-  static const _fridayMorning = [
-    Pick(18, 'Friday', 'Al-Kahf', 'Sunnah to recite on Jumu\'ah', 'friday'),
-    Pick(32, 'Friday Fajr', 'As-Sajdah', 'Recited in Fajr on Friday', 'friday'),
-    Pick(76, 'Friday Fajr', 'Al-Insan', 'Recited in Fajr on Friday', 'friday'),
-  ];
-  static const _fridayLater = [
-    Pick(18, 'Friday', 'Al-Kahf', 'Before maghrib, the Friday sunnah', 'friday'),
-    Pick(62, 'Friday', 'Al-Jumu\'ah', 'The surah of the Friday prayer', 'friday'),
-    Pick(50, 'Friday', 'Qaf', 'Often recited in the Friday sermon', 'friday'),
-    Pick(41, 'This Friday', 'Ha-Mim As-Sajdah (Fussilat)', 'A Ha-Mim surah to reflect on', 'friday'),
-  ];
+  HomeLists get _l => lists ?? HomeLists.builtIn;
+  List<Pick> _of(String id) => _l.picks[id] ?? const [];
 
   /// Picks for the Hijri month or a special day.
   List<Pick> special(DateTime now) {
     final h = HijriCalendar.fromDate(now);
-    final m = h.hMonth, d = h.hDay;
     return [
-      if (m == 9 && d == 1) const Pick(2, 'Ramadan Mubarak', 'Al-Baqarah', 'A new month with the Quran', 'special'),
-      if (m == 9 && d >= 21 && d.isOdd) const Pick(97, 'The last ten nights', 'Al-Qadr', 'Laylat al-Qadr may be tonight', 'special'),
-      if (m == 9) const Pick(2, 'Ramadan', 'The ayahs of fasting', 'O you who believe, fasting is prescribed for you', 'month', from: 183, to: 187),
-      if (m == 10 && d == 1) const Pick(87, 'Eid Mubarak', 'Al-A\'la', 'Recited in the Eid prayer', 'special'),
-      if (m == 10 && d == 1) const Pick(88, 'Eid Mubarak', 'Al-Ghashiyah', 'Recited in the Eid prayer', 'special'),
-      if (m == 12 && d <= 8) const Pick(89, 'The ten days of Dhul Hijjah', 'Al-Fajr', 'By the dawn and the ten nights', 'month'),
-      if (m == 12 && d == 9) const Pick(22, 'The Day of Arafah', 'Al-Hajj', 'The best day for dua', 'special'),
-      if (m == 12 && d == 10) const Pick(108, 'Eid al-Adha Mubarak', 'Al-Kawthar', 'For the day of sacrifice', 'special'),
-      if (m == 12 && d > 10) const Pick(37, 'Dhul Hijjah', 'As-Saffat', 'Ibrahim and the sacrifice of his son', 'month', from: 99, to: 113),
-      if (m == 1 && d == 10) const Pick(20, 'The Day of Ashura', 'Taha', 'Remember the story of Musa', 'special'),
-      if (m == 1 && d <= 9) const Pick(9, 'A new Hijri year', 'The Hijrah', '"Do not grieve, Allah is with us"', 'month', from: 40, to: 40),
-      if (m == 7) const Pick(17, 'Rajab', 'Al-Isra', 'The night journey of the Prophet ﷺ', 'month'),
-      if (m == 8) const Pick(44, 'Sha\'ban', 'Ad-Dukhan', 'We sent it down on a blessed night', 'month'),
-      if (m == 3) const Pick(33, 'Rabi\' al-Awwal', 'Blessings on the Prophet ﷺ', 'Allah and His angels send blessings on the Prophet', 'month', from: 56, to: 56),
-      if (m == 3) const Pick(68, 'Rabi\' al-Awwal', 'Al-Qalam', 'And you are of a great character', 'month', from: 1, to: 4),
+      for (final d in _l.days)
+        if (d.has(h)) ..._of(d.id),
     ];
   }
 
@@ -137,7 +176,7 @@ class Recommender {
                 ? 1
                 : 2;
     final seed = now.year * 10000 + now.month * 100 + now.day;
-    final pool = [_morning, _day, _evening, _night][slot];
+    final pool = _of(const ['morning', 'afternoon', 'evening', 'night'][slot]);
     final out = <Pick>[];
     final used = <String>{};
     final surahs = <int>{};
@@ -151,27 +190,33 @@ class Recommender {
       out.add(p);
     }
 
+    // The first of a list always, then one of the others by date.
+    void firstAndOne(List<Pick> f) {
+      if (f.isEmpty) return;
+      add(f[0]);
+      if (f.length > 1) add(f[1 + seed % (f.length - 1)]);
+    }
+
     // 1. Today's special day or the month.
     for (final p in special(now)) {
       add(p);
     }
     // 2. Friday, and Thursday night for Al-Kahf.
     if (now.weekday == DateTime.friday) {
-      final f = hour < 11 ? _fridayMorning : _fridayLater;
-      add(f[0]);
-      add(f[1 + seed % (f.length - 1)]);
+      firstAndOne(_of(hour < 11 ? 'fridayMorning' : 'friday'));
     } else if (now.weekday == DateTime.thursday && hour >= 17) {
-      add(const Pick(18, 'Tonight', 'Al-Kahf for Friday', 'Friday begins at maghrib', 'friday'));
+      firstAndOne(_of('thursdayEvening'));
     }
     // 3. Two from the part of the day, rotating by date.
-    final start = seed % pool.length;
+    final start = pool.isEmpty ? 0 : seed % pool.length;
     for (var i = 0; i < pool.length && out.length < count - 1; i++) {
       add(pool[(start + i * 3) % pool.length]);
       if (out.where((p) => p.kind == pool.first.kind).length >= 2) break;
     }
     // 4. One to discover, not heard lately.
-    final fresh = _discover.where((p) => !recent.contains(p.surah)).toList();
-    final list = fresh.isEmpty ? _discover : fresh;
+    final discover = _of('discover');
+    final fresh = discover.where((p) => !recent.contains(p.surah)).toList();
+    final list = fresh.isEmpty ? discover : fresh;
     for (var i = 0; i < list.length && out.length < count; i++) {
       add(list[(seed + i) % list.length]);
       if (out.any((p) => p.kind == 'discover')) break;
@@ -187,21 +232,13 @@ class Recommender {
   /// fitting one on Fridays, in Ramadan and on special days.
   (int, int) verseOfTheDay(DateTime now) {
     final h = HijriCalendar.fromDate(now);
-    if (h.hMonth == 9 && h.hDay == 1) return (2, 185);
-    if (h.hMonth == 9 && h.hDay >= 21 && h.hDay.isOdd) return (97, 3);
-    if (h.hMonth == 12 && h.hDay == 9) return (5, 3);
-    if (h.hMonth == 1 && h.hDay == 10) return (20, 77);
-    if (now.weekday == DateTime.friday && now.day % 2 == 0) return (62, 9);
+    for (final d in _l.days) {
+      if (d.verse != null && d.has(h)) return d.verse!;
+    }
+    if (now.weekday == DateTime.friday && now.day % 2 == 0) return _l.fridayVerse;
+    final verses = _l.verses;
+    if (verses.isEmpty) return (1, 1);
     final day = DateTime(now.year, now.month, now.day).difference(DateTime(2024)).inDays;
     return verses[day % verses.length];
   }
-
-  static const verses = [
-    (2, 255), (2, 286), (2, 152), (2, 153), (2, 186), (2, 201), (3, 8), (3, 26), (3, 139), (3, 173),
-    (3, 190), (3, 191), (7, 23), (9, 51), (9, 129), (11, 6), (12, 86), (12, 87), (13, 11), (13, 28),
-    (14, 7), (16, 97), (17, 23), (17, 24), (17, 80), (18, 10), (18, 46), (20, 25), (20, 114), (21, 87),
-    (23, 118), (24, 35), (25, 74), (28, 24), (29, 69), (33, 41), (35, 15), (39, 53), (40, 60), (49, 13),
-    (50, 16), (51, 56), (55, 13), (57, 4), (59, 22), (64, 11), (65, 2), (65, 3), (67, 2), (93, 5),
-    (94, 5), (94, 6), (103, 3), (112, 1), (2, 45), (8, 46), (17, 82), (20, 46), (39, 10), (42, 19),
-  ];
 }

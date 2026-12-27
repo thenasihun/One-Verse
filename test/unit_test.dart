@@ -199,10 +199,10 @@ void main() {
       final nights = {for (var d = 0; d < 14; d++) r.picksFor(DateTime(2026, 11, 1 + d, 22)).map((p) => p.key).join()};
       expect(nights.length, greaterThan(3));
       // A surah heard lately is not offered to discover.
-      final recent = {for (final p in Recommender.verses) p.$1};
+      final recent = {for (final p in HomeLists.builtIn.verses) p.$1};
       expect(r.picksFor(DateTime(2026, 11, 3, 13), recent: recent).where((p) => p.kind == 'discover').every((p) => !recent.contains(p.surah)), isTrue);
       // Verse of the day: every ayah exists.
-      for (final (n, a) in Recommender.verses) {
+      for (final (n, a) in HomeLists.builtIn.verses) {
         expect(a, greaterThan(0));
         expect(n, inInclusiveRange(1, 114));
       }
