@@ -133,6 +133,20 @@ void main() {
       expect(longest.picks['morning']!.length, 5);
     });
 
+    test('what the panel writes is read as it was meant', () {
+      // As admin/test/home.mjs saves it after its first Publish, from its OUT folder.
+      final l = _own.withBoard(jsonDecode(File('test/support/board_home.json').readAsStringSync()));
+      final morning = l.picks['morning']!;
+      expect(morning.length, 9);
+      expect([for (final p in morning) if (p.surah == 36) (p.kicker, p.title, p.why, p.from, p.to, p.kind)], [('After fajr', '<img src=x onerror=alert(1)>', 'Read it slowly', 12, 40, 'morning')]);
+      expect((morning.last.title, morning.last.passage), ('Al-Mulk', false));
+      expect(l.picks['ramadanFirst'], isEmpty);
+      expect((l.verses.length, l.verses.first, l.verses.last), (61, (112, 1), (114, 6)));
+      for (final id in _own.picks.keys.where((id) => id != 'morning' && id != 'ramadanFirst')) {
+        expect(l.picks[id], same(_own.picks[id]), reason: id);
+      }
+    });
+
     test('too few, too many, or not a list', () {
       for (final MapEntry(key: what, value: v) in <String, Object?>{
         'three for a part of the day': _four().take(3).toList(),
