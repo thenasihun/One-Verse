@@ -117,6 +117,7 @@ String reciterLine(Reciter r) {
 /// Plays a saved surah with the reciter it was saved with, so it plays
 /// offline whichever reciter was chosen before.
 void playSaved(BuildContext context, String reciterId, int surah) {
+  if (reciterUnavailable(context, reciterId)) return;
   final s = context.read<Settings>();
   final pb = context.read<Playback>();
   if (s.reciterId != reciterId) {
@@ -125,6 +126,15 @@ void playSaved(BuildContext context, String reciterId, int surah) {
   }
   pb.play(surah);
   Nav.surah(context, surah);
+}
+
+/// A reciter the admin panel hid is not chosen or saved from the Library.
+/// What is saved stays listed, so it can still be removed.
+bool reciterUnavailable(BuildContext context, String reciterId) {
+  final r = reciterById(reciterId);
+  if (!r.hidden) return false;
+  toast(context, '${r.name} is not available for now. You can still remove what is saved.');
+  return true;
 }
 
 /// A card of the Library: the board's surface, a 20 radius and a fine edge.

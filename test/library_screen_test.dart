@@ -6,6 +6,7 @@ import 'package:oneverse/core/theme.dart';
 import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/catalog.dart';
+import 'package:oneverse/data/catalog_choices.dart';
 import 'package:oneverse/data/device_storage.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/models.dart';
@@ -373,6 +374,33 @@ void main() {
       expect(dl.savedReciters.map((r) => r.id), ['ov.hausa']);
       expect(find.bySemanticsLabel(RegExp('^${reciterById('ov.hausa').name}, 1 surah')), findsOneWidget);
     });
+  });
+
+  testWidgets('a reciter the admin panel hid: what is saved stays and can be removed, but is not chosen or saved', (t) async {
+    phone(t);
+    dl.add(_rec(36, 'ov.islamsobhi', mb: 5));
+    CatalogChoices.current = const CatalogChoices(hiddenReciters: {'ov.islamsobhi'});
+    addTearDown(() => CatalogChoices.current = const CatalogChoices());
+    await t.pumpWidget(app());
+    expect(find.bySemanticsLabel(RegExp('^Islam Sobhi, 1 surah')), findsOneWidget, reason: 'still listed, so it can be removed');
+    await t.tap(find.bySemanticsLabel(RegExp('^Islam Sobhi, ')));
+    await t.pumpAndSettle();
+    expect(find.text('Islam Sobhi is not available for now. You can still remove what is saved.'), findsOneWidget);
+    expect(find.textContaining('Save the other'), findsNothing);
+
+    await t.tap(find.bySemanticsLabel('Play Surah 36, 5 MB'));
+    await t.pump();
+    expect(settings.reciterId, 'ar.alafasy', reason: 'not chosen');
+    await t.pump(const Duration(seconds: 5)); // the message goes
+
+    await t.tap(find.byTooltip('More: remove all of Islam Sobhi, check saved files'));
+    await t.pumpAndSettle();
+    expect(find.text('Listen with Islam Sobhi'), findsNothing);
+    await t.tap(find.text('Remove all of Islam Sobhi'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Remove'));
+    await t.pumpAndSettle();
+    expect(dl.removedReciters, ['ov.islamsobhi']);
   });
 
   group('Reciter page', () {

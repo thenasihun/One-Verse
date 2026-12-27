@@ -18,7 +18,7 @@ itself lives in `lib/data/catalog.dart`; if that file changes, update this one.
 | Arabic scripts | 5 | Quran.com |
 | Text translations | 118 in 48 languages (list loaded live) | AlQuran Cloud |
 | Tafseer books | 9 (4 Urdu, 3 English, 2 Arabic) | Quran.com |
-| Surahs that play a different recording | 16, by 7 reciters | Section 2.6 |
+| Surahs whose Quran.com timings do not fit | 16, by 7 reciters: 8 play Quran.com's file with QUL's timings, 8 another recording | Section 2.6 |
 | Surahs and ayahs | 114 and 6,236 (86 Meccan, 28 Medinan) | Bundled file, same as AlQuran Cloud's list |
 
 Defaults on first launch: reciter Mishary Alafasy, translation Saheeh International, Madani script.
@@ -44,7 +44,7 @@ where it has no entry, the Arabic name is from mp3quran.net and the country is b
 - **Audio:** `https://download.quranicaudio.com/` + folder + `1.mp3` to `114.mp3` (Saud Ash-Shuraym and Yasser Al-Dosari use
   three digits, `001.mp3`). The API returns the exact URL, so use that one.
 - **Timings:** `https://api.qurancdn.com/api/qdc/audio/reciters/{QDC id}/audio_files?chapter={surah}&segments=true`
-- **Exceptions:** 14 surahs play another recording; see 2.6.
+- **Exceptions:** 16 surahs whose timings do not fit the file; see 2.6.
 
 | # | Reciter | Arabic name | Country | Style | App id | QDC id | Audio folder | Ayah-file fallback |
 |---|---|---|---|---|---|---|---|---|
@@ -137,23 +137,54 @@ section 7).
 | 39 | Ibrahim Al-Akhdar | إبراهيم الأخضر | Saudi Arabia | Murattal | `ar.ibrahimakhbar` | 32 kbps |
 | 40 | Ayman Suwaid | أيمن سويد | Syria | Teaching | `ar.aymanswoaid` | 64 kbps |
 
-### 2.6 Surahs that play a different recording (16)
+### 2.6 Surahs that play a different recording or other timings (16)
 
-Some recordings do not match their timings, or are not entirely by the named reciter. For these surahs the app uses
-another recording of the same reciter. They are set with `replaced:` in `lib/data/catalog.dart`.
+Some recordings do not match their timings, or are not entirely by the named reciter. They are set with `replaced:` in
+`lib/data/catalog.dart`: another recording of the same reciter.
+
+For 8 of them, QUL (Tarteel's Quranic Universal Library) has word timings made for Quran.com's file as it is now. Those
+surahs are also `hosted:`: they play Quran.com's file word by word, with QUL's timings from our data site,
+`https://nasihun-one-verse-data.web.app/timings/{app id}/{surah}.json` (`tool/qul/site.mjs`, in Quran.com's shape). Both
+timings were checked on the file on 2026-12-27: the share of ayah ends that fall in a pause, from 20 ms loudness frames,
+where a pause is 120 ms or longer below the 15th percentile + 3 dB. QUL's: 98–100%. Quran.com's: 40–86%.
+
+| Reciter | Surah | Ayah ends in a pause, QUL's timings | Quran.com's timings |
+|---|---|---|---|
+| Abdur-Rahman As-Sudais | 3 | 98.5% | 85.9% |
+| Abdur-Rahman As-Sudais | 5 | 98.3% | 71.4% |
+| Abdur-Rahman As-Sudais | 28 | 97.7% | 82.8% |
+| Abu Bakr Ash-Shaatree | 10 | 100% | 53.7% |
+| Abu Bakr Ash-Shaatree | 17 | 100% | 60.0% |
+| Abu Bakr Ash-Shaatree | 59 | 100% | 60.9% |
+| Khalifa Al-Tunaiji | 72 | 100% | 74.1% |
+| Abdul Basit (Murattal) | 2 | 100% | 40.4% |
+
+QUL ends 28:1 (ta sin mim) at 2.3 s; it is recited until 6.7 s, so `tool/qul/timings.json` corrects it by hand. The scores
+and the corrections are kept there. For the other 8 (Sudais 4 and 29, Dosari 50 and 92, Rifai 16, Tunaiji 10, Idrees Abkar
+63 and 65) QUL's timings end where Quran.com's file does not, or the file has another voice, so they keep the recording below.
 
 | Reciter | Surahs | Problem | Plays instead |
 |---|---|---|---|
-| Abdur-Rahman As-Sudais | 3, 4, 5, 28, 29 | Quran.com's file changed after it was timed | mp3quran.net, `abdulrahman-sudais/r1/`, timing id 54 |
+| Abdur-Rahman As-Sudais | 3, 4, 5, 28, 29 | Quran.com's file changed after it was timed | 4, 29: mp3quran.net, `abdulrahman-sudais/r1/`, timing id 54. 3, 5, 28: QUL's timings; this recording when they cannot be had |
 | Yasser Al-Dosari | 50, 92 | Same | mp3quran.net, `yasser-dosari/r1/`, timing id 92 |
-| Abu Bakr Ash-Shaatree | 10, 17, 59 | Same, drifting by up to 5 s | mp3quran.net, `abubakr-shatri/r1/`, timing id 4 |
+| Abu Bakr Ash-Shaatree | 10, 17, 59 | Same, drifting by up to 5 s | QUL's timings; mp3quran.net, `abubakr-shatri/r1/`, timing id 4, when they cannot be had |
 | Hani Ar-Rifai | 16 | Same, drifting by up to 10 s | mp3quran.net, `hani-rifai/r1/`, timing id 89 |
-| Khalifa Al-Tunaiji | 10, 72 | Same | mp3quran.net, `khalifa-tunaiji/r1/`, timing id 24 |
-| Abdul Basit (Murattal) | 2 | Same | AlQuran Cloud ayah files, `ar.abdulbasitmurattal`. mp3quran.net's copy is only 32 kbps |
+| Khalifa Al-Tunaiji | 10, 72 | Same | 10: mp3quran.net, `khalifa-tunaiji/r1/`, timing id 24. 72: QUL's timings; this recording when they cannot be had |
+| Abdul Basit (Murattal) | 2 | Same | QUL's timings; AlQuran Cloud ayah files, `ar.abdulbasitmurattal`, when they cannot be had. mp3quran.net's copy is only 32 kbps |
 | Idrees Abkar | 63, 65 | 63:8, 63:9 and parts of 65:2 and 65:6 are in another reciter's voice | QuranicAudio, `idrees_abkar/063.mp3` and `065.mp3` (32 kbps), with the ayah times below |
 
-These surahs have ayah sync, not word sync. A copy saved on the phone from the old recording is removed when the app
-starts, and the surah has to be downloaded again.
+The 8 with QUL's timings have word sync; the other 8 have ayah sync. When the data site cannot be reached and the phone has
+not kept QUL's timings yet, a surah of the 8 plays the recording in the table, with ayah sync, and cannot be saved until the
+site answers. So a surah that played before still plays.
+
+Each recording of a surah has its own name in the phone's files and caches: `3` is Quran.com's file with Quran.com's
+timings, `3_q1` with QUL's, `3_r2` the other recording (`Reciter.recordingName`), so a file is never played with another
+one's timings. A saved copy of a recording that is not the one chosen now is no longer counted as saved when the app starts
+(the surah can be saved again); its file is kept as a played one, so it still plays offline when it is needed. Saved ayah
+files of Abdul Basit's surah 2 are deleted.
+
+The admin panel's page "Reciters, translations and tafseer" can choose another of these recordings for any of the 16, and
+hide a reciter, without an app update (`board/catalog`, [admin-panel.md](admin-panel.md#reciters-translations-and-tafseer)).
 
 Ayah times for Idrees Abkar's two surahs, in milliseconds. No API has them; they were measured on these files and are
 kept in `catalog.dart`. Each ayah starts where the one before it ends.

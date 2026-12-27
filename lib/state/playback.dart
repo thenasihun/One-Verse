@@ -183,7 +183,16 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   }
 
   bool get playing => player.playing && player.processingState != ProcessingState.completed;
-  bool get wordExact => timing != null && reciter.hasWordSync && mode != ListenMode.translation;
+  bool get wordExact => (timing?.hasWords ?? false) && mode != ListenMode.translation;
+
+  /// How the surah playing is followed, for the player: as the catalog has
+  /// it for this surah, and by its timings while the recording played in
+  /// place of our own timings does ([Reciter.fallbackIn]).
+  String get syncLabel {
+    final t = timing, r = reciter;
+    if (t == null || loading || t.recording == null || t.recording == r.recordingName(surah)) return r.syncLabelIn(surah);
+    return t.hasWords ? 'Word sync' : 'Ayah sync';
+  }
   SurahInfo get info => repo.surah(surah);
   VerseText? get verse => ayah - 1 < verses.length ? verses[ayah - 1] : null;
   Reciter get reciter => _override ?? settings.reciter;
@@ -415,12 +424,14 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     _lastIndex = null;
     final count = info.ayahs;
 
+    // The file of the recording these timings belong to, never another one's.
+    final recording = t?.recording;
     UriAudioSource chapterSource(String url) {
-      final local = downloads.chapterFile(r.id, n) ?? downloads.cachedStream(r.id, n);
+      final local = downloads.chapterFile(r.id, n, recording: recording) ?? downloads.cachedStream(r.id, n, recording: recording);
       if (local != null) return AudioSource.file(local);
       // Streamed: on Wi-Fi a copy is saved in the background for next time,
       // unless "Auto-save what you play" is off.
-      if (settings.keepPlays && NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url));
+      if (settings.keepPlays && NetworkStatus.instance.unmetered) unawaited(downloads.cacheStream(r.id, n, url, recording: recording));
       return AudioSource.uri(Uri.parse(url));
     }
 
@@ -633,7 +644,7 @@ class Playback extends ChangeNotifier implements PlayerCommands {
   SurahTiming _estimateTiming(SurahTiming t, int total, List<VerseText> text, int n) {
     final letters = [for (final v in text) _letterCount(v)];
     final intro = n == 1 || n == 9 ? 1500 : (total ~/ 12).clamp(2000, 7000);
-    return SurahTiming.estimated(t.audioUrl, total, letters, introMs: intro);
+    return SurahTiming.estimated(t.audioUrl, total, letters, introMs: intro, recording: t.recording);
   }
 
   static final _marks = RegExp('[\u064B-\u065F\u0670\u06D6-\u06ED]');
@@ -1110,7 +1121,8 @@ class Playback extends ChangeNotifier implements PlayerCommands {
     run = p;
     runIndex = index.clamp(0, p.items.length - 1);
     final rid = p.reciterId;
-    if (rid != null && rid != settings.reciterId) settings.update((x) => x.reciterId = rid);
+    // A reciter hidden in the admin panel gives way to the one chosen.
+    if (rid != null && rid != settings.reciterId && !reciterById(rid).hidden) settings.update((x) => x.reciterId = rid);
     final it = p.items[runIndex];
     _loadedKey = null;
     await play(it.surah, startAyah: _runStart(it));

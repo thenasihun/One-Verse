@@ -626,12 +626,12 @@ void main() {
     }
   });
 
-  // Sudais has word timings, but not in the recording Aal-i-Imraan is played from.
+  // Sudais has word timings, but not in the recording An-Nisa is played from. (Aal-i-Imraan has QUL's.)
   testWidgets('the studio promises no lit words where the recording of the surah has none', (t) async {
     _phone(t, 1);
     final w = (await t.runAsync(() => _World.create(reciterId: 'ar.abdurrahmaansudais', livedIn: true, playing: false)))!;
     try {
-      for (final (surah, lit) in [(3, false), (67, true)]) {
+      for (final (surah, lit) in [(4, false), (67, true)]) {
         await t.pumpWidget(w.app(ShareStudio(key: ValueKey(surah), surah: surah, ayah: 2)));
         await t.pump();
         await t.tap(find.text('Video'));

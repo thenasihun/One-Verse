@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../core/theme.dart';
 import '../data/catalog.dart';
+import '../data/catalog_choices.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../state/playback.dart';
@@ -489,7 +490,7 @@ void showTranslationQuickSheet(BuildContext context) {
         ),
       ),
       const Label('Translation shown'),
-      for (final id in s.quickTranslations)
+      for (final id in s.quickTranslations.where(translationShown)) // the admin panel's choice
         () {
           final t = repo.translationById(id);
           final v = voiceFor(id);

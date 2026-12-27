@@ -199,6 +199,7 @@ class _LibraryReciterScreenState extends State<LibraryReciterScreen> {
             _MoreMenu(
               reciter: r,
               inUse: s.reciterId == r.id,
+              hidden: r.hidden,
               hasSaved: saved.isNotEmpty,
               checking: _checking,
               onUse: () => _use(saved),
@@ -269,6 +270,12 @@ class _LibraryReciterScreenState extends State<LibraryReciterScreen> {
                   const SizedBox(height: 12),
                   QuranControls(cancelColor: c.fg),
                 ]),
+              )
+            else if (r.hidden)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                child: Text('${r.name} is not available for now. You can still remove what is saved.',
+                    style: T.ui(13, color: l.soft, height: 1.4)),
               )
             else if (rest > 0)
               Padding(
@@ -446,11 +453,12 @@ class _LibraryReciterScreenState extends State<LibraryReciterScreen> {
 /// The ⋯ menu: listen with this reciter, remove all of them, check the files.
 class _MoreMenu extends StatelessWidget {
   final Reciter reciter;
-  final bool inUse, hasSaved, checking;
+  final bool inUse, hidden, hasSaved, checking;
   final VoidCallback onUse, onRemoveAll, onCheck;
   const _MoreMenu(
       {required this.reciter,
       required this.inUse,
+      required this.hidden,
       required this.hasSaved,
       required this.checking,
       required this.onUse,
@@ -470,7 +478,7 @@ class _MoreMenu extends StatelessWidget {
       icon: LineIcon(LineIcons.more, size: 22, color: c.fg, fill: true),
       onSelected: (f) => f(),
       itemBuilder: (_) => [
-        if (!inUse) PopupMenuItem(value: onUse, child: Text('Listen with ${reciter.name}', style: T.ui(14.5, w: FontWeight.w600, color: c.fg))),
+        if (!inUse && !hidden) PopupMenuItem(value: onUse, child: Text('Listen with ${reciter.name}', style: T.ui(14.5, w: FontWeight.w600, color: c.fg))),
         if (hasSaved) PopupMenuItem(value: onRemoveAll, child: Text('Remove all of ${reciter.name}', style: T.ui(14.5, w: FontWeight.w600, color: c.fg))),
         if (hasSaved) PopupMenuItem(value: onCheck, child: Text('Check saved files', style: T.ui(14.5, w: FontWeight.w600, color: c.fg))),
       ],

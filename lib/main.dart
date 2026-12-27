@@ -19,7 +19,9 @@ import 'data/offline_sync.dart';
 import 'data/repository.dart';
 import 'state/analytics.dart';
 import 'state/app_update.dart';
+import 'state/catalog_board.dart';
 import 'state/audio_handler.dart';
+import 'state/home_picks.dart';
 import 'state/listening_log.dart';
 import 'state/news.dart';
 import 'state/playback.dart';
@@ -67,8 +69,13 @@ class AppServices {
     await NetworkStatus.instance.init();
     final settings = Settings();
     await settings.load();
+    // The admin panel's changes to the catalog, as last heard: the saved
+    // copies and the person's choices follow them from the start.
+    await CatalogBoard.instance.load();
     final repo = QuranRepository();
     await repo.init();
+    await HomePicks.instance.load();
+    CatalogBoard.instance.keepShown(settings, repo);
     final downloads = Downloads(repo)..onQuranProgress = Reminders.instance.showDownloadProgress;
     await downloads.init();
     final sync = OfflineSync(repo, translationId: settings.translationId, reciterId: settings.reciterId, enabled: () => settings.wifiPrefetch);
@@ -119,6 +126,12 @@ class AppServices {
 
     final playback = Playback(repo: repo, settings: settings, downloads: downloads, log: log, sync: sync, handler: h);
     await playback.restore(); // reads the saved place only; the text loads later
+    CatalogBoard.instance.onChange = () {
+      unawaited(downloads.dropUnchosen());
+      CatalogBoard.instance.keepShown(settings, repo);
+      // A recitation that plays goes on; one that is paused gets the reciter now chosen.
+      if (!playback.playing) unawaited(playback.reload());
+    };
 
     settings.addListener(() {
       sync.translationId = settings.translationId;
@@ -160,6 +173,7 @@ class OneVerseApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: services.log),
         ChangeNotifierProvider.value(value: services.playback),
         ChangeNotifierProvider.value(value: NetworkStatus.instance),
+        ChangeNotifierProvider.value(value: HomePicks.instance),
       ],
       child: Selector<Settings, ThemeMode>(
         selector: (_, s) => s.themeMode,
