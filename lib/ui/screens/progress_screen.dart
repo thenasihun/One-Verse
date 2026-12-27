@@ -317,6 +317,7 @@ class _StreakCard extends StatelessWidget {
         Semantics(
           label: 'This week',
           container: true,
+          explicitChildNodes: true,
           child: Row(children: [
             for (var i = 0; i < 7; i++) ...[
               if (i > 0) const SizedBox(width: 4),
@@ -373,6 +374,7 @@ class _StreakCard extends StatelessWidget {
     };
     final label = isToday ? 'Today' : _short[d.weekday - 1];
     return Semantics(
+      container: true,
       label: said,
       excludeSemantics: true,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -487,6 +489,7 @@ class _GoalCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Semantics(
+            container: true,
             label: '${minutes.floor()} of $goal minutes today',
             excludeSemantics: true,
             child: SizedBox(
@@ -599,6 +602,7 @@ class _AllTime extends StatelessWidget {
     final surahs = log.surahsHeard;
     final value = T.display(23, w: FontWeight.w700, color: c.fg).copyWith(height: 1.1);
     Widget tile(Widget v, String label, {String? said, Widget? below}) => Semantics(
+          container: true,
           label: said,
           excludeSemantics: said != null,
           child: MergeSemantics(
@@ -707,6 +711,7 @@ class _TopList extends StatelessWidget {
         const SizedBox(height: 2),
         for (final (i, (lead, name, seconds)) in rows.indexed)
           Semantics(
+            container: true,
             label: '$name, ${_spoken(seconds / 60)}',
             excludeSemantics: true,
             child: Container(
@@ -873,6 +878,7 @@ class _WhenYouListen extends StatelessWidget {
         Text('$share$also', style: T.ui(12.5, color: c.fg2, height: 1.4)),
         const SizedBox(height: 14),
         Semantics(
+          container: true,
           label: said,
           excludeSemantics: true,
           child: SizedBox(
@@ -984,6 +990,7 @@ class _Calendar extends StatelessWidget {
       );
       if (future) box = CustomPaint(painter: _Dashed(ink.dash, width: 1, radius: 10, dash: 3, gap: 2.5), child: box);
       return Semantics(
+        container: true,
         label: label,
         excludeSemantics: true,
         child: Tooltip(
@@ -1183,6 +1190,7 @@ class _RemindersCard extends StatelessWidget {
             trailing: k != 'daily'
                 ? null
                 : Semantics(
+                    container: true,
                     button: true,
                     label: 'Daily reminder time, $daily',
                     excludeSemantics: true,
@@ -1192,15 +1200,15 @@ class _RemindersCard extends StatelessWidget {
                       child: SizedBox(
                         height: 44,
                         child: Center(
+                          widthFactor: 1,
                           child: Container(
                             height: 32,
                             padding: const EdgeInsets.symmetric(horizontal: 10),
-                            alignment: Alignment.center,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(color: (context.isDark ? const Color(0xFFE2BE4F) : c.gold).withValues(alpha: 0.45)),
                             ),
-                            child: Text(daily, maxLines: 1, style: T.ui(13.5, w: FontWeight.w800, color: ink.softGold)),
+                            child: Center(widthFactor: 1, child: Text(daily, maxLines: 1, style: T.ui(13.5, w: FontWeight.w800, color: ink.softGold))),
                           ),
                         ),
                       ),
@@ -1269,8 +1277,8 @@ class _ReminderRow extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final Widget? trailing;
 
-  /// How wide [trailing] is: where it would leave the title too narrow, it
-  /// goes under the subtitle.
+  /// How wide [trailing] is: where it would leave no room for the title on
+  /// one line, it goes under the subtitle.
   final double trailingWidth;
   const _ReminderRow(
       {required this.icon, this.fill = false, required this.title, required this.subtitle, required this.on, required this.onChanged, this.trailing, this.trailingWidth = 0});
@@ -1287,8 +1295,12 @@ class _ReminderRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: ink.hair))),
         child: LayoutBuilder(builder: (context, box) {
+          final titleStyle = T.ui(14.5, w: FontWeight.w600, color: c.fg);
+          final titleWidth = trailing == null
+              ? 0.0
+              : (TextPainter(text: TextSpan(text: title, style: titleStyle), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context))..layout()).width;
           // Icon, switch and the gaps take 38 + 12 + 12 + 52.
-          final inline = trailing == null || box.maxWidth - 114 - 12 - trailingWidth >= 120;
+          final inline = trailing == null || box.maxWidth - 114 - 12 - trailingWidth >= titleWidth;
           return Row(children: [
             Container(
               width: 38,
@@ -1300,7 +1312,7 @@ class _ReminderRow extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(title, style: T.ui(14.5, w: FontWeight.w600, color: c.fg)),
+                Text(title, style: titleStyle),
                 const SizedBox(height: 1),
                 Text(subtitle, style: T.ui(12.5, color: c.fg2, height: 1.35)),
                 if (!inline) trailing!,
