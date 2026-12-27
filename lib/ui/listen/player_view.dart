@@ -414,7 +414,7 @@ class _PlayerBody extends StatelessWidget {
             ? 'Meaning only'
             : pb.reciter.alsoReads != null
                 ? 'With ${pb.reciter.alsoReads}'
-                : pb.reciter.syncLabel,
+                : pb.syncLabel,
         meaning: meaningLine(pb),
         onTap: () => showReciterSheet(context, voices: meaningOnly),
       ),

@@ -11,6 +11,10 @@ class Endpoints {
   static const baklarrrr = 'https://baklarrrr.github.io/quran-timings';
   static const mp3quranTiming = 'https://www.mp3quran.net/api/v3/ayat_timing';
   static const luhaidan = 'https://its3li.github.io/quran-word-timings/data/muhammad-al-luhaidan/quran-com';
+
+  /// Our own data site (tool/qul/site.mjs): word timings checked against the
+  /// recordings, among other things.
+  static const data = 'https://nasihun-one-verse-data.web.app';
 }
 
 class NetworkException implements Exception {

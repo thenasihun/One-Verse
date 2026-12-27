@@ -55,6 +55,7 @@ class _ReciterPickerState extends State<_ReciterPicker> {
     final heard = {for (final e in context.read<ListeningLog>().top('reciter', daysBack: 365)) e.key: e.value};
     final topIds = heard.keys.take(3).toSet();
     final list = (widget.voices ? translationVoices : reciters).where((r) {
+      if (r.hidden) return false; // by the admin panel
       final p = repo.profileOf(r);
       final hay = '${r.name} ${r.language ?? ''} ${p?.country ?? ''}'.toLowerCase();
       if (q.isNotEmpty && !hay.contains(q.toLowerCase())) return false;
@@ -714,7 +715,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       FutureBuilder<int?>(
         future: rSize,
-        builder: (_, snap) => row(r.name, '${r.timing != null ? 'Full-surah recitation · ${r.syncLabel.toLowerCase()}' : 'Recitation, ${info.ayahs} ayahs'}${_mb(snap.data)}',
+        builder: (_, snap) => row(r.name, '${r.timing != null ? 'Full-surah recitation · ${r.syncLabelIn(info.number).toLowerCase()}' : 'Recitation, ${info.ayahs} ayahs'}${_mb(snap.data)}',
             lock: 'Required'),
       ),
       row('Quran text', 'All five scripts, so any script works offline', lock: 'Included'),

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'audio_choices.dart';
 import 'cache_store.dart';
 import 'catalog.dart';
 import 'models.dart';
@@ -234,30 +235,48 @@ class QuranRepository extends ChangeNotifier {
     return [for (var a = 1; a <= ayahCounts[n - 1]; a++) s.replaceAll('{a}', pad(a))];
   }
 
-  static String timingKey(Reciter r, int n) => 'timing_${r.id}_${r.recordingName(n)}';
+  static String timingKey(Reciter r, int n) => _timingKey(r, r.recordingName(n));
+  static String _timingKey(Reciter r, String recording) => 'timing_${r.id}_$recording';
 
   /// Full-surah audio with word timings, or null when this reciter has none
   /// for surah [n]. A server that times out or fails (5xx) is not "none": the
   /// [NetworkException] is passed on so the player can say what happened.
+  ///
+  /// Our own timings ([Reciter.hosted]) that cannot be had give the recording
+  /// that played before them ([Reciter.fallbackIn]), so a surah that played
+  /// does not fail when our site is away. Its [SurahTiming.recording] says so.
   Future<SurahTiming?> timing(Reciter r, int n, {bool force = false}) async {
-    final t = r.timingFor(n);
+    final use = r.useIn(n), instead = r.fallbackIn(n);
+    if (instead == null) return _timingOf(r, n, use, force: force);
+    try {
+      final t = await _timingOf(r, n, use, force: force);
+      if (t != null) return t;
+    } catch (e) {
+      debugPrint('Our timings of ${r.id} $n: $e');
+    }
+    return _timingOf(r, n, instead);
+  }
+
+  Future<SurahTiming?> _timingOf(Reciter r, int n, AudioUse use, {bool force = false}) async {
+    final t = r.sourceOf(n, use), name = r.nameOf(n, use);
     if (t == null || t.kind == TimingKind.ayahFiles || !r.has(n)) return null;
     if (t.kind == TimingKind.measured) {
       final ends = t.ends!;
-      return SurahTiming(t.server!, [
+      return SurahTiming(t.server!, recording: name, [
         for (var i = 0; i < ends.length; i++) AyahTiming(i == 0 ? t.startMs : ends[i - 1], ends[i], const []),
       ]);
     }
     if (t.kind == TimingKind.mp3quran && t.read == null) {
       // No timings published: the player estimates them once it knows the length.
-      return SurahTiming(mp3quranUrl(t, n), const []);
+      return SurahTiming(mp3quranUrl(t, n), const [], recording: name);
     }
     if (t.kind == TimingKind.github && t.slug != 'luhaidan') {
       final chapters = await githubChapters(t.slug!);
       if (chapters != null && !chapters.contains(n)) return null;
     }
     try {
-      return await _cached(timingKey(r, n), () => fetchTiming(t, n), (j) => SurahTiming.fromJson(Map<String, dynamic>.from(j as Map)),
+      return await _cached(_timingKey(r, name), () => fetchTiming(t, n),
+          (j) => SurahTiming.fromJson(Map<String, dynamic>.from(j as Map), recording: name),
           force: force);
     } on NetworkException catch (e) {
       if (e.missing) return null;
@@ -275,6 +294,10 @@ class QuranRepository extends ChangeNotifier {
     if (t.kind == TimingKind.qdc) {
       final d = await api.getJson('${Endpoints.qdc}/audio/reciters/${t.qdcId}/audio_files', query: {'chapter': n, 'segments': 'true'});
       return parseQdcTiming((d['audio_files'] as List).first as Map).toJson();
+    }
+    if (t.kind == TimingKind.hosted) {
+      final d = await api.getJson('${Endpoints.data}/timings/${t.slug}/$n.json');
+      return parseHostedTiming(d, surahs.isEmpty ? null : surah(n).ayahs).toJson();
     }
     if (t.slug == 'luhaidan') {
       final d = await api.getJson('${Endpoints.luhaidan}/${n.toString().padLeft(3, '0')}.json');
@@ -299,6 +322,17 @@ class QuranRepository extends ChangeNotifier {
           ],
         ),
     ]);
+  }
+
+  /// Our own timings, in Quran.com's shape. They are checked before they are
+  /// kept: a file that is cut short, or a page that is not the file (a hotel's
+  /// Wi-Fi), is an error, and the recording before them plays instead.
+  static SurahTiming parseHostedTiming(Object? j, int? ayahCount) {
+    if (j is! Map) throw const FormatException('Not our timings');
+    final t = parseQdcTiming(j);
+    if (!t.audioUrl.startsWith('https://')) throw FormatException('No file', t.audioUrl);
+    if (t.ayahs.isEmpty || (ayahCount != null && t.ayahs.length != ayahCount)) throw FormatException('${t.ayahs.length} ayahs');
+    return t;
   }
 
   /// mp3quran ayah timings: `[{ayah, start_time, end_time}, …]` in ms. Ayahs

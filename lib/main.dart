@@ -19,6 +19,7 @@ import 'data/offline_sync.dart';
 import 'data/repository.dart';
 import 'state/analytics.dart';
 import 'state/app_update.dart';
+import 'state/audio_board.dart';
 import 'state/audio_handler.dart';
 import 'state/listening_log.dart';
 import 'state/news.dart';
@@ -67,6 +68,10 @@ class AppServices {
     await NetworkStatus.instance.init();
     final settings = Settings();
     await settings.load();
+    // The admin panel's choice of recordings, as last heard: the saved copies
+    // and the chosen reciter follow it from the start.
+    await AudioBoard.instance.load();
+    AudioBoard.instance.keepShown(settings);
     final repo = QuranRepository();
     await repo.init();
     final downloads = Downloads(repo)..onQuranProgress = Reminders.instance.showDownloadProgress;
@@ -119,6 +124,12 @@ class AppServices {
 
     final playback = Playback(repo: repo, settings: settings, downloads: downloads, log: log, sync: sync, handler: h);
     await playback.restore(); // reads the saved place only; the text loads later
+    AudioBoard.instance.onChange = () {
+      unawaited(downloads.dropUnchosen());
+      AudioBoard.instance.keepShown(settings);
+      // A recitation that plays goes on; one that is paused gets the reciter now chosen.
+      if (!playback.playing) unawaited(playback.reload());
+    };
 
     settings.addListener(() {
       sync.translationId = settings.translationId;

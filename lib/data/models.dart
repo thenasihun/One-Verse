@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'audio_choices.dart';
+
 /// A Quran script is a text field paired with the font it was encoded for.
 enum QuranScript {
   hafs('Madani · KFGQPC Hafs', 'Madani', 'UthmanicHafs', 2.15, 1.0,
@@ -85,7 +87,7 @@ class VerseText {
       );
 }
 
-enum TimingKind { qdc, github, mp3quran, measured, ayahFiles }
+enum TimingKind { qdc, github, mp3quran, measured, ayahFiles, hosted }
 
 /// Where a reciter's full-surah audio and timings come from.
 @immutable
@@ -140,6 +142,18 @@ class TimingSource {
         read = null,
         ends = null,
         startMs = 0;
+
+  /// Word timings on our data site, `timings/{folder}/{surah}.json` in
+  /// Quran.com's shape, for the file of Quran.com recitation [id] as it is
+  /// now. The file's address is in them.
+  const TimingSource.hosted(String folder, int id)
+      : kind = TimingKind.hosted,
+        qdcId = id,
+        slug = folder,
+        server = null,
+        read = null,
+        ends = null,
+        startMs = 0;
 }
 
 @immutable
@@ -154,6 +168,11 @@ class Reciter {
   /// Surahs that play another recording than [timing], each with timings
   /// measured on that recording (see the notes in catalog.dart).
   final Map<int, TimingSource> replaced;
+
+  /// Surahs that play Quran.com's file with the word timings on our data site
+  /// (QUL's, made for the file as it is now). [replaced] plays when the site
+  /// cannot be reached and they are not on the phone yet.
+  final Set<int> hosted;
 
   /// Reciters heard together in one recording (Sudais and Shuraim): their
   /// photos stand for it. Empty for a single reciter.
@@ -175,6 +194,7 @@ class Reciter {
     this.language,
     this.textEdition,
     this.replaced = const {},
+    this.hosted = const {},
     this.voices = const [],
     this.alsoReads,
     this.surahs,
@@ -186,18 +206,81 @@ class Reciter {
   /// How many surahs were recorded: 114 unless [surahs] says fewer.
   int get surahCount => surahs?.length ?? 114;
 
-  /// Where the recording of surah [n] and its timings come from.
-  TimingSource? timingFor(int n) => replaced[n] ?? timing;
+  /// Not offered in the app: the admin panel hid it (board/audio).
+  bool get hidden => AudioChoices.current.hidden.contains(id);
 
-  /// Names the recording of surah [n] in caches and file names. A replaced
-  /// recording gets its own name, so an older copy on the phone is never
-  /// played with the new timings.
-  String recordingName(int n) => replaced.containsKey(n) ? '${n}_r2' : '$n';
+  /// Which recording plays surah [n]: the admin panel's choice where this
+  /// surah can have it, else the catalog's.
+  AudioUse useIn(int n) {
+    final use = AudioChoices.current.useOf(id, n);
+    return use != AudioUse.catalog && offers(n, use) ? use : builtIn(n);
+  }
+
+  /// The catalog's recording of surah [n].
+  AudioUse builtIn(int n) => hosted.contains(n)
+      ? AudioUse.qul
+      : replaced.containsKey(n)
+          ? AudioUse.replacement
+          : AudioUse.quranCom;
+
+  /// Whether surah [n] can play [use]. Our own timings are for Quran.com's
+  /// files only, and a replacement is only where the catalog has one.
+  bool offers(int n, AudioUse use) => switch (use) {
+        AudioUse.catalog => true,
+        AudioUse.quranCom => timing != null,
+        AudioUse.qul => timing?.kind == TimingKind.qdc,
+        AudioUse.replacement => replaced.containsKey(n),
+      };
+
+  /// Where the recording [use] of surah [n] and its timings come from.
+  TimingSource? sourceOf(int n, AudioUse use) => switch (use) {
+        AudioUse.catalog => sourceOf(n, builtIn(n)),
+        AudioUse.quranCom => timing,
+        AudioUse.qul => TimingSource.hosted(id, timing!.qdcId!),
+        AudioUse.replacement => replaced[n],
+      };
+
+  /// Where the recording of surah [n] and its timings come from.
+  TimingSource? timingFor(int n) => sourceOf(n, useIn(n));
+
+  /// What plays surah [n] when our own timings cannot be had: the site cannot
+  /// be reached (or lacks the file) and they are not on the phone. The
+  /// recording that played before them. Null for every other recording.
+  AudioUse? fallbackIn(int n) => useIn(n) != AudioUse.qul
+      ? null
+      : replaced.containsKey(n)
+          ? AudioUse.replacement
+          : AudioUse.quranCom;
+
+  /// Names the recording of surah [n] in caches and file names.
+  String recordingName(int n) => nameOf(n, useIn(n));
+
+  /// Each recording of a surah has its own name, so a copy kept on the phone
+  /// is never played with the timings of another one. The plain number is
+  /// Quran.com's file as it was timed by Quran.com.
+  String nameOf(int n, AudioUse use) => switch (use) {
+        AudioUse.catalog => nameOf(n, builtIn(n)),
+        AudioUse.quranCom => '$n',
+        AudioUse.qul => '${n}_q1',
+        AudioUse.replacement => '${n}_r2',
+      };
 
   bool get isTranslationVoice => language != null;
 
-  /// Each word lights up as it is recited (Quran.com and GitHub timings).
+  /// Each word lights up as it is recited (Quran.com and GitHub timings), in
+  /// most surahs: [wordSyncIn] says it for one.
   bool get hasWordSync => timing != null && timing!.kind != TimingKind.mp3quran;
+
+  /// Each word of surah [n] lights up as it is recited. Not in the surahs
+  /// that play a replacement: its timings are by ayah.
+  bool wordSyncIn(int n) => const {TimingKind.qdc, TimingKind.github, TimingKind.hosted}.contains(timingFor(n)?.kind);
+
+  /// [syncLabel] for surah [n].
+  String syncLabelIn(int n) => wordSyncIn(n)
+      ? 'Word sync'
+      : hasAyahSync
+          ? 'Ayah sync'
+          : 'Full surah';
 
   /// The ayah being recited is known exactly.
   bool get hasAyahSync => ayahEdition != null || (timing != null && (timing!.kind != TimingKind.mp3quran || timing!.read != null));
@@ -246,16 +329,20 @@ class AyahTiming {
 class SurahTiming {
   final String audioUrl;
   final List<AyahTiming> ayahs;
-  const SurahTiming(this.audioUrl, this.ayahs);
+
+  /// The recording these timings belong to, [Reciter.recordingName]: its file
+  /// on the phone has that name. Null where it is not known (made in a test).
+  final String? recording;
+  const SurahTiming(this.audioUrl, this.ayahs, {this.recording});
 
   /// Ayah boundaries estimated from the length of each ayah's text, for
   /// recordings without published timings. [introMs] covers the isti'adha
   /// and basmala before the first ayah.
-  factory SurahTiming.estimated(String audioUrl, int totalMs, List<int> letters, {int introMs = 0}) {
+  factory SurahTiming.estimated(String audioUrl, int totalMs, List<int> letters, {int introMs = 0, String? recording}) {
     final sum = letters.fold<int>(0, (a, b) => a + b).clamp(1, 1 << 31);
     final body = (totalMs - introMs).clamp(1, 1 << 31);
     var t = introMs.toDouble();
-    return SurahTiming(audioUrl, [
+    return SurahTiming(audioUrl, recording: recording, [
       for (final l in letters)
         () {
           final from = t.round();
@@ -264,6 +351,9 @@ class SurahTiming {
         }(),
     ]);
   }
+
+  /// Some ayah has the times of its words.
+  bool get hasWords => ayahs.any((a) => a.segments.isNotEmpty);
 
   /// Index of the ayah playing at [ms], or -1 before the first ayah.
   int ayahAt(int ms) {
@@ -280,8 +370,9 @@ class SurahTiming {
         ],
       };
 
-  factory SurahTiming.fromJson(Map<String, dynamic> j) => SurahTiming(
+  factory SurahTiming.fromJson(Map<String, dynamic> j, {String? recording}) => SurahTiming(
         j['u'] as String,
+        recording: recording,
         [
           for (final v in j['v'] as List)
             AyahTiming((v as List)[0] as int, v[1] as int, [
