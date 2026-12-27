@@ -1,0 +1,189 @@
+{
+  "about": "Home's suggestions, built into the app: lib/data/recommend.dart reads this file, and the admin panel (admin/public/pages/home.js) can put one of its own in place of each list, in board/home. The ids are the names of the fields there, and firestore.rules knows them and how many each may have: change them together, then run tool/rules_test/home.mjs. When a list is used (its kind, or month and days) cannot be changed in the panel. The verse of the day on a special day is its 'verse', on Fridays with an even date 'fridays'.",
+  "lists": [
+    {"id":"morning","name":"Morning","kind":"morning","least":4,"most":30, "picks": [
+      {"surah":36,"kicker":"This morning","title":"Ya-Sin","why":"Begin the day with the heart of the Quran"},
+      {"surah":55,"kicker":"This morning","title":"Ar-Rahman","why":"\"Which of the favours of your Lord would you deny?\""},
+      {"surah":93,"kicker":"This morning","title":"Ad-Duha","why":"By the morning light: your Lord has not left you"},
+      {"surah":48,"kicker":"This morning","title":"Al-Fath","why":"A surah of victory and calm"},
+      {"surah":94,"kicker":"This morning","title":"Ash-Sharh","why":"With hardship comes ease"},
+      {"surah":1,"kicker":"Morning adhkar","title":"Al-Fatihah","why":"The opening, for a good start"},
+      {"surah":2,"kicker":"Morning adhkar","title":"Ayat al-Kursi","why":"Protection for the day","from":255,"to":255},
+      {"surah":112,"kicker":"Morning adhkar","title":"Al-Ikhlas","why":"With Al-Falaq and An-Nas, three times each morning"},
+      {"surah":59,"kicker":"This morning","title":"Al-Hashr, the last ayahs","why":"The beautiful names of Allah","from":18,"to":24}
+    ]},
+    {"id":"afternoon","name":"Afternoon","kind":"day","least":4,"most":30, "picks": [
+      {"surah":31,"kicker":"This afternoon","title":"Luqman","why":"A father's wise advice to his son"},
+      {"surah":49,"kicker":"This afternoon","title":"Al-Hujurat","why":"Manners, brotherhood and good character"},
+      {"surah":12,"kicker":"This afternoon","title":"Yusuf","why":"The best of stories, of patience and trust"},
+      {"surah":19,"kicker":"This afternoon","title":"Maryam","why":"Mercy, family and the birth of Isa"},
+      {"surah":24,"kicker":"This afternoon","title":"An-Nur","why":"Allah is the light of the heavens and the earth"},
+      {"surah":57,"kicker":"This afternoon","title":"Al-Hadid","why":"The heart softened by the remembrance of Allah"},
+      {"surah":55,"kicker":"This afternoon","title":"Ar-Rahman","why":"Count the favours of your Lord"},
+      {"surah":25,"kicker":"This afternoon","title":"Al-Furqan, the servants of the Merciful","why":"How the servants of ar-Rahman live","from":63,"to":77}
+    ]},
+    {"id":"evening","name":"Evening","kind":"evening","least":4,"most":30, "picks": [
+      {"surah":56,"kicker":"This evening","title":"Al-Waqi'ah","why":"A surah many recite every evening"},
+      {"surah":103,"kicker":"This evening","title":"Al-Asr","why":"By time: the whole of life in three ayahs"},
+      {"surah":44,"kicker":"This evening","title":"Ad-Dukhan","why":"A surah of warning and mercy"},
+      {"surah":78,"kicker":"This evening","title":"An-Naba","why":"The great news of the Last Day"},
+      {"surah":87,"kicker":"This evening","title":"Al-A'la","why":"Glorify the name of your Lord, the Most High"},
+      {"surah":88,"kicker":"This evening","title":"Al-Ghashiyah","why":"Faces humbled, faces joyful"},
+      {"surah":23,"kicker":"This evening","title":"Al-Mu'minun, the opening","why":"The qualities of the successful believers","from":1,"to":11}
+    ]},
+    {"id":"night","name":"Night","kind":"night","least":4,"most":30, "picks": [
+      {"surah":67,"kicker":"Before sleep","title":"Al-Mulk","why":"Recited every night before sleeping"},
+      {"surah":32,"kicker":"Before sleep","title":"As-Sajdah","why":"With Al-Mulk, recited before sleep"},
+      {"surah":2,"kicker":"Before sleep","title":"Ayat al-Kursi","why":"Protection through the night","from":255,"to":255},
+      {"surah":2,"kicker":"Before sleep","title":"The last two ayahs of Al-Baqarah","why":"Enough for the night","from":285,"to":286},
+      {"surah":56,"kicker":"Tonight","title":"Al-Waqi'ah","why":"A surah many recite at night"},
+      {"surah":17,"kicker":"Tonight","title":"Al-Isra","why":"The night journey"},
+      {"surah":39,"kicker":"Tonight","title":"Az-Zumar","why":"Do not despair of the mercy of Allah"},
+      {"surah":73,"kicker":"Tonight","title":"Al-Muzzammil","why":"Stand in the night and recite slowly"},
+      {"surah":3,"kicker":"Tonight","title":"Ali 'Imran, the last ayahs","why":"In the creation of the heavens and the earth","from":190,"to":200},
+      {"surah":109,"kicker":"Before sleep","title":"Al-Kafirun","why":"Recited before sleeping"}
+    ]},
+    {"id":"fridayMorning","name":"Friday morning","kind":"friday","least":1,"most":10, "picks": [
+      {"surah":18,"kicker":"Friday","title":"Al-Kahf","why":"Sunnah to recite on Jumu'ah"},
+      {"surah":32,"kicker":"Friday Fajr","title":"As-Sajdah","why":"Recited in Fajr on Friday"},
+      {"surah":76,"kicker":"Friday Fajr","title":"Al-Insan","why":"Recited in Fajr on Friday"}
+    ]},
+    {"id":"friday","name":"Friday","kind":"friday","least":1,"most":10, "picks": [
+      {"surah":18,"kicker":"Friday","title":"Al-Kahf","why":"Before maghrib, the Friday sunnah"},
+      {"surah":62,"kicker":"Friday","title":"Al-Jumu'ah","why":"The surah of the Friday prayer"},
+      {"surah":50,"kicker":"Friday","title":"Qaf","why":"Often recited in the Friday sermon"},
+      {"surah":41,"kicker":"This Friday","title":"Ha-Mim As-Sajdah (Fussilat)","why":"A Ha-Mim surah to reflect on"}
+    ]},
+    {"id":"thursdayEvening","name":"Thursday evening","kind":"friday","least":1,"most":10, "picks": [
+      {"surah":18,"kicker":"Tonight","title":"Al-Kahf for Friday","why":"Friday begins at maghrib"}
+    ]},
+    {"id":"ramadanFirst","name":"1 Ramadan","kind":"special","least":0,"most":10,"month":9,"days":[1,1],"verse":{"surah":2,"ayah":185}, "picks": [
+      {"surah":2,"kicker":"Ramadan Mubarak","title":"Al-Baqarah","why":"A new month with the Quran"}
+    ]},
+    {"id":"ramadanOddNights","name":"The odd nights of the last ten","kind":"special","least":0,"most":10,"month":9,"days":[21,30],"odd":true,"verse":{"surah":97,"ayah":3}, "picks": [
+      {"surah":97,"kicker":"The last ten nights","title":"Al-Qadr","why":"Laylat al-Qadr may be tonight"}
+    ]},
+    {"id":"ramadan","name":"Ramadan","kind":"month","least":0,"most":10,"month":9, "picks": [
+      {"surah":2,"kicker":"Ramadan","title":"The ayahs of fasting","why":"O you who believe, fasting is prescribed for you","from":183,"to":187}
+    ]},
+    {"id":"eidAlFitr","name":"Eid al-Fitr","kind":"special","least":0,"most":10,"month":10,"days":[1,1], "picks": [
+      {"surah":87,"kicker":"Eid Mubarak","title":"Al-A'la","why":"Recited in the Eid prayer"},
+      {"surah":88,"kicker":"Eid Mubarak","title":"Al-Ghashiyah","why":"Recited in the Eid prayer"}
+    ]},
+    {"id":"dhulHijjahTen","name":"The first days of Dhul Hijjah","kind":"month","least":0,"most":10,"month":12,"days":[1,8], "picks": [
+      {"surah":89,"kicker":"The ten days of Dhul Hijjah","title":"Al-Fajr","why":"By the dawn and the ten nights"}
+    ]},
+    {"id":"arafah","name":"The Day of Arafah","kind":"special","least":0,"most":10,"month":12,"days":[9,9],"verse":{"surah":5,"ayah":3}, "picks": [
+      {"surah":22,"kicker":"The Day of Arafah","title":"Al-Hajj","why":"The best day for dua"}
+    ]},
+    {"id":"eidAlAdha","name":"Eid al-Adha","kind":"special","least":0,"most":10,"month":12,"days":[10,10], "picks": [
+      {"surah":108,"kicker":"Eid al-Adha Mubarak","title":"Al-Kawthar","why":"For the day of sacrifice"}
+    ]},
+    {"id":"dhulHijjahLater","name":"Dhul Hijjah after Eid","kind":"month","least":0,"most":10,"month":12,"days":[11,30], "picks": [
+      {"surah":37,"kicker":"Dhul Hijjah","title":"As-Saffat","why":"Ibrahim and the sacrifice of his son","from":99,"to":113}
+    ]},
+    {"id":"ashura","name":"Ashura","kind":"special","least":0,"most":10,"month":1,"days":[10,10],"verse":{"surah":20,"ayah":77}, "picks": [
+      {"surah":20,"kicker":"The Day of Ashura","title":"Taha","why":"Remember the story of Musa"}
+    ]},
+    {"id":"newYear","name":"A new Hijri year","kind":"month","least":0,"most":10,"month":1,"days":[1,9], "picks": [
+      {"surah":9,"kicker":"A new Hijri year","title":"The Hijrah","why":"\"Do not grieve, Allah is with us\"","from":40,"to":40}
+    ]},
+    {"id":"rajab","name":"Rajab","kind":"month","least":0,"most":10,"month":7, "picks": [
+      {"surah":17,"kicker":"Rajab","title":"Al-Isra","why":"The night journey of the Prophet ﷺ"}
+    ]},
+    {"id":"shaban","name":"Sha'ban","kind":"month","least":0,"most":10,"month":8, "picks": [
+      {"surah":44,"kicker":"Sha'ban","title":"Ad-Dukhan","why":"We sent it down on a blessed night"}
+    ]},
+    {"id":"rabiAlAwwal","name":"Rabi' al-Awwal","kind":"month","least":0,"most":10,"month":3, "picks": [
+      {"surah":33,"kicker":"Rabi' al-Awwal","title":"Blessings on the Prophet ﷺ","why":"Allah and His angels send blessings on the Prophet","from":56,"to":56},
+      {"surah":68,"kicker":"Rabi' al-Awwal","title":"Al-Qalam","why":"And you are of a great character","from":1,"to":4}
+    ]},
+    {"id":"discover","name":"Discover","kind":"discover","least":1,"most":60, "picks": [
+      {"surah":18,"kicker":"Discover","title":"Al-Kahf","why":"Four stories of trial and faith"},
+      {"surah":20,"kicker":"Discover","title":"Taha","why":"Musa, and a Quran sent not to burden you"},
+      {"surah":21,"kicker":"Discover","title":"Al-Anbiya","why":"The prophets and their duas"},
+      {"surah":12,"kicker":"Discover","title":"Yusuf","why":"The best of stories"},
+      {"surah":19,"kicker":"Discover","title":"Maryam","why":"Mercy upon mercy"},
+      {"surah":49,"kicker":"Discover","title":"Al-Hujurat","why":"The surah of manners"},
+      {"surah":31,"kicker":"Discover","title":"Luqman","why":"Wisdom for every age"},
+      {"surah":50,"kicker":"Discover","title":"Qaf","why":"Closer to you than your jugular vein"},
+      {"surah":81,"kicker":"Discover","title":"At-Takwir","why":"When the sun is folded up"},
+      {"surah":82,"kicker":"Discover","title":"Al-Infitar","why":"What has deceived you about your Lord?"},
+      {"surah":91,"kicker":"Discover","title":"Ash-Shams","why":"Successful is the one who purifies the soul"},
+      {"surah":92,"kicker":"Discover","title":"Al-Layl","why":"By the night as it covers"},
+      {"surah":99,"kicker":"Discover","title":"Az-Zalzalah","why":"An atom's weight of good"},
+      {"surah":71,"kicker":"Discover","title":"Nuh","why":"Ask forgiveness of your Lord"},
+      {"surah":76,"kicker":"Discover","title":"Al-Insan","why":"The reward of the righteous"},
+      {"surah":89,"kicker":"Discover","title":"Al-Fajr","why":"O reassured soul, return to your Lord"},
+      {"surah":60,"kicker":"Discover","title":"Al-Mumtahanah","why":"Loyalty, kindness and justice"},
+      {"surah":61,"kicker":"Discover","title":"As-Saff","why":"Why do you say what you do not do?"},
+      {"surah":47,"kicker":"Discover","title":"Muhammad","why":"Rivers of milk and honey"},
+      {"surah":35,"kicker":"Discover","title":"Fatir","why":"You are the ones in need of Allah"},
+      {"surah":29,"kicker":"Discover","title":"Al-Ankabut","why":"Do people think they will be left without trial?"},
+      {"surah":14,"kicker":"Discover","title":"Ibrahim","why":"If you are grateful, I will give you more"},
+      {"surah":13,"kicker":"Discover","title":"Ar-Ra'd","why":"In the remembrance of Allah hearts find rest"}
+    ]},
+    {"id":"verses","name":"Verse of the day","kind":"verse","least":1,"most":400,"fridays":{"surah":62,"ayah":9}, "verses": [
+      {"surah":2,"ayah":255},
+      {"surah":2,"ayah":286},
+      {"surah":2,"ayah":152},
+      {"surah":2,"ayah":153},
+      {"surah":2,"ayah":186},
+      {"surah":2,"ayah":201},
+      {"surah":3,"ayah":8},
+      {"surah":3,"ayah":26},
+      {"surah":3,"ayah":139},
+      {"surah":3,"ayah":173},
+      {"surah":3,"ayah":190},
+      {"surah":3,"ayah":191},
+      {"surah":7,"ayah":23},
+      {"surah":9,"ayah":51},
+      {"surah":9,"ayah":129},
+      {"surah":11,"ayah":6},
+      {"surah":12,"ayah":86},
+      {"surah":12,"ayah":87},
+      {"surah":13,"ayah":11},
+      {"surah":13,"ayah":28},
+      {"surah":14,"ayah":7},
+      {"surah":16,"ayah":97},
+      {"surah":17,"ayah":23},
+      {"surah":17,"ayah":24},
+      {"surah":17,"ayah":80},
+      {"surah":18,"ayah":10},
+      {"surah":18,"ayah":46},
+      {"surah":20,"ayah":25},
+      {"surah":20,"ayah":114},
+      {"surah":21,"ayah":87},
+      {"surah":23,"ayah":118},
+      {"surah":24,"ayah":35},
+      {"surah":25,"ayah":74},
+      {"surah":28,"ayah":24},
+      {"surah":29,"ayah":69},
+      {"surah":33,"ayah":41},
+      {"surah":35,"ayah":15},
+      {"surah":39,"ayah":53},
+      {"surah":40,"ayah":60},
+      {"surah":49,"ayah":13},
+      {"surah":50,"ayah":16},
+      {"surah":51,"ayah":56},
+      {"surah":55,"ayah":13},
+      {"surah":57,"ayah":4},
+      {"surah":59,"ayah":22},
+      {"surah":64,"ayah":11},
+      {"surah":65,"ayah":2},
+      {"surah":65,"ayah":3},
+      {"surah":67,"ayah":2},
+      {"surah":93,"ayah":5},
+      {"surah":94,"ayah":5},
+      {"surah":94,"ayah":6},
+      {"surah":103,"ayah":3},
+      {"surah":112,"ayah":1},
+      {"surah":2,"ayah":45},
+      {"surah":8,"ayah":46},
+      {"surah":17,"ayah":82},
+      {"surah":20,"ayah":46},
+      {"surah":39,"ayah":10},
+      {"surah":42,"ayah":19}
+    ]}
+  ]
+}

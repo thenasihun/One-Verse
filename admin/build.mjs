@@ -20,6 +20,9 @@ copyFileSync(new URL('android/app/src/main/res/mipmap-xxxhdpi/launcher_icon.png'
 const surahs = JSON.parse(readFileSync(new URL('assets/data/surahs.json', root), 'utf8'));
 writeFileSync(new URL('surahs.json', gen), JSON.stringify(surahs.map(s => [s.number, s.englishName, s.name.replace(/^سُورَةُ\s+/, ''), s.numberOfAyahs])));
 
+// Home's own suggestions, the file the app has: pages/home.js shows them and starts from them.
+copyFileSync(new URL('assets/data/home.json', root), new URL('home.json', gen));
+
 // The names behind the ids in the statistics: {reciters: {id: name}, translations: {id: name}}.
 const catalog = readFileSync(new URL('lib/data/catalog.dart', root), 'utf8'), reciters = {}, translations = {};
 for (const [, fields] of catalog.matchAll(/^ {2}Reciter\(([\s\S]*?)\),$/gm)) {

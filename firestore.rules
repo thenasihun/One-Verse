@@ -107,6 +107,32 @@ service cloud.firestore {
         && isMoodList(request.resource.data.feelings) && isMoodList(request.resource.data.moments);
     }
 
+    // Home's suggestions: lists of our own, each in place of the app's list of the same name in assets/data/home.json. A
+    // list that is not there is the app's own. As for the videos, each pick is checked by the page before and by
+    // lib/data/recommend.dart after; here only how many there are. The names and numbers are those of home.json.
+    function isPicks(d, name, least, most) {
+      return !(name in d) || (d[name] is list && d[name].size() >= least && d[name].size() <= most);
+    }
+
+    function isHome(d) {
+      return d.keys().hasOnly(['morning', 'afternoon', 'evening', 'night', 'fridayMorning', 'friday', 'thursdayEvening',
+          'ramadanFirst', 'ramadanOddNights', 'ramadan', 'eidAlFitr', 'dhulHijjahTen', 'arafah', 'eidAlAdha',
+          'dhulHijjahLater', 'ashura', 'newYear', 'rajab', 'shaban', 'rabiAlAwwal', 'discover', 'verses'])
+        && isPicks(d, 'morning', 4, 30) && isPicks(d, 'afternoon', 4, 30) && isPicks(d, 'evening', 4, 30) && isPicks(d, 'night', 4, 30)
+        && isPicks(d, 'fridayMorning', 1, 10) && isPicks(d, 'friday', 1, 10) && isPicks(d, 'thursdayEvening', 1, 10)
+        && isPicks(d, 'ramadanFirst', 0, 10) && isPicks(d, 'ramadanOddNights', 0, 10) && isPicks(d, 'ramadan', 0, 10)
+        && isPicks(d, 'eidAlFitr', 0, 10) && isPicks(d, 'dhulHijjahTen', 0, 10) && isPicks(d, 'arafah', 0, 10)
+        && isPicks(d, 'eidAlAdha', 0, 10) && isPicks(d, 'dhulHijjahLater', 0, 10) && isPicks(d, 'ashura', 0, 10)
+        && isPicks(d, 'newYear', 0, 10) && isPicks(d, 'rajab', 0, 10) && isPicks(d, 'shaban', 0, 10)
+        && isPicks(d, 'rabiAlAwwal', 0, 10)
+        && isPicks(d, 'discover', 1, 60) && isPicks(d, 'verses', 1, 400);
+    }
+
+    match /board/home {
+      allow get: if true;
+      allow create, update: if isAdmin() && isHome(request.resource.data);
+    }
+
     // The app reads this without a sign-in or a key.
     match /board/live {
       allow get: if true;

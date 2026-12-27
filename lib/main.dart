@@ -20,6 +20,7 @@ import 'data/repository.dart';
 import 'state/analytics.dart';
 import 'state/app_update.dart';
 import 'state/audio_handler.dart';
+import 'state/home_picks.dart';
 import 'state/listening_log.dart';
 import 'state/news.dart';
 import 'state/playback.dart';
@@ -69,6 +70,7 @@ class AppServices {
     await settings.load();
     final repo = QuranRepository();
     await repo.init();
+    await HomePicks.instance.load();
     final downloads = Downloads(repo)..onQuranProgress = Reminders.instance.showDownloadProgress;
     await downloads.init();
     final sync = OfflineSync(repo, translationId: settings.translationId, reciterId: settings.reciterId, enabled: () => settings.wifiPrefetch);
@@ -160,6 +162,7 @@ class OneVerseApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: services.log),
         ChangeNotifierProvider.value(value: services.playback),
         ChangeNotifierProvider.value(value: NetworkStatus.instance),
+        ChangeNotifierProvider.value(value: HomePicks.instance),
       ],
       child: Selector<Settings, ThemeMode>(
         selector: (_, s) => s.themeMode,
