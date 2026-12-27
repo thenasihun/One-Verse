@@ -40,6 +40,10 @@ class Settings extends ChangeNotifier {
   int goalMinutes = 20;
   List<String> quickTranslations = List.of(defaultQuickTranslations);
   bool wifiPrefetch = true;
+  // Download settings (the Library's gear): big downloads wait for Wi-Fi; the
+  // translation audio is saved with each surah for Arabic + meaning; a
+  // streamed surah is kept for next time (the stream cache).
+  bool downloadWifiOnly = true, downloadVoice = true, keepPlays = true;
   bool autoNext = true; // play the next surah when one ends
   List<int> favSurahs = [];
   List<String> favReciters = [];
@@ -87,6 +91,9 @@ class Settings extends ChangeNotifier {
     goalMinutes = read('goal', () => _p.getInt('goal') ?? goalMinutes, goalMinutes);
     quickTranslations = read('quickTr', () => _p.getStringList('quickTr') ?? quickTranslations, quickTranslations);
     wifiPrefetch = read('wifiPrefetch', () => _p.getBool('wifiPrefetch') ?? wifiPrefetch, wifiPrefetch);
+    downloadWifiOnly = read('dlWifiOnly', () => _p.getBool('dlWifiOnly') ?? downloadWifiOnly, downloadWifiOnly);
+    downloadVoice = read('dlVoice', () => _p.getBool('dlVoice') ?? downloadVoice, downloadVoice);
+    keepPlays = read('keepPlays', () => _p.getBool('keepPlays') ?? keepPlays, keepPlays);
     autoNext = read('autoNext', () => _p.getBool('autoNext') ?? autoNext, autoNext);
     favSurahs = read('favSurahs', () => [for (final x in _p.getStringList('favSurahs') ?? const <String>[]) ?int.tryParse(x)], favSurahs);
     favReciters = read('favReciters', () => _p.getStringList('favReciters') ?? <String>[], favReciters);
@@ -133,6 +140,9 @@ class Settings extends ChangeNotifier {
         'goal': goalMinutes,
         'quickTr': List<String>.of(quickTranslations),
         'wifiPrefetch': wifiPrefetch,
+        'dlWifiOnly': downloadWifiOnly,
+        'dlVoice': downloadVoice,
+        'keepPlays': keepPlays,
         'autoNext': autoNext,
         'favSurahs': [for (final n in favSurahs) '$n'],
         'favReciters': List<String>.of(favReciters),

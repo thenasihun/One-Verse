@@ -677,7 +677,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
     super.initState();
     final s = context.read<Settings>();
     texts = {s.translationId};
-    voice = s.listenMode != ListenMode.arabic;
+    voice = saveVoiceByDefault(s);
   }
 
   @override
@@ -830,6 +830,11 @@ class _OptionRow extends StatelessWidget {
 
 // ------------------------------------------------------------------ complete Quran
 
+/// Whether a download saves the translation audio unless the person says
+/// otherwise: the "Translation audio too" download setting, for those who
+/// listen with the meaning.
+bool saveVoiceByDefault(Settings s) => s.downloadVoice && s.listenMode != ListenMode.arabic;
+
 void showQuranDownloadSheet(BuildContext context) {
   if (!context.read<Downloads>().supported) {
     toast(context, 'Downloads are available in the Android and iOS app');
@@ -847,15 +852,16 @@ class _QuranDownloadSheet extends StatefulWidget {
 }
 
 class _QuranDownloadSheetState extends State<_QuranDownloadSheet> {
-  late bool voice;
-  bool wifiOnly = true;
+  late bool voice, wifiOnly;
   String? _sizeKey;
   Future<int?>? _size;
 
   @override
   void initState() {
     super.initState();
-    voice = context.read<Settings>().listenMode != ListenMode.arabic;
+    final s = context.read<Settings>();
+    voice = saveVoiceByDefault(s);
+    wifiOnly = s.downloadWifiOnly;
   }
 
   @override
