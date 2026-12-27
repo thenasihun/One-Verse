@@ -3,6 +3,7 @@
 // also drawn there, to look at; with LIST=file.json (the panel's list as plain
 // JSON) and PICTURES=dir (<id>.jpg) of the real videos.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -1010,6 +1011,99 @@ void main() {
       await t.pump();
       await shot(t, 'small-${width.round()}-$scale-offline');
       expect(t.getSize(find.widgetWithText(TextButton, 'Try again')).height, greaterThanOrEqualTo(40));
+    });
+  }
+
+  for (final (width, scale) in [(360.0, 1.0), (360.0, 1.3), (320.0, 1.3)]) {
+    testWidgets('Style fits a small phone: $width wide, text × $scale, each part, every control 44 and named', (t) async {
+      await open(t, size: Size(width, 640), text: scale);
+      await tap(t, 'Style');
+      final names = <String>{};
+
+      /// Every control in the tray that shows whole: 44 points, and a name to
+      /// be read out. One cut off at the edge of a scrolling row is looked at
+      /// once it is scrolled to.
+      void check(String part) {
+        final tray = Rect.fromLTRB(0, t.getRect(find.text('Place').first).top - 8, width, t.getRect(find.text('Ayahs')).top - 8);
+        // Each scrolling view, and the edges it hides something behind.
+        final views = [
+          for (final e in find.byType(Scrollable).evaluate())
+            (
+              t.getRect(find.byElementPredicate((x) => x == e)),
+              (e as StatefulElement).state as ScrollableState,
+            ),
+        ];
+        bool cut(Rect r) => r.shortestSide < 43.9 && views.any((v) {
+              final (box, s) = v;
+              if (!box.contains(r.center)) return false;
+              final p = s.position, across = s.axisDirection == AxisDirection.right;
+              final before = p.pixels > p.minScrollExtent + 0.5, after = p.pixels < p.maxScrollExtent - 0.5;
+              return across
+                  ? (before && r.left <= box.left + 0.5) || (after && r.right >= box.right - 0.5)
+                  : (before && r.top <= box.top + 0.5) || (after && r.bottom >= box.bottom - 0.5);
+            });
+        var root = t.getSemantics(find.text('Place').first);
+        while (root.parent != null) {
+          root = root.parent!;
+        }
+        void walk(SemanticsNode n) {
+          var r = n.rect;
+          for (SemanticsNode? m = n; m != null; m = m.parent) {
+            if (m.transform != null) r = MatrixUtils.transformRect(m.transform!, r);
+          }
+          r = Rect.fromLTRB(r.left / 3, r.top / 3, r.right / 3, r.bottom / 3);
+          final d = n.getSemanticsData();
+          if ((d.hasAction(SemanticsAction.tap) || d.hasAction(SemanticsAction.increase)) && !n.isMergedIntoParent && !d.flagsCollection.isHidden && tray.contains(r.center) && !cut(r)) {
+            final name = d.label.isNotEmpty ? d.label : d.tooltip;
+            names.add(name);
+            expect(name, isNotEmpty, reason: '$part: a control without a name at $r');
+            expect(r.shortestSide, greaterThanOrEqualTo(43.9), reason: '$part: $name is ${r.size}');
+          }
+          n.visitChildren((c) {
+            walk(c);
+            return true;
+          });
+        }
+
+        walk(root);
+      }
+
+      for (final part in ['Place', 'Size', 'Colour', 'Box', 'Backdrop']) {
+        await t.tap(find.text(part).first);
+        await t.pumpAndSettle();
+        final page = find.ancestor(of: find.text(switch (part) { 'Place' => 'Layout', 'Size' => 'Ayah', 'Colour' => 'Ayah', 'Box' => 'Box', _ => 'Opacity' }).last, matching: find.byType(SingleChildScrollView)).first;
+        // The part, then each of its rows brought into view and swiped to its far end.
+        Future<void> look() async {
+          check(part);
+          final rows = find.descendant(of: page, matching: find.byType(SingleChildScrollView));
+          for (var i = 0; i < rows.evaluate().length; i++) {
+            unawaited(Scrollable.ensureVisible(t.element(rows.at(i)), alignment: 0.5));
+            await t.pumpAndSettle();
+            check(part);
+            await t.drag(rows.at(i), const Offset(-400, 0));
+            await t.pumpAndSettle();
+            check(part);
+          }
+          await t.drag(page, const Offset(0, -400));
+          await t.pumpAndSettle();
+          check(part);
+        }
+
+        if (part == 'Place') {
+          await look();
+          await t.tap(find.text('Apart'));
+          await t.pumpAndSettle();
+        }
+        await shot(t, 'style-${width.round()}-$scale-${part.toLowerCase()}');
+        expect(t.takeException(), isNull);
+        await look();
+      }
+      expect(names, containsAll([
+        'Place', 'Size', 'Colour', 'Box', 'Backdrop', 'All to Auto', 'Together', 'Apart', 'Top', 'Middle', 'Bottom', //
+        'Auto', 'Navy ayah', 'Navy meaning', 'Strong', 'Lines', 'Navy box', 'White', 'Black',
+      ]));
+      expect(names.where((n) => n.contains('Shadow on the surah name too')), isNotEmpty);
+      expect(names.where((n) => n.contains('How solid the box behind the meaning is')), isNotEmpty);
     });
   }
 }

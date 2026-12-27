@@ -1259,14 +1259,11 @@ class _ShareStudioState extends State<ShareStudio> {
                         selected: tool == t,
                         label: label,
                         excludeSemantics: true,
+                        // Also for a screen reader, which reads only this.
+                        onTap: () => _pickTool(t),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            if (!_toolOn(t)) {
-                              return toast(context, t == _Tool.audio ? 'Audio is for video and audio shares' : 'For image and video shares');
-                            }
-                            setState(() => tool = t);
-                          },
+                          onTap: () => _pickTool(t),
                           child: Opacity(
                             opacity: _toolOn(t) ? 1 : 0.35,
                             child: ConstrainedBox(
@@ -1408,10 +1405,21 @@ class _ShareStudioState extends State<ShareStudio> {
 
   /// One line of the Style tool: its name, then its choices (they scroll
   /// sideways on a narrow phone), [gap] apart.
+  /// The name at the start of a Style line, on one line: smaller rather than
+  /// broken when the text is large.
+  Widget _rowName(OvColors c, String name) => SizedBox(
+        width: 62,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(name, maxLines: 1, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2)),
+        ),
+      );
+
   Widget _styleRow(OvColors c, String name, List<Widget> choices, {double gap = 8}) => SizedBox(
         height: 46,
         child: Row(children: [
-          SizedBox(width: 62, child: Text(name, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+          _rowName(c, name),
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -1423,6 +1431,14 @@ class _ShareStudioState extends State<ShareStudio> {
         ]),
       );
 
+  /// Opens tool [t], or says why it is not for this kind of share.
+  void _pickTool(_Tool t) {
+    if (!_toolOn(t)) {
+      return toast(context, t == _Tool.audio ? 'Audio is for video and audio shares' : 'For image and video shares');
+    }
+    setState(() => tool = t);
+  }
+
   /// A slider line of the Style tool: its name, the slider from [min] to
   /// [max] in steps of 5, and what it is at, [shown].
   Widget _slideRow(OvColors c, String name,
@@ -1430,9 +1446,11 @@ class _ShareStudioState extends State<ShareStudio> {
       SizedBox(
         height: 46,
         child: Row(children: [
-          SizedBox(width: 62, child: Text(name, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+          _rowName(c, name),
           Expanded(
-            child: Semantics(
+            // One node: the slider and what it sets.
+            child: MergeSemantics(
+              child: Semantics(
               label: label,
               child: SliderTheme(
                 data: SliderTheme.of(context).copyWith(
@@ -1454,6 +1472,7 @@ class _ShareStudioState extends State<ShareStudio> {
                   },
                 ),
               ),
+            ),
             ),
           ),
           SizedBox(
@@ -1482,7 +1501,7 @@ class _ShareStudioState extends State<ShareStudio> {
           child: SizedBox(
             height: 46,
             child: Row(children: [
-              SizedBox(width: 62, child: Text(name, style: T.ui(12.5, w: FontWeight.w700, color: c.fg2))),
+              _rowName(c, name),
               RoundIcon(Icons.remove_rounded, tooltip: '$name smaller', size: 44, iconSize: 20,
                   onTap: !on ? () => toast(context, why!) : value > textSteps.first ? () => onChanged(value - 1) : null),
               Expanded(
@@ -1509,7 +1528,7 @@ class _ShareStudioState extends State<ShareStudio> {
         );
     // Auto, then the eight colours, for [what] (the ayah, the meaning, the box).
     List<Widget> inks(String what, CardInk now, ValueChanged<CardInk> pick) => [
-          Padding(padding: const EdgeInsets.only(right: 4), child: _Choice('Auto', selected: now == CardInk.auto, onTap: () => pick(CardInk.auto))),
+          Padding(padding: const EdgeInsets.only(right: 4), child: _Choice('Auto', selected: now == CardInk.auto, tall: true, onTap: () => pick(CardInk.auto))),
           for (final i in CardInk.swatches) _InkSwatch(i, label: '${i.label} $what', selected: now == i, onTap: () => pick(i)),
         ];
     final page = switch (_stylePage) {
@@ -1520,6 +1539,7 @@ class _ShareStudioState extends State<ShareStudio> {
                 opacity: hasMeaning || l == CardLayout.together ? 1 : 0.4,
                 child: _Choice(l.label,
                     selected: t.layout == l,
+                    tall: true,
                     onTap: () => hasMeaning || l == CardLayout.together
                         ? set(t.copyWith(layout: l))
                         : toast(context, 'Apart sets the ayah and the meaning apart: show the translation first (Ayahs).')),
@@ -1527,7 +1547,7 @@ class _ShareStudioState extends State<ShareStudio> {
           ]),
           if (t.layout == CardLayout.together)
             _styleRow(c, 'Place', [
-              for (final p in CardPlace.values) _Choice(p.label, selected: t.place == p, onTap: () => set(t.copyWith(place: p))),
+              for (final p in CardPlace.values) _Choice(p.label, selected: t.place == p, tall: true, onTap: () => set(t.copyWith(place: p))),
             ])
           else
             _slideRow(c, 'Gap',
@@ -1551,7 +1571,7 @@ class _ShareStudioState extends State<ShareStudio> {
           ),
           const SizedBox(height: 8),
           _styleRow(c, 'Shadow', [
-            for (final v in CardShadow.values) _Choice(v.label, selected: t.shadow == v, onTap: () => set(t.copyWith(shadow: v))),
+            for (final v in CardShadow.values) _Choice(v.label, selected: t.shadow == v, tall: true, onTap: () => set(t.copyWith(shadow: v))),
           ]),
           const SizedBox(height: 8),
           // A row of its own, not a ListTile: the panel's colour would hide a tile's ink.
@@ -1602,7 +1622,7 @@ class _ShareStudioState extends State<ShareStudio> {
               shown: (v) => '$v%',
               onChanged: (v) => set(t.copyWith(opacity: v))),
           _styleRow(c, 'Fade to', [
-            for (final f in CardFade.values) _Choice(f.label, selected: t.fade == f, onTap: () => set(t.copyWith(fade: f))),
+            for (final f in CardFade.values) _Choice(f.label, selected: t.fade == f, tall: true, onTap: () => set(t.copyWith(fade: f))),
           ]),
         ],
     };
@@ -1932,8 +1952,14 @@ class _Tabs<V> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.ov;
-    return Container(
-      padding: const EdgeInsets.all(3),
+    void pick(V v) {
+      HapticFeedback.selectionClick();
+      onChanged(v);
+    }
+
+    // The pill's edge is part of each option, so that a small one is tapped
+    // anywhere 44 high.
+    return DecoratedBox(
       decoration: BoxDecoration(color: small ? c.bg : c.surface, borderRadius: BorderRadius.circular(small ? 22 : 20), border: Border.all(color: c.line)),
       child: Row(children: [
         for (final (i, (v, label)) in options.indexed) ...[
@@ -1944,12 +1970,13 @@ class _Tabs<V> extends StatelessWidget {
               selected: v == value,
               label: label,
               excludeSemantics: true,
+              onTap: () => pick(v),
               child: GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  onChanged(v);
-                },
-                child: AnimatedContainer(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => pick(v),
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(i == 0 ? 3 : 0, 3, i == options.length - 1 ? 3 : 0, 3),
+                  child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   height: small ? 38 : 34,
                   alignment: Alignment.center,
@@ -1966,6 +1993,7 @@ class _Tabs<V> extends StatelessWidget {
                     ),
                   ),
                 ),
+                ),
               ),
             ),
           ),
@@ -1979,9 +2007,26 @@ class _Choice extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  const _Choice(this.label, {required this.selected, required this.onTap});
+
+  /// Drawn 36 high, tapped anywhere in 44.
+  final bool tall;
+  const _Choice(this.label, {required this.selected, required this.onTap, this.tall = false});
   @override
   Widget build(BuildContext context) {
+    if (tall) {
+      return MergeSemantics(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: onTap,
+            child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: _Choice(label, selected: selected, onTap: onTap)),
+          ),
+        ),
+      );
+    }
     final c = context.ov;
     return Material(
       color: selected ? c.gold : Colors.transparent,
@@ -2068,6 +2113,7 @@ class _InkSwatch extends StatelessWidget {
       selected: selected,
       label: label,
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: Container(
