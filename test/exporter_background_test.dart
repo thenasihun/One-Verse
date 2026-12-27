@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oneverse/data/catalog.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/exporter.dart';
+import 'package:oneverse/data/ground.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/repository.dart';
 
@@ -287,5 +288,25 @@ void main() {
     expect(Exporter.lengthOf('#tb 0: 1/15360\n'), 0);
     expect(Exporter.roundOf(10), 9.5);
     expect(Exporter.roundOf(3.04), 2.5);
+  });
+
+  test('the phone measures a video on eight small pictures, picked as the panel picks them', () async {
+    ex = Exporter(_Repo(), _Downloads(), workDir: () async => dir, run: (args) async {
+      final ok = await ffmpeg(args);
+      if (args.last.endsWith('.rgba')) File(args.last).writeAsBytesSync(List.filled(GroundMap.width * GroundMap.height * 4 * 8, 128));
+      return ok;
+    });
+    final map = await ex.groundOf('/videos/dunes.mp4', seconds: 14);
+    // The panel's own choice of pictures (tool/videos/site.mjs), 135 × 240.
+    expect(ran, [
+      "-y -hide_banner -loglevel error -i /videos/dunes.mp4 -vf select='isnan(prev_selected_t)+gte(t-prev_selected_t,1.958571)',scale=135:240:flags=bicubic "
+          '-fps_mode vfr -frames:v 8 -f rawvideo -pix_fmt rgba ~/work/ground.rgba',
+    ]);
+    expect(map?.pictures, hasLength(8));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(dir.listSync(), isEmpty, reason: 'nothing left behind');
+
+    broken = 'rawvideo';
+    expect(await ex.groundOf('/videos/dunes.mp4', seconds: 14), isNull, reason: 'what it cannot read is not measured');
   });
 }

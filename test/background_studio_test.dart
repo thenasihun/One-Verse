@@ -3,8 +3,10 @@
 // also drawn there, to look at; with LIST=file.json (the panel's list as plain
 // JSON) and PICTURES=dir (<id>.jpg) of the real videos.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -18,6 +20,7 @@ import 'package:oneverse/data/cache_store.dart';
 import 'package:oneverse/data/cache_store_memory.dart';
 import 'package:oneverse/data/downloads.dart';
 import 'package:oneverse/data/exporter.dart';
+import 'package:oneverse/data/ground.dart';
 import 'package:oneverse/data/models.dart';
 import 'package:oneverse/data/offline_sync.dart';
 import 'package:oneverse/data/repository.dart';
@@ -135,15 +138,33 @@ class _Exporter extends Exporter {
   final made = <String?>[];
   bool broken = false;
 
+  /// What the phone measures the videos as, and which it was asked for.
+  GroundMap? ground;
+  final measured = <String>[];
+  @override
+  Future<GroundMap?> groundOf(String video, {required int seconds}) async {
+    measured.add('$video $seconds');
+    return ground;
+  }
+
   @override
   Future<void> clearOld({Duration outAge = Duration.zero, Duration cacheAge = Duration.zero}) async {}
   @override
-  Future<Directory> newWorkDir(String prefix) async => Directory('${_dir.path}/$prefix');
+  Future<Directory> newWorkDir(String prefix) async => Directory('${_dir.path}/$prefix')..createSync(recursive: true);
   @override
   Future<bool> flipBook(String video, Directory into, {bool loops = false}) async => false;
+
+  /// With [draw], the cards the video is made of, as PNG.
+  bool draw = false;
+  final cards = <Uint8List>[];
   @override
   Future<File> video(ExportRequest r, Future<String> Function(int ayah) cardFor,
       {bool oneCard = false, Future<String> Function(int ayah, AyahTiming t, int ms)? wordCardFor, void Function(String note)? onNote, MovingBackground? background}) async {
+    if (draw) {
+      for (var a = r.from; a <= r.to; a++) {
+        cards.add(File(await cardFor(a)).readAsBytesSync());
+      }
+    }
     made.add(background == null ? null : '${background.path} ${background.height}${background.loops ? ' loops' : ''}');
     if (broken && background != null) throw const BackgroundException();
     return File('/out/x.mp4');
@@ -187,7 +208,7 @@ void main() {
       id: id, name: name, url: Uri.parse('https://x.org/$id.mp4'), seconds: 14, bytes: 4823450, picture: picture ?? id, group: group, loops: loops, fit: fit);
 
   /// The studio on Ar-Ra'd 28, on a phone 390 wide (or as given).
-  Future<void> open(WidgetTester t, {bool list = true, List<BackgroundVideo>? videos, Size size = const Size(390, 800), double text = 1, bool light = false}) async {
+  Future<void> open(WidgetTester t, {bool list = true, List<BackgroundVideo>? videos, Size size = const Size(390, 800), double text = 1, bool light = false, GroundMap? ground}) async {
     t.view.physicalSize = size * 3;
     t.view.devicePixelRatio = 3;
     t.platformDispatcher.textScaleFactorTestValue = text;
@@ -205,7 +226,7 @@ void main() {
     settings.update((s) => s.reciterId = 'ar.alafasy');
     final repo = _Repo();
     final downloads = Downloads(repo);
-    ex = _Exporter(repo, downloads);
+    ex = _Exporter(repo, downloads)..ground = ground;
     back = _Backgrounds(videos ??
         [
           if (list) ...[
@@ -685,14 +706,13 @@ void main() {
           video('old', 'Old'),
         ];
 
-    /// The passage's place on the card (0 its top, 1 its foot), its ink, and the veil behind it.
+    /// The passage's place on the card (0 its top, 1 its foot), its ink, and
+    /// how strong the letters' shadow is (Soft 1, Strong 1.55).
     (double, Color, double) look(WidgetTester t) {
       final box = t.getRect(find.byType(ShareCard)), ayah = t.getRect(find.byType(QuranText)), text = t.widget<QuranText>(find.byType(QuranText));
-      final veils = [
-        for (final d in t.widgetList<DecoratedBox>(find.descendant(of: find.byType(ShareCard), matching: find.byType(DecoratedBox))))
-          if (d.decoration case BoxDecoration(boxShadow: [final s, ...])) s.color.a,
-      ];
-      return ((ayah.top - box.top) / box.height, text.color!, veils.firstOrNull ?? 0);
+      final veil = find.descendant(of: find.byType(ShareCard), matching: find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).boxShadow != null));
+      expect(veil, findsNothing, reason: 'no blob behind the text');
+      return ((ayah.top - box.top) / box.height, text.color!, (text.shadows?.firstOrNull?.color.a ?? 0) / 0.55);
     }
 
     Future<void> choose(WidgetTester t, String name) async {
@@ -702,20 +722,20 @@ void main() {
       await t.pump();
     }
 
-    testWidgets('the text takes its place, ink and veil from the video, for each size', (t) async {
+    testWidgets('the text takes its place, ink and shadow from the video, for each size', (t) async {
       await open(t, videos: videos());
       await videosTool(t);
       await choose(t, 'Day');
       final shade = find.byType(BackgroundShade);
       final (top, dark, none) = look(t);
       expect((card(t).fit!.place, dark, none), (CardPlace.top, const Color(0xFF2A2116), 0));
-      expect(shade, findsNothing, reason: 'only the text has a veil');
+      expect(shade, findsNothing, reason: 'only the text has a shadow');
 
       await tap(t, 'Size');
       await tap(t, 'Post');
-      final (low, white, veil) = look(t);
+      final (low, white, soft) = look(t);
       expect((card(t).fit!.place, white), (CardPlace.bottom, const Color(0xFFFFFFFF)));
-      expect(veil, closeTo(0.4, 0.005));
+      expect(soft, closeTo(1, 0.01), reason: 'a measured veil of 0.4 is a Soft shadow');
       expect(low, greaterThan(top + 0.1));
       expect(shade, findsNothing);
 
@@ -747,14 +767,16 @@ void main() {
       await tap(t, 'Style');
       await t.tap(find.text('Middle'));
       await t.pump();
-      await tap(t, 'Ink and veil');
+      await tap(t, 'Colour');
+      await t.ensureVisible(find.text('Strong'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Strong'));
       await t.pump();
       void byHand(Color ink) {
-        final (place, now, veil) = look(t);
+        final (place, now, strong) = look(t);
         expect(place, greaterThan(top + 0.05));
         expect(now, ink);
-        expect(veil, closeTo(0.62, 0.005));
+        expect(strong, closeTo(1.55, 0.01));
       }
 
       byHand(const Color(0xFF2A2116));
@@ -764,8 +786,47 @@ void main() {
       await tap(t, 'Style');
       await t.tap(find.byTooltip('All to Auto'));
       await t.pump();
-      expect(look(t).$3, closeTo(0.3, 0.005));
+      expect(look(t).$3, closeTo(0.3 / 0.4, 0.01));
       expect(look(t).$1, greaterThan(top + 0.1));
+    });
+
+    testWidgets('the phone measures the video: Apart, the meaning takes the ink of the dark ground under it', (t) async {
+      // Bright above, dark below, in all eight pictures.
+      final ground = GroundMap([
+        for (var i = 0; i < 8; i++)
+          Uint8List.fromList([
+            for (var y = 0; y < GroundMap.height; y++)
+              for (var x = 0; x < GroundMap.width; x++) ...(y < GroundMap.height * 0.6 ? [236, 230, 214, 255] : [20, 24, 40, 255]),
+          ]),
+      ]);
+      await open(t, videos: videos(), ground: ground);
+      await videosTool(t);
+      await choose(t, 'Day');
+      await t.pump();
+      expect(ex.measured, ['/videos/day.mp4 14']);
+      expect(card(t).grounds?.ayah, isNotNull, reason: 'the ayah is measured where it stands');
+      expect((card(t).look.ink, card(t).look.meaningInk), (const Color(0xFF2A2116), const Color(0xFF2A2116)), reason: 'Together: the ink the panel saved');
+
+      await tap(t, 'Style');
+      await t.tap(find.text('Apart'));
+      await t.pump();
+      await t.pump();
+      final look = card(t).look;
+      expect((look.ink, look.meaningInk), (const Color(0xFF2A2116), const Color(0xFFFFFFFF)));
+      expect(look.hardToRead, isFalse);
+
+      // Opened wide, then the background faded to white: dark on all of it.
+      await tap(t, 'Backdrop');
+      await t.tap(find.text('White'));
+      await t.pump();
+      final slider = find.bySemanticsLabel(RegExp('How much of the video shows'));
+      expect(slider, findsOneWidget);
+      await t.drag(find.byType(Slider), const Offset(-600, 0));
+      await t.pump();
+      await t.pump();
+      expect(card(t).text.opacity, 0);
+      expect(card(t).look.meaningInk, const Color(0xFF2A2116));
+      expect(ex.measured, hasLength(1), reason: 'measured once for the video');
     });
 
     testWidgets('the finished video is told whether its background loops', (t) async {
@@ -776,6 +837,123 @@ void main() {
       await choose(t, 'Night');
       await tap(t, 'Save');
       expect(ex.made, ['/videos/day.mp4 1920 loops', '/videos/night.mp4 1920']);
+    });
+  });
+
+  group('Style: what is saved is the card in the studio', () {
+    /// The studio's card, drawn as the share draws it: RGBA, not premultiplied.
+    Future<Uint8List> shown(WidgetTester t) async {
+      late Uint8List px;
+      // The logo in the credits, there before either is drawn.
+      await t.runAsync(() => precacheImage(const AssetImage('assets/images/logo.png'), t.element(find.byType(ShareCard))));
+      await t.pump();
+      await t.runAsync(() async {
+        final boundary = t.renderObject<RenderRepaintBoundary>(find.ancestor(of: find.byType(ShareCard), matching: find.byType(RepaintBoundary)).first);
+        final image = await boundary.toImage(pixelRatio: 3);
+        px = (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
+      });
+      return px;
+    }
+
+    Future<Uint8List> pixels(WidgetTester t, Uint8List png) async {
+      late Uint8List px;
+      await t.runAsync(() async {
+        final image = (await (await ui.instantiateImageCodec(png)).getNextFrame()).image;
+        px = (await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba))!.buffer.asUint8List();
+      });
+      return px;
+    }
+
+    /// Lets the share run, with real time for the drawing and the files.
+    Future<void> until(WidgetTester t, bool Function() done) async {
+      for (var i = 0; i < 60 && !done(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 20));
+      }
+      expect(done(), isTrue);
+    }
+
+    /// How many bytes of two pictures differ; where, when they do.
+    int differ(Uint8List a, Uint8List b) {
+      expect(a.length, b.length);
+      var n = 0, x0 = 1 << 30, y0 = 1 << 30, x1 = 0, y1 = 0, most = 0;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) {
+          n++;
+          final x = i ~/ 4 % 1080, y = i ~/ 4 ~/ 1080;
+          (x0, x1, y0, y1) = (math.min(x0, x), math.max(x1, x), math.min(y0, y), math.max(y1, y));
+          most = math.max(most, (a[i] - b[i]).abs());
+        }
+      }
+      if (n > 0) debugPrint('$n differ, in $x0,$y0 to $x1,$y1, by up to $most');
+      return n;
+    }
+
+    /// Apart and further, Navy, Strong, a Cream box, faded towards black.
+    Future<void> style(WidgetTester t) async {
+      Future<void> press(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pump();
+      }
+
+      await tap(t, 'Style');
+      await press(find.text('Apart'));
+      await t.drag(find.byType(Slider), const Offset(60, 0));
+      await t.pump();
+      await press(find.text('Colour'));
+      await press(find.bySemanticsLabel('Navy ayah'));
+      await press(find.text('Strong'));
+      await press(find.text('Box'));
+      await press(find.bySemanticsLabel('Cream box'));
+      await press(find.text('Backdrop'));
+      await press(find.text('Black'));
+      await t.drag(find.byType(Slider), const Offset(-40, 0));
+      await t.pump();
+      final text = card(t).text;
+      expect((text.layout, text.ayahInk, text.shadow, text.box, text.boxInk, text.fade), (CardLayout.apart, CardInk.navy, CardShadow.strong, 60, CardInk.cream, CardFade.black));
+      expect(text.gap, greaterThan(40));
+      expect(text.opacity, lessThan(100));
+    }
+
+    testWidgets('a picture: every Style choice, and not the note about the colour', (t) async {
+      await open(t);
+      await style(t);
+      expect(card(t).look.hardToRead, isTrue, reason: 'navy on emerald');
+      expect(find.text('Hard to read: try another colour'), findsOneWidget);
+      final want = await shown(t);
+      await t.tap(find.text('Save'));
+      await until(t, () => saved.isNotEmpty);
+      final got = await pixels(t, File(saved.single! as String).readAsBytesSync());
+      expect(differ(got, want), 0);
+    });
+
+    testWidgets('a video: each card laid on the video is the one in the studio', (t) async {
+      const fit = {'place': 'middle', 'ink': 'light', 'shade': 0.3, 'head': 'light', 'foot': 'light'};
+      await open(t, videos: [video('night', 'Night', fit: {for (final s in CardSize.values) s.name: fit})]);
+      ex.draw = true;
+      await videosTool(t);
+      await tile(t, 'Night');
+      back.arrive();
+      await t.pump();
+      // No word lit in the studio: the card the video starts each ayah with.
+      await t.tap(find.text('Audio').last);
+      await t.pump();
+      await t.ensureVisible(find.byType(Switch));
+      await t.pumpAndSettle();
+      await t.tap(find.byType(Switch));
+      await t.pump(const Duration(seconds: 1));
+      await style(t);
+      expect(card(t).highlight, -2);
+      expect(card(t).overVideo, isTrue);
+      final want = await shown(t);
+      // See-through where the video shows, by as much as the fade lets it.
+      expect(want[3], lessThan(255));
+      await t.tap(find.text('Save'));
+      await until(t, () => ex.made.isNotEmpty);
+      expect(ex.cards, hasLength(1));
+      expect(differ(await pixels(t, ex.cards.single), want), 0);
     });
   });
 
@@ -833,6 +1011,99 @@ void main() {
       await t.pump();
       await shot(t, 'small-${width.round()}-$scale-offline');
       expect(t.getSize(find.widgetWithText(TextButton, 'Try again')).height, greaterThanOrEqualTo(40));
+    });
+  }
+
+  for (final (width, scale) in [(360.0, 1.0), (360.0, 1.3), (320.0, 1.3)]) {
+    testWidgets('Style fits a small phone: $width wide, text × $scale, each part, every control 44 and named', (t) async {
+      await open(t, size: Size(width, 640), text: scale);
+      await tap(t, 'Style');
+      final names = <String>{};
+
+      /// Every control in the tray that shows whole: 44 points, and a name to
+      /// be read out. One cut off at the edge of a scrolling row is looked at
+      /// once it is scrolled to.
+      void check(String part) {
+        final tray = Rect.fromLTRB(0, t.getRect(find.text('Place').first).top - 8, width, t.getRect(find.text('Ayahs')).top - 8);
+        // Each scrolling view, and the edges it hides something behind.
+        final views = [
+          for (final e in find.byType(Scrollable).evaluate())
+            (
+              t.getRect(find.byElementPredicate((x) => x == e)),
+              (e as StatefulElement).state as ScrollableState,
+            ),
+        ];
+        bool cut(Rect r) => r.shortestSide < 43.9 && views.any((v) {
+              final (box, s) = v;
+              if (!box.contains(r.center)) return false;
+              final p = s.position, across = s.axisDirection == AxisDirection.right;
+              final before = p.pixels > p.minScrollExtent + 0.5, after = p.pixels < p.maxScrollExtent - 0.5;
+              return across
+                  ? (before && r.left <= box.left + 0.5) || (after && r.right >= box.right - 0.5)
+                  : (before && r.top <= box.top + 0.5) || (after && r.bottom >= box.bottom - 0.5);
+            });
+        var root = t.getSemantics(find.text('Place').first);
+        while (root.parent != null) {
+          root = root.parent!;
+        }
+        void walk(SemanticsNode n) {
+          var r = n.rect;
+          for (SemanticsNode? m = n; m != null; m = m.parent) {
+            if (m.transform != null) r = MatrixUtils.transformRect(m.transform!, r);
+          }
+          r = Rect.fromLTRB(r.left / 3, r.top / 3, r.right / 3, r.bottom / 3);
+          final d = n.getSemanticsData();
+          if ((d.hasAction(SemanticsAction.tap) || d.hasAction(SemanticsAction.increase)) && !n.isMergedIntoParent && !d.flagsCollection.isHidden && tray.contains(r.center) && !cut(r)) {
+            final name = d.label.isNotEmpty ? d.label : d.tooltip;
+            names.add(name);
+            expect(name, isNotEmpty, reason: '$part: a control without a name at $r');
+            expect(r.shortestSide, greaterThanOrEqualTo(43.9), reason: '$part: $name is ${r.size}');
+          }
+          n.visitChildren((c) {
+            walk(c);
+            return true;
+          });
+        }
+
+        walk(root);
+      }
+
+      for (final part in ['Place', 'Size', 'Colour', 'Box', 'Backdrop']) {
+        await t.tap(find.text(part).first);
+        await t.pumpAndSettle();
+        final page = find.ancestor(of: find.text(switch (part) { 'Place' => 'Layout', 'Size' => 'Ayah', 'Colour' => 'Ayah', 'Box' => 'Box', _ => 'Opacity' }).last, matching: find.byType(SingleChildScrollView)).first;
+        // The part, then each of its rows brought into view and swiped to its far end.
+        Future<void> look() async {
+          check(part);
+          final rows = find.descendant(of: page, matching: find.byType(SingleChildScrollView));
+          for (var i = 0; i < rows.evaluate().length; i++) {
+            unawaited(Scrollable.ensureVisible(t.element(rows.at(i)), alignment: 0.5));
+            await t.pumpAndSettle();
+            check(part);
+            await t.drag(rows.at(i), const Offset(-400, 0));
+            await t.pumpAndSettle();
+            check(part);
+          }
+          await t.drag(page, const Offset(0, -400));
+          await t.pumpAndSettle();
+          check(part);
+        }
+
+        if (part == 'Place') {
+          await look();
+          await t.tap(find.text('Apart'));
+          await t.pumpAndSettle();
+        }
+        await shot(t, 'style-${width.round()}-$scale-${part.toLowerCase()}');
+        expect(t.takeException(), isNull);
+        await look();
+      }
+      expect(names, containsAll([
+        'Place', 'Size', 'Colour', 'Box', 'Backdrop', 'All to Auto', 'Together', 'Apart', 'Top', 'Middle', 'Bottom', //
+        'Auto', 'Navy ayah', 'Navy meaning', 'Strong', 'Lines', 'Navy box', 'White', 'Black',
+      ]));
+      expect(names.where((n) => n.contains('Shadow on the surah name too')), isNotEmpty);
+      expect(names.where((n) => n.contains('How solid the box behind the meaning is')), isNotEmpty);
     });
   }
 }

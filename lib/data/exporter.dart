@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
 import 'downloads.dart';
+import 'ground.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -670,6 +671,32 @@ class Exporter {
     }
     throw const BackgroundException();
   }
+
+  /// Eight small pictures of [video], [seconds] long, from its first moment
+  /// to its last, to measure where a card's text reads on it: the same
+  /// pictures the panel measures each video's `fit` on (tool/videos/site.mjs).
+  /// Null when they cannot be had.
+  Future<GroundMap?> groundOf(String video, {required int seconds}) async {
+    Directory? tmp;
+    try {
+      tmp = await newWorkDir('work');
+      final file = '${tmp.path}/ground.rgba';
+      if (!await _ffmpeg(groundArgs(video, seconds, file))) return null;
+      return GroundMap.fromRgba(await File(file).readAsBytes());
+    } catch (e) {
+      debugPrint('Measuring the background: $e');
+      return null;
+    } finally {
+      unawaited(tmp?.delete(recursive: true).then((_) {}, onError: (Object e) => debugPrint('Measuring the background: $e')));
+    }
+  }
+
+  /// The pictures are picked before they are made small: the same ones, sooner.
+  static List<String> groundArgs(String video, int seconds, String out) => [
+        '-y', '-hide_banner', '-loglevel', 'error', '-i', video,
+        '-vf', "select='isnan(prev_selected_t)+gte(t-prev_selected_t,${_s((seconds - 0.15) / 7 - 0.02)})',scale=${GroundMap.width}:${GroundMap.height}:flags=bicubic",
+        '-fps_mode', 'vfr', '-frames:v', '8', '-f', 'rawvideo', '-pix_fmt', 'rgba', out,
+      ];
 
   /// Pages a second in a [flipBook], and how wide they are.
   static const flipRate = 12, _flipWidth = 480;

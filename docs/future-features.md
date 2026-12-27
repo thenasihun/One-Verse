@@ -19,15 +19,34 @@ Sudais & Shuraim) is built on the `feature/design-round1` branch.
 
 Built on `feature/design-round1` after the boards on the canvas page "Studio: text aur videos":
 
-- A **Style** tool (between Background and Size) in three parts: Place (Auto, Top, Middle, Bottom; Together or Apart),
-  Text size (ayah and meaning, two steps smaller or larger each) and Ink and veil (Auto, Light, Dark, five inks; a soft
-  veil behind the text only). One button puts everything back to Auto. The code is in `lib/ui/widgets/card_text.dart`.
+- A **Style** tool (between Background and Size). Since 27 December (branch `design/studio`, boards "Style: 5 hisse",
+  StudioApart, StudioBackdrop, StudioBoxLooks, StudioBoxStrength, StudioShadow, StudioTextColours) it has five parts:
+  - **Place:** Together (Auto, Top, Middle, Bottom) or Apart, with a Gap slider from 10% to Full (40% at first) that
+    opens the ayah and the meaning from the middle of the card by the same amount each way. Full is the old Apart.
+  - **Size:** the ayah and the meaning, two steps smaller or larger each.
+  - **Colour:** an ink for the ayah and one for the meaning, each Auto or one of eight (White, Cream, Gold, Mint,
+    Black, Brown, Green, Navy). Shadow: Auto, None, Soft, Strong, or Lines (a soft band behind each line). It is the
+    letters' own shadow; the old round veil behind the text is gone. A switch puts the shadow on the surah name too
+    (Off at first).
+  - **Box:** Off to Solid, behind the meaning only. On Auto its colour is the opposite of the meaning's ink.
+  - **Backdrop:** how much of the video or colour shows, 100% down to 0%, and what it fades to: Auto, White or Black.
+    At 0% the card is all white or all black. An ink on Auto follows the fade: dark on White, white on Black.
+
+  The round arrow puts everything back to Auto (Box Off, Opacity 100%, Gap 40%). When a chosen colour cannot be read,
+  the card shows "Hard to read: try another colour"; the note is never in the saved picture or video. Until a person
+  changes something a card looks as before. On a video the phone measures what lies under the ayah, the meaning, the
+  surah name and the credits (eight small pictures, measured as the admin panel measures each video's `fit`), so
+  Apart and the fade pick the ink that reads where each part stands. The code is in `lib/ui/widgets/card_text.dart`
+  and `lib/data/ground.dart`.
 - **Word by word** in a video's Audio tool: on by default for reciters with word timings, styles Fill, Colour and Glow,
   a preview that lights one word after another, and a warning before the export when the passage has too many words.
-- With nothing changed, a colour card draws the same pixels as before (checked on 144 cards).
-- Checked on the emulator (26 December): Place, Apart, Dark ink with its veil, all three word styles, a real word by word
-  export of 3:190 (the words light on time) and a reciter without word timings. On the emulator the word video fell
-  back from `h264_mediacodec` to `mpeg4`; check once on a phone that the hardware encoder passes.
+- With nothing changed, a colour card draws the same pixels as before (checked on 144 cards; with the five parts again
+  on 191 cards, colours and videos without a measured veil). A video whose `fit` has a veil now gets the letters'
+  shadow instead, as strong as the veil was.
+- Checked on the emulator (26 December), before the five parts: Place, Apart, Dark ink with its veil, all three word
+  styles, a real word by word export of 3:190 (the words light on time) and a reciter without word timings. On the
+  emulator the word video fell back from `h264_mediacodec` to `mpeg4`; check once on a phone that the hardware encoder
+  passes. The five parts have not been tried on a phone yet.
 - Built on `feature/share-videos` (27 December), which joins this branch with `feature/admin-panel`: the videos in
   groups with chips and small pictures, Auto from each video's measured `fit`, and videos that loop by themselves
   played round after round without the dissolve. The panel's list drives all of it. Not tried on a phone yet.

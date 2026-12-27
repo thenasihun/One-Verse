@@ -560,13 +560,19 @@ _Open _sheet(void Function(BuildContext context) show) => (t, w) async {
       await t.pump(const Duration(milliseconds: 400));
     };
 
-/// The share studio, with [steps] tapped in turn (texts on screen), each
-/// followed by a short wait.
-_Open _studio(List<String> steps) => (t, w) async {
+/// What has the semantics label [label], found without semantics on.
+Finder _labelled(String label) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label);
+
+/// The share studio, with [steps] tapped in turn (texts on screen, or
+/// finders), each brought into view and followed by a short wait.
+_Open _studio(List<Object> steps) => (t, w) async {
       await t.pumpWidget(w.app(const ShareStudio(surah: 67, ayah: 2)));
       await t.pump();
       for (final s in steps) {
-        await t.tap(find.text(s).last);
+        final f = s is Finder ? s : find.text(s as String).last;
+        await t.ensureVisible(f);
+        await t.pump();
+        await t.tap(f);
         await t.pump(const Duration(milliseconds: 300));
       }
       // The preview lights the next word.
@@ -660,9 +666,18 @@ void main() {
       await tap(find.text('Style'));
       await tap(find.text('Top'));
       expect(card().text.place, CardPlace.top);
-      await tap(find.text('Ink and veil'));
+      await tap(find.text('Apart'));
+      expect((card().text.layout, card().text.gap), (CardLayout.apart, 40));
+      await tap(find.text('Colour'));
+      await tap(_labelled('Navy ayah'));
       await tap(find.text('Strong'));
-      expect(card().text.veil, CardVeil.strong);
+      expect((card().text.ayahInk, card().text.shadow), (CardInk.navy, CardShadow.strong));
+      await tap(find.text('Box'));
+      await tap(_labelled('Cream box'));
+      expect((card().text.box, card().text.boxInk), (60, CardInk.cream));
+      await tap(find.text('Backdrop'));
+      await tap(find.text('Black'));
+      expect(card().text.fade, CardFade.black);
       await tap(find.byTooltip('All to Auto'));
       expect(card().text.isAuto, isTrue);
 
@@ -778,9 +793,12 @@ void main() {
       each('Tafseer sheet', _tafseer());
       each('Tafseer sheet: full height', _tafseer(full: true));
       each('Tafseer sheet: book picker', _tafseer(picker: true));
-      each('Share studio: Style, place', _studio(['Style', 'Top', 'Apart']));
-      each('Share studio: Style, text size', _studio(['Style', 'Text size']));
-      each('Share studio: Style, ink and veil', _studio(['Style', 'Ink and veil', 'Dark', 'Strong']));
+      each('Share studio: Style, place', _studio(['Style', 'Top']));
+      each('Share studio: Style, apart', _studio(['Style', 'Apart']));
+      each('Share studio: Style, size', _studio(['Style', find.text('Size').first]));
+      each('Share studio: Style, colour', _studio(['Style', 'Colour', _labelled('Navy ayah'), 'Lines', 'Shadow on the surah name too']));
+      each('Share studio: Style, box', _studio(['Style', 'Box', _labelled('Cream box')]));
+      each('Share studio: Style, backdrop', _studio(['Style', 'Backdrop', 'Black']));
       each('Share studio: video, word by word', _studio(['Video', 'Audio']));
     }
   }
