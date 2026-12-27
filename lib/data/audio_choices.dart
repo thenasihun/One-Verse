@@ -1,5 +1,4 @@
-import 'package:flutter/foundation.dart';
-
+// Plain Dart, no Flutter: tool/rules_test/read_audio.dart reads with it.
 import 'board.dart';
 
 /// Which recording plays a surah, as the admin panel can choose it. [wire] is
@@ -36,7 +35,6 @@ enum AudioUse {
 /// Anything missing or odd is left out, so what is left is the catalog as
 /// built. Whether a reciter's surah can have the recording chosen is
 /// [Reciter.offers]: a choice it cannot have is the catalog's.
-@immutable
 class AudioChoices {
   final Set<String> hidden;
   final Map<String, Map<int, AudioUse>> uses;
@@ -80,9 +78,13 @@ class AudioChoices {
   @override
   bool operator ==(Object other) =>
       other is AudioChoices &&
-      setEquals(hidden, other.hidden) &&
+      hidden.length == other.hidden.length &&
+      hidden.containsAll(other.hidden) &&
       uses.length == other.uses.length &&
-      uses.entries.every((e) => mapEquals(e.value, other.uses[e.key]));
+      uses.entries.every((e) => _same(e.value, other.uses[e.key]));
+
+  static bool _same(Map<int, AudioUse> a, Map<int, AudioUse>? b) =>
+      b != null && a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
   @override
   int get hashCode => Object.hash(Object.hashAllUnordered(hidden), Object.hashAllUnordered(uses.keys));

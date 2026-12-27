@@ -92,6 +92,19 @@ service cloud.firestore {
       allow create, update: if isAdmin() && isVideos(request.resource.data);
     }
 
+    // Reciters hidden and the recording chosen for a reciter's surah, read by lib/data/audio_choices.dart. As with the
+    // videos, the page checks each entry before and the app after: here only the outline and the sizes.
+    function isAudio(d) {
+      return d.keys().hasOnly(['hidden', 'recordings'])
+          && d.hidden is list && d.hidden.size() <= 100
+          && d.recordings is list && d.recordings.size() <= 500;
+    }
+
+    match /board/audio {
+      allow get: if true;
+      allow create, update: if isAdmin() && isAudio(request.resource.data);
+    }
+
     // The app reads this without a sign-in or a key.
     match /board/live {
       allow get: if true;
